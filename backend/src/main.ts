@@ -13,7 +13,23 @@ async function bootstrap() {
     res.setHeader('X-Request-Id', randomUUID());
     next();
   });
-  if (process.env.CORS_ORIGIN) app.enableCors({ origin: process.env.CORS_ORIGIN });
+  const corsOrigin = process.env.CORS_ORIGIN;
+  if (corsOrigin) {
+    const origins = corsOrigin.split(',').map((s) => s.trim()).filter(Boolean);
+    app.enableCors({
+      origin: origins.includes('*')
+        ? true
+        : (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
+            if (!origin) return callback(null, true);
+            const allowed = origins.some((pattern) =>
+              pattern.endsWith(':*')
+                ? origin.startsWith(pattern.slice(0, -1))
+                : pattern === origin,
+            );
+            callback(null, allowed);
+          },
+    });
+  }
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3000));

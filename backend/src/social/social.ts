@@ -34,11 +34,13 @@ export class SocialService {
       ORDER BY d."publishedAt" DESC,d.id LIMIT 30 OFFSET $5`,
       [actor,author,'%'+(filter.q || '')+'%',filter.scope || 'all',Number(filter.offset || 0)]);
   }
-  async profile(id: string) {
+  async profile(id: string, actor: string | null = null) {
     const [profile] = await this.db.query(`SELECT p.*,
+      (SELECT count(*)::int FROM dashboard WHERE "ownerHash"=p.id::text AND "publishedAt" IS NOT NULL) AS "postCount",
       (SELECT count(*)::int FROM following WHERE target=p.id) AS followers,
-      (SELECT count(*)::int FROM following WHERE actor=p.id) AS following
-      FROM profile p WHERE id=$1`,[id]);
+      (SELECT count(*)::int FROM following WHERE actor=p.id) AS following,
+      EXISTS(SELECT FROM following WHERE actor=$2 AND target=p.id) AS "isFollowing"
+      FROM profile p WHERE id=$1`,[id, actor]);
     if (!profile) throw new NotFoundException();
     return profile;
   }
@@ -56,8 +58,14 @@ export class SocialController {
     await this.social.db.query('UPDATE profile SET name=$2,bio=$3 WHERE id=$1',[id,data.name,data.bio]);
     return this.social.profile(id);
   }
-  @Get('profiles/:id') profile(@Param('id',ParseUUIDPipe) id:string) { return this.social.profile(id); }
-  @Get('profiles/:id/posts') posts(@Param('id',ParseUUIDPipe) id:string,@Query() query: Browse) { return this.social.cards(null,query,id); }
+  @Get('profiles/:id') async profile(@Param('id',ParseUUIDPipe) id:string,@Headers('authorization') header?: string) {
+    const actor = header ? await this.auth.owner(header) : null;
+    return this.social.profile(id, actor);
+  }
+  @Get('profiles/:id/posts') async posts(@Param('id',ParseUUIDPipe) id:string,@Query() query: Browse,@Headers('authorization') header?: string) {
+    const actor = header ? await this.auth.owner(header) : null;
+    return this.social.cards(actor,query,id);
+  }
   @Put('profiles/:id/follow') async follow(@Param('id',ParseUUIDPipe) id:string,@Headers('authorization') h:string) {
     const actor=await this.auth.owner(h);
     if(actor===id) throw new BadRequestException();
@@ -83,7 +91,8 @@ export class SocialController {
   @Post('dashboards/:id/comments') async comment(@Param('id',ParseUUIDPipe) id:string,@Body() input:CommentInput,@Headers('authorization') h:string) {
     const actor=await this.auth.owner(h);
     await this.panels.read(id);
-    const [comment]=await this.social.db.query('INSERT INTO panel_comment(panel,actor,body) VALUES ($1,$2,$3) RETURNING *',[id,actor,input.body]);
+    const [inserted]=await this.social.db.query('INSERT INTO panel_comment(panel,actor,body) VALUES ($1,$2,$3) RETURNING id',[id,actor,input.body]);
+    const [comment]=await this.social.db.query('SELECT c.*,p.name FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
     return comment;
   }
 }
