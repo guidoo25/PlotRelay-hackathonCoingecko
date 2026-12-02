@@ -145,7 +145,7 @@ class PlotRelayApi extends ChangeNotifier {
     Json? body,
     Map<String, String>? query,
   }) async {
-    if (_demoMode && !_hasCustomClient) {
+    if (_demoMode && !_hasCustomClient && path != 'textures') {
       return _handleDemoRequest(path, method: method, body: body, query: query);
     }
 

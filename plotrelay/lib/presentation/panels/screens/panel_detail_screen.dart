@@ -1,3 +1,4 @@
+import '../widgets/mosaic_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,11 +15,7 @@ import '../widgets/market_chart.dart';
 import 'panel_editor_screen.dart';
 
 class PanelDetailScreen extends StatefulWidget {
-  const PanelDetailScreen({
-    super.key,
-    required this.api,
-    required this.id,
-  });
+  const PanelDetailScreen({super.key, required this.api, required this.id});
 
   final PlotRelayApi api;
   final String id;
@@ -36,9 +33,9 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
   String get _path => 'dashboards/${widget.id}';
 
   Future<List<dynamic>> _load() => Future.wait([
-        widget.api.request(_path),
-        widget.api.list('$_path/comments', {'offset': '$_offset'}),
-      ]);
+    widget.api.request(_path),
+    widget.api.list('$_path/comments', {'offset': '$_offset'}),
+  ]);
 
   @override
   void initState() {
@@ -46,17 +43,17 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<NavbarCubit>().setShareMode(
-              title: 'Detalle del Panel',
-              onShare: _sharePanel,
-              onBackTap: () {
-                context.read<NavbarCubit>().resetToNormal();
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/home');
-                }
-              },
-            );
+          title: 'Detalle del Panel',
+          onShare: _sharePanel,
+          onBackTap: () {
+            context.read<NavbarCubit>().resetToNormal();
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/home');
+            }
+          },
+        );
       }
     });
   }
@@ -119,8 +116,7 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
               if (snap.hasError) {
                 return Center(
                   child: OutlinedButton.icon(
-                    onPressed: () =>
-                        setState(() => _contentFuture = _load()),
+                    onPressed: () => setState(() => _contentFuture = _load()),
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Reintentar'),
                   ),
@@ -159,18 +155,23 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        for (final (i, chart) in charts.indexed)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: MarketChart(
-                              key: ValueKey(
-                                (i, chart['pool'], chart['metric']),
+                        if (data['spec']?['blocks'] is List)
+                          MosaicGrid(blocks: layoutFor(data), api: widget.api)
+                        else
+                          for (final (i, chart) in charts.indexed)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: MarketChart(
+                                key: ValueKey((
+                                  i,
+                                  chart['pool'],
+                                  chart['metric'],
+                                )),
+                                api: widget.api,
+                                chart: chart,
+                                height: 180,
                               ),
-                              api: widget.api,
-                              chart: chart,
-                              height: 180,
                             ),
-                          ),
                         if (widget.api.isAuthenticated)
                           Wrap(
                             spacing: 10,
@@ -193,9 +194,8 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                                   api: widget.api,
                                   panelId: widget.id,
                                   panelTitle: title,
-                                  onCommentAdded: () => setState(
-                                    () => _contentFuture = _load(),
-                                  ),
+                                  onCommentAdded: () =>
+                                      setState(() => _contentFuture = _load()),
                                 ),
                                 icon: const Icon(
                                   Icons.chat_bubble_outline_rounded,
@@ -246,8 +246,8 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                                   onPressed: _posting
                                       ? null
                                       : () async {
-                                          final value =
-                                              _commentCtrl.text.trim();
+                                          final value = _commentCtrl.text
+                                              .trim();
                                           if (value.isEmpty) return;
                                           setState(() => _posting = true);
                                           try {
@@ -325,18 +325,18 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                                 onPressed: _offset == 0
                                     ? null
                                     : () => setState(() {
-                                          _offset -= 30;
-                                          _contentFuture = _load();
-                                        }),
+                                        _offset -= 30;
+                                        _contentFuture = _load();
+                                      }),
                                 child: const Text('Anterior'),
                               ),
                               TextButton(
                                 onPressed: comments.length < 30
                                     ? null
                                     : () => setState(() {
-                                          _offset += 30;
-                                          _contentFuture = _load();
-                                        }),
+                                        _offset += 30;
+                                        _contentFuture = _load();
+                                      }),
                                 child: const Text('Siguiente'),
                               ),
                             ],

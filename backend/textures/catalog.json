@@ -1,0 +1,5 @@
+[
+  {"id":"leaf-v1","label":"Hojas","mode":"stamp"},
+  {"id":"lava-v1","label":"Lava","mode":"tile"},
+  {"id":"wood-v1","label":"Madera","mode":"tile"}
+]

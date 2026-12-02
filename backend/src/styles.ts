@@ -6,28 +6,38 @@ export const stickers = [{ id: 'flame-v1', glyph: '🔥' }, { id: 'orbit-v1', gl
 export const mosaicTemplates = [
   {
     id: 'mosaic-4',
-    name: 'Mosaico 4',
-    description: 'Cuadrícula 2×2 draggable dividida por bloques y sub-celdas 50%.',
-    blocks: [
-      { id: 'b1', mode: 'mosaic4', columns: 2 },
-    ],
+    name: 'Mosaico 2×2',
+    description: 'Cuatro gráficas en cuadrícula 2×2 draggable.',
+    blocks: [{ id: 'b1', mode: 'mosaic4', columns: 2 }],
   },
   {
-    id: 'split-2x2',
-    name: 'Dos bloques (2 + 2)',
-    description: 'Dos bloques horizontales independientes de 2 cuadrículas cada uno.',
-    blocks: [
-      { id: 'b1', mode: 'row2', columns: 2 },
-      { id: 'b2', mode: 'row2', columns: 2 },
-    ],
+    id: 'bento-4',
+    name: 'Hero + 3 columnas',
+    description: 'Una gráfica principal al 100% arriba y 3 gráficas abajo.',
+    blocks: [{ id: 'b1', mode: 'bento4', columns: 3 }],
   },
   {
-    id: 'hero-1-plus-2',
-    name: '1 ancho (2 col) + 2 (50%)',
-    description: 'Un bloque principal de 2 columnas arriba y dos celdas al 50% abajo.',
-    blocks: [
-      { id: 'b1', mode: 'full1', columns: 1 },
-      { id: 'b2', mode: 'row2', columns: 2 },
-    ],
+    id: 'bento-left-3',
+    name: 'Bento 3 (Hero izquierda)',
+    description: 'Una gráfica alta a la izquierda y dos apiladas a la derecha.',
+    blocks: [{ id: 'b1', mode: 'bentoLeft3', columns: 2 }],
+  },
+  {
+    id: 'bento-right-3',
+    name: 'Bento 3 (Hero derecha)',
+    description: 'Dos gráficas apiladas a la izquierda y una alta a la derecha.',
+    blocks: [{ id: 'b1', mode: 'bentoRight3', columns: 2 }],
+  },
+  {
+    id: 'row-3',
+    name: '3 columnas',
+    description: 'Tres gráficas en fila (33% cada una).',
+    blocks: [{ id: 'b1', mode: 'row3', columns: 3 }],
+  },
+  {
+    id: 'asym-left-2',
+    name: 'Asimétrico 66 / 34',
+    description: 'Dos gráficas con proporción 2:1.',
+    blocks: [{ id: 'b1', mode: 'asymLeft2', columns: 3 }],
   },
 ];

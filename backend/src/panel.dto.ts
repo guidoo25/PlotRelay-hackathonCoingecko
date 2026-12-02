@@ -9,10 +9,13 @@ class Sticker {
 }
 
 export class Chart {
-  @IsOptional() @IsIn(['plain','leaf','crystal','pearl','stitch']) texture?: string;
+  @IsOptional() @IsIn(['line', 'area', 'bars']) chartType?: string;
+  @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) textureId?: string;
+  @IsOptional() @IsIn(['stamp', 'tile']) textureMode?: string;
+  @IsOptional() @IsIn(['plain', 'leaf', 'crystal', 'pearl', 'stitch']) texture?: string;
   @IsOptional() @IsNumber() @Min(1) @Max(8) lineWidth?: number;
   @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) pool!: string;
-  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24']) metric!: string;
+  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24', 'volume_interval_usd']) metric!: string;
   @IsIn(presets.map(item => item.id)) preset!: string;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)
   @Matches(/^#[0-9a-f]{6}$/i, { each: true }) colors?: string[];
@@ -20,17 +23,31 @@ export class Chart {
   stickers?: Sticker[];
 }
 
+export const MOSAIC_MODES = [
+  'mosaic4',
+  'bento4',
+  'row3',
+  'bentoLeft3',
+  'bentoRight3',
+  'heroTop3',
+  'row2',
+  'asymLeft2',
+  'asymRight2',
+  'full1',
+] as const;
+
 export class MosaicCell {
   @IsString() @MaxLength(64) id!: string;
   @IsInt() @Min(1) @Max(2) span!: number;
   @IsIn(['none', 'horizontal', 'vertical']) split!: string;
+  @IsOptional() @IsInt() @Min(25) @Max(75) splitRatio?: number;
   @IsDefined() @ValidateNested() @Type(() => Chart) chart!: Chart;
   @IsOptional() @ValidateNested() @Type(() => Chart) miniChart?: Chart;
 }
 
 export class MosaicBlock {
   @IsString() @MaxLength(64) id!: string;
-  @IsIn(['mosaic4', 'row2', 'full1']) mode!: string;
+  @IsIn(MOSAIC_MODES) mode!: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => MosaicCell)
   cells!: MosaicCell[];
 }

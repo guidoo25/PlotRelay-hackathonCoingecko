@@ -15,7 +15,7 @@ abstract final class AppColors {
   static const Color charcoal = Color(0xFF161616);
   static const Color ink = Color(0xFF0D0F1C);
   static const Color electricLime = Color(0xFFB8FF8D);
-
+  static const Color black = Color(0xFF252630);
   // --- Semantic Brand Role Aliases ---
   static const Color primary = violet;
   static const Color primaryLight = Color(0xFF957BD7);

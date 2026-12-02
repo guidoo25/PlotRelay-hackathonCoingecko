@@ -1,3 +1,4 @@
+import '../../panels/widgets/mosaic_editor.dart';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -57,16 +58,17 @@ class _PostCardState extends State<PostCard>
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    _heartScaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.3), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 1.3, end: 1.0), weight: 30),
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
-    ]).animate(
-      CurvedAnimation(
-        parent: _heartAnimController,
-        curve: Curves.easeInOutBack,
-      ),
-    );
+    _heartScaleAnimation =
+        TweenSequence<double>([
+          TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.3), weight: 40),
+          TweenSequenceItem(tween: Tween(begin: 1.3, end: 1.0), weight: 30),
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
+        ]).animate(
+          CurvedAnimation(
+            parent: _heartAnimController,
+            curve: Curves.easeInOutBack,
+          ),
+        );
 
     _heartAnimController.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
@@ -178,10 +180,8 @@ class _PostCardState extends State<PostCard>
     }
     final remixed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => PanelEditorScreen(
-          api: widget.api,
-          original: widget.post,
-        ),
+        builder: (_) =>
+            PanelEditorScreen(api: widget.api, original: widget.post),
       ),
     );
     if (remixed == true) {
@@ -305,7 +305,7 @@ class _PostCardState extends State<PostCard>
                         ? Icons.bookmark_rounded
                         : Icons.bookmark_border_rounded,
                     color: _isSaved
-                        ? AppColors.violet
+                        ? AppColors.black
                         : AppColors.lightTextSecondary,
                     size: 23,
                   ),
@@ -316,7 +316,9 @@ class _PostCardState extends State<PostCard>
           ),
 
           // 2. Dark Chart Media Carousel + Floating Action Pill
-          if (charts.isNotEmpty)
+          if (widget.post['spec']?['blocks'] is List)
+            MosaicGrid(blocks: layoutFor(widget.post), api: widget.api)
+          else if (charts.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: ClipRRect(

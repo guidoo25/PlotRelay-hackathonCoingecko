@@ -224,7 +224,11 @@ class CustomBottomNav extends StatelessWidget {
                     ],
                   ),
                   child: const Center(
-                    child: Icon(Icons.add_rounded, color: Colors.white, size: 26),
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
                   ),
                 ),
               ),
@@ -278,7 +282,8 @@ class CustomBottomNav extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: state.customWidget ??
+            child:
+                state.customWidget ??
                 Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,7 +371,7 @@ class _NavIconButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 26,
-                color: isActive ? AppColors.violet : Colors.grey.shade400,
+                color: isActive ? AppColors.black : Colors.grey.shade400,
               ),
               const SizedBox(height: 3),
               AnimatedContainer(
@@ -374,7 +379,7 @@ class _NavIconButton extends StatelessWidget {
                 width: isActive ? 5 : 0,
                 height: isActive ? 5 : 0,
                 decoration: const BoxDecoration(
-                  color: AppColors.violet,
+                  color: AppColors.electricLime,
                   shape: BoxShape.circle,
                 ),
               ),

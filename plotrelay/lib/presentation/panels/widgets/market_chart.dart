@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'line_material.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ List<Json> panelCharts(Json panel) =>
 
 const metricNames = {
   'base_token_price_usd': 'Precio (USD)',
+  'volume_interval_usd': 'Volumen por hora (USD)',
+  'transactions.h24': 'Operaciones 24 h',
   'volume_usd.h24': 'Volumen 24 h (USD)',
   'reserve_in_usd': 'Liquidez del pool (USD)',
 };
@@ -35,7 +38,10 @@ class _MarketChartState extends State<MarketChart> {
 
   Future<Json> load() async {
     final pool = widget.chart['pool'] as String;
-    if (widget.chart['metric'] == 'base_token_price_usd') {
+    if ([
+      'volume_interval_usd',
+      'base_token_price_usd',
+    ].contains(widget.chart['metric'])) {
       final result =
           await widget.api.request('market/pools/$pool/ohlcv') as Json;
       return (result['data']?['attributes'] as Json?) ?? {};
@@ -50,7 +56,8 @@ class _MarketChartState extends State<MarketChart> {
   @override
   Widget build(BuildContext context) {
     final preset = widget.chart['preset'] == 'lava-v1';
-    final colors = (widget.chart['colors'] as List?)
+    final colors =
+        (widget.chart['colors'] as List?)
             ?.map(
               (hex) => Color(
                 int.parse('ff${(hex as String).substring(1)}', radix: 16),
@@ -63,8 +70,9 @@ class _MarketChartState extends State<MarketChart> {
     final metric = widget.chart['metric'] as String? ?? 'base_token_price_usd';
     final label = metricNames[metric] ?? 'Métrica del pool';
     final pool = widget.chart['pool'] as String? ?? '';
-    final shortPool =
-        pool.length > 10 ? '${pool.substring(0, 4)}…${pool.substring(pool.length - 4)}' : pool;
+    final shortPool = pool.length > 10
+        ? '${pool.substring(0, 4)}…${pool.substring(pool.length - 4)}'
+        : pool;
 
     return Container(
       decoration: BoxDecoration(
@@ -75,10 +83,14 @@ class _MarketChartState extends State<MarketChart> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
@@ -136,15 +148,33 @@ class _MarketChartState extends State<MarketChart> {
                   );
                 }
                 final data = snap.data ?? {};
-                final candles = (data['ohlcv_list'] as List? ?? [])
-                    .reversed
-                    .map((row) => (row as List)[4] as num)
+                final candles = (data['ohlcv_list'] as List? ?? []).reversed
+                    .map(
+                      (row) =>
+                          (row as List)[metric == 'volume_interval_usd' ? 5 : 4]
+                              as num,
+                    )
                     .toList();
                 if (candles.length >= 2) {
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      CustomPaint(painter: AreaPlot(candles, colors, texture: widget.chart['texture'] as String? ?? 'plain', width: (widget.chart['lineWidth'] as num?)?.toDouble() ?? 2.2)),
+                      _TextureCanvas(
+                        url: widget.chart['textureId'] == null
+                            ? null
+                            : '${widget.api.base}/texture-assets/${widget.chart['textureId']}.png',
+                        painter: (image) => AreaPlot(
+                          candles,
+                          colors,
+                          image: image,
+                          mode: widget.chart['textureMode'] ?? 'tile',
+                          type: widget.chart['chartType'] ?? 'area',
+                          texture: widget.chart['texture'] ?? 'plain',
+                          width:
+                              (widget.chart['lineWidth'] as num?)?.toDouble() ??
+                              2.2,
+                        ),
+                      ),
                       for (final item
                           in (widget.chart['stickers'] as List? ?? [])
                               .cast<Json>())
@@ -187,13 +217,23 @@ class _MarketChartState extends State<MarketChart> {
                 final value = metric == 'volume_usd.h24'
                     ? ((data['volume_usd'] as Json?)?['h24'])
                     : data[metric];
+                final trades = data['transactions']?['h24'];
+                final count =
+                    trades is Map &&
+                        trades['buys'] is num &&
+                        trades['sells'] is num
+                    ? trades['buys'] + trades['sells']
+                    : null;
+                final display = metric == 'transactions.h24'
+                    ? count?.toString()
+                    : (value == null ? null : '\$$value');
                 return Center(
                   child: Text(
-                    value == null ? 'Sin datos para este pool' : '\$$value',
+                    display ?? 'Sin datos para este pool',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: colors.first,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      color: colors.first,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 );
               },
@@ -213,8 +253,74 @@ class _MarketChartState extends State<MarketChart> {
   }
 }
 
+class _TextureCanvas extends StatefulWidget {
+  const _TextureCanvas({required this.url, required this.painter});
+  final String? url;
+  final AreaPlot Function(ui.Image?) painter;
+  @override
+  State<_TextureCanvas> createState() => _TextureCanvasState();
+}
+
+class _TextureCanvasState extends State<_TextureCanvas> {
+  ImageStream? stream;
+  ImageInfo? image;
+  late final listener = ImageStreamListener((info, sync) {
+    if (!mounted) {
+      info.dispose();
+      return;
+    }
+    setState(() {
+      image?.dispose();
+      image = info;
+    });
+  }, onError: (Object _, StackTrace? _) {});
+  void load() {
+    stream?.removeListener(listener);
+    image?.dispose();
+    image = null;
+    final url = widget.url;
+    stream = url == null
+        ? null
+        : NetworkImage(url).resolve(ImageConfiguration.empty);
+    stream?.addListener(listener);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TextureCanvas old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) load();
+  }
+
+  @override
+  void dispose() {
+    stream?.removeListener(listener);
+    image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: widget.painter(image?.image));
+}
+
 class AreaPlot extends CustomPainter {
-  AreaPlot(this.values, this.colors, {this.texture = 'plain', this.width = 2.2});
+  AreaPlot(
+    this.values,
+    this.colors, {
+    this.image,
+    this.mode = 'tile',
+    this.type = 'area',
+    this.texture = 'plain',
+    this.width = 2.2,
+  });
+  final ui.Image? image;
+  final String mode, type;
   final String texture;
   final double width;
   final List<num> values;
@@ -227,7 +333,8 @@ class AreaPlot extends CustomPainter {
     final plot = Path();
     for (var i = 0; i < values.length; i++) {
       final x = size.width * i / (values.length - 1);
-      final y = size.height *
+      final y =
+          size.height *
           (range == 0 ? .5 : .82 - .62 * (values[i] - low) / range);
       if (i == 0) {
         plot.moveTo(x, y);
@@ -239,22 +346,90 @@ class AreaPlot extends CustomPainter {
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            for (final color in colors) color.withValues(alpha: .38),
-            colors.last.withValues(alpha: .06),
-          ],
-        ).createShader(Offset.zero & size),
-    );
+    final bitmap = image;
+    final material = Paint()..color = colors.first;
+    if (bitmap != null) {
+      material.colorFilter = ColorFilter.mode(colors.first, BlendMode.modulate);
+      material.shader = ui.ImageShader(
+        bitmap,
+        TileMode.repeated,
+        TileMode.repeated,
+        Matrix4.diagonal3Values(.35, .35, 1).storage,
+      );
+    }
+    if (type == 'bars') {
+      final high = values.reduce(math.max);
+      final step = size.width / values.length;
+      for (final (i, v) in values.indexed) {
+        final h = high <= 0 ? 0.0 : (v / high).clamp(0, 1) * size.height;
+        final rect = Rect.fromLTWH(i * step, size.height - h, step * .8, h);
+        canvas.drawRect(rect, Paint()..color = colors.first);
+        if (bitmap != null) canvas.drawRect(rect, material);
+      }
+      return;
+    }
+    if (type == 'area') {
+      canvas.drawPath(
+        fill,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              for (final color in colors) color.withValues(alpha: .38),
+              colors.last.withValues(alpha: .06),
+            ],
+          ).createShader(Offset.zero & size),
+      );
+    }
+    if (bitmap != null && mode == 'tile') {
+      if (type == 'area') canvas.drawPath(fill, material);
+      canvas.drawPath(
+        plot,
+        material
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(4, width)
+          ..strokeJoin = StrokeJoin.round,
+      );
+      return;
+    }
     paintLineMaterial(canvas, plot, colors, texture, width);
+    if (bitmap != null && mode == 'stamp') {
+      final extent = width * 2 + 8;
+      for (final metric in plot.computeMetrics()) {
+        for (var d = extent / 2; d < metric.length; d += extent) {
+          final t = metric.getTangentForOffset(d)!;
+          canvas.save();
+          canvas.translate(t.position.dx, t.position.dy);
+          canvas.rotate(t.angle);
+          canvas.drawImageRect(
+            bitmap,
+            Rect.fromLTWH(
+              0,
+              0,
+              bitmap.width.toDouble(),
+              bitmap.height.toDouble(),
+            ),
+            Rect.fromCenter(center: Offset.zero, width: extent, height: extent),
+            Paint()
+              ..colorFilter = ColorFilter.mode(
+                colors.first,
+                BlendMode.modulate,
+              ),
+          );
+          canvas.restore();
+        }
+      }
+    }
   }
 
   @override
   bool shouldRepaint(covariant AreaPlot oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.colors != colors || oldDelegate.texture != texture || oldDelegate.width != width;
+      oldDelegate.values != values ||
+      oldDelegate.colors != colors ||
+      oldDelegate.texture != texture ||
+      oldDelegate.width != width ||
+      oldDelegate.image != image ||
+      oldDelegate.type != type ||
+      oldDelegate.mode != mode;
 }

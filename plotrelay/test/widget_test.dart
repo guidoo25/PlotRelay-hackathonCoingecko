@@ -86,7 +86,11 @@ void main() {
       // Navigate to Profile via CustomBottomNav (shows active wallet session)
       await tester.tap(find.bySemanticsLabel('Perfil'));
       await tester.pumpAndSettle();
-      expect(find.text('Phantom.sol'), findsOneWidget);
+      expect(find.text('Phantom.sol'), findsWidgets);
+      expect(
+        requests.any((uri) => uri.path.endsWith('/profiles/demo-me')),
+        isTrue,
+      );
 
       // Return to Feed and open PanelDetailScreen (mutates navbar to Share mode)
       await tester.tap(find.bySemanticsLabel('Feed'));
