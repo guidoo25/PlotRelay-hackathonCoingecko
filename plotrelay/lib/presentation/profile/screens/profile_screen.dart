@@ -526,6 +526,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                           api: widget.api,
                                           post: post,
                                           onChange: _loadIfReady,
+                                          showPinToHome: true,
                                         ),
                                     if (_isOwn) ...[
                                       const SizedBox(height: 24),

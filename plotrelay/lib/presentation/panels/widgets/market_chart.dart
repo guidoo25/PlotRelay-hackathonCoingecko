@@ -184,10 +184,7 @@ class _MarketChartState extends State<MarketChart> {
                             (item['y'] as num).toDouble() * 2 - 1,
                           ),
                           child: IgnorePointer(
-                            child: Text(
-                              item['assetId'] == 'flame-v1' ? '🔥' : '🪐',
-                              style: const TextStyle(fontSize: 18),
-                            ),
+                            child: _StickerOverlay(api: widget.api, item: item),
                           ),
                         ),
                       Align(
@@ -249,6 +246,40 @@ class _MarketChartState extends State<MarketChart> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _StickerOverlay extends StatelessWidget {
+  const _StickerOverlay({required this.api, required this.item});
+
+  final PlotRelayApi api;
+  final Json item;
+
+  String get _fallbackGlyph {
+    if (item['glyph'] is String && (item['glyph'] as String).isNotEmpty) {
+      return item['glyph'] as String;
+    }
+    return switch (item['assetId']) {
+      'flame-v1' => '🔥',
+      'cobweb-v1' => '🕸️',
+      'rocket-v1' => '🚀',
+      _ => '🪐',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final assetId = item['assetId'] as String? ?? 'orbit-v1';
+    final assetUrl =
+        item['assetUrl'] as String? ?? 'sticker-assets/$assetId.png';
+    return Image.network(
+      '${api.base}/$assetUrl',
+      width: 34,
+      height: 34,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) =>
+          Text(_fallbackGlyph, style: const TextStyle(fontSize: 20)),
     );
   }
 }

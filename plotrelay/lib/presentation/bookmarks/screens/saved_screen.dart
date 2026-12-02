@@ -170,6 +170,7 @@ class _SavedScreenState extends State<SavedScreen> {
                           api: widget.api,
                           post: posts[index],
                           onChange: _loadIfSignedIn,
+                          showPinToHome: true,
                         ),
                       ),
                     ),

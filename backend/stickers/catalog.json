@@ -1,0 +1,26 @@
+[
+  {
+    "id": "flame-v1",
+    "label": "Fuego",
+    "category": "effects",
+    "glyph": "🔥"
+  },
+  {
+    "id": "orbit-v1",
+    "label": "Órbita",
+    "category": "bullish",
+    "glyph": "🪐"
+  },
+  {
+    "id": "cobweb-v1",
+    "label": "Telaraña (Bajada)",
+    "category": "bearish",
+    "glyph": "🕸️"
+  },
+  {
+    "id": "rocket-v1",
+    "label": "Cohete",
+    "category": "bullish",
+    "glyph": "🚀"
+  }
+]

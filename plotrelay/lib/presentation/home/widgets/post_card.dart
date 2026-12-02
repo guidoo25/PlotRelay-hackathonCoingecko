@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../api.dart';
+import '../../../core/services/home_screen_pin_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
 import '../../panels/screens/panel_editor_screen.dart';
@@ -23,12 +24,14 @@ class PostCard extends StatefulWidget {
     required this.post,
     required this.onChange,
     this.connect,
+    this.showPinToHome = false,
   });
 
   final PlotRelayApi api;
   final Json post;
   final VoidCallback onChange;
   final VoidCallback? connect;
+  final bool showPinToHome;
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -36,6 +39,8 @@ class PostCard extends StatefulWidget {
 
 class _PostCardState extends State<PostCard>
     with SingleTickerProviderStateMixin {
+  final GlobalKey _boardBoundaryKey = GlobalKey();
+  bool _pinning = false;
   late PageController _pageController;
   int _activePageIndex = 0;
   bool _isExpanded = false;
@@ -317,7 +322,16 @@ class _PostCardState extends State<PostCard>
 
           // 2. Dark Chart Media Carousel + Floating Action Pill
           if (widget.post['spec']?['blocks'] is List)
-            MosaicGrid(blocks: layoutFor(widget.post), api: widget.api)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: RepaintBoundary(
+                key: _boardBoundaryKey,
+                child: MosaicGrid(
+                  blocks: layoutFor(widget.post),
+                  api: widget.api,
+                ),
+              ),
+            )
           else if (charts.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -326,23 +340,26 @@ class _PostCardState extends State<PostCard>
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    GestureDetector(
-                      onDoubleTap: _onDoubleTap,
-                      onTap: _openDetail,
-                      child: SizedBox(
-                        height: 256,
-                        width: double.infinity,
-                        child: PageView.builder(
-                          controller: _pageController,
-                          itemCount: charts.length,
-                          onPageChanged: (idx) {
-                            setState(() => _activePageIndex = idx);
-                          },
-                          itemBuilder: (context, index) => MarketChart(
-                            api: widget.api,
-                            chart: charts[index],
-                            height: 170,
-                            borderRadius: 24,
+                    RepaintBoundary(
+                      key: _boardBoundaryKey,
+                      child: GestureDetector(
+                        onDoubleTap: _onDoubleTap,
+                        onTap: _openDetail,
+                        child: SizedBox(
+                          height: 256,
+                          width: double.infinity,
+                          child: PageView.builder(
+                            controller: _pageController,
+                            itemCount: charts.length,
+                            onPageChanged: (idx) {
+                              setState(() => _activePageIndex = idx);
+                            },
+                            itemBuilder: (context, index) => MarketChart(
+                              api: widget.api,
+                              chart: charts[index],
+                              height: 170,
+                              borderRadius: 24,
+                            ),
                           ),
                         ),
                       ),
@@ -454,6 +471,62 @@ class _PostCardState extends State<PostCard>
                     ),
                   ),
                 ),
+                if (widget.showPinToHome)
+                  GestureDetector(
+                    onTap: _pinning
+                        ? null
+                        : () async {
+                            setState(() => _pinning = true);
+                            final allCharts = layoutFor(widget.post)
+                                .expand((b) => cells(b))
+                                .map((c) => c['chart'] as Json)
+                                .toList();
+                            final pool = allCharts.isNotEmpty
+                                ? allCharts.first['pool'] as String?
+                                : null;
+                            await pinPanelToHomeScreen(
+                              context,
+                              boundaryKey: _boardBoundaryKey,
+                              panelId: widget.post['id'] as String,
+                              title: title,
+                              panel: widget.post,
+                              pool: pool,
+                              apiBase: widget.api.base,
+                            );
+                            if (mounted) {
+                              setState(() => _pinning = false);
+                            }
+                          },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161616),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.add_to_home_screen_rounded,
+                            size: 14,
+                            color: AppColors.electricLime,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _pinning ? 'Enviando…' : 'Mandar a Home',
+                            style: GoogleFonts.manrope(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

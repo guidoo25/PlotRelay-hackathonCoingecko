@@ -35,6 +35,9 @@ async function bootstrap() {
   app.use('/api/texture-assets', express.static(join(__dirname,'../textures'), {
     immutable:true, maxAge:'1y', index:false, setHeaders: res => res.setHeader('Cross-Origin-Resource-Policy','cross-origin'),
   }));
+  app.use('/api/sticker-assets', express.static(join(__dirname,'../stickers'), {
+    immutable:true, maxAge:'1y', index:false, setHeaders: res => res.setHeader('Cross-Origin-Resource-Policy','cross-origin'),
+  }));
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }));
   app.enableShutdownHooks();
   await app.listen(Number(process.env.PORT || 3000));

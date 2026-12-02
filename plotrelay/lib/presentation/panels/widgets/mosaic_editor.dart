@@ -24,10 +24,10 @@ List<Json> packCells(List<Json> items) {
     final n = left >= 4
         ? 4
         : left == 3
-            ? 3
-            : left == 2
-                ? 2
-                : 1;
+        ? 3
+        : left == 2
+        ? 2
+        : 1;
     final group = items.sublist(i, i + n);
     for (final c in group) {
       c['span'] = n == 1 ? 2 : 1;
@@ -37,10 +37,10 @@ List<Json> packCells(List<Json> items) {
       'mode': n == 4
           ? 'mosaic4'
           : n == 3
-              ? 'bentoLeft3'
-              : n == 2
-                  ? 'row2'
-                  : 'full1',
+          ? 'bentoLeft3'
+          : n == 2
+          ? 'row2'
+          : 'full1',
       'cells': group,
     });
     i += n;
@@ -213,9 +213,38 @@ class MosaicGrid extends StatelessWidget {
                           patch({'textureId': null, 'textureMode': null}),
                       child: Text('Quitar ${chart['textureId']}'),
                     ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.sticky_note_2_outlined),
+                    label: const Text('Stickers / Memes'),
+                    onPressed: () async {
+                      final choice = await showDialog<Json>(
+                        context: ctx,
+                        builder: (_) => StickerPicker(api: api),
+                      );
+                      if (choice != null && ctx.mounted) {
+                        final current = List<Json>.from(
+                          (chart['stickers'] as List? ?? []).cast<Json>(),
+                        );
+                        if (current.length < 12) {
+                          final slotIndex = current.length;
+                          current.add({
+                            'assetId': choice['id'],
+                            'x': (0.78 - (slotIndex % 3) * 0.22).clamp(0.15, 0.88),
+                            'y': (0.24 + (slotIndex ~/ 3) * 0.22).clamp(0.15, 0.85),
+                          });
+                          patch({'stickers': current});
+                        }
+                      }
+                    },
+                  ),
+                  if ((chart['stickers'] as List? ?? []).isNotEmpty)
+                    TextButton(
+                      onPressed: () => patch({'stickers': <Json>[]}),
+                      child: const Text('Quitar stickers'),
+                    ),
                   if (slot.cell['miniChart'] == null &&
                       flattenLayout(blocks).length < 12)
-                    for (final axis in ['horizontal', 'vertical'])
+                    for (final axis in ['vertical', 'horizontal'])
                       TextButton(
                         onPressed: () async {
                           final selection = await showDialog<Json>(
@@ -281,9 +310,9 @@ class MosaicGrid extends StatelessWidget {
                           (b) => cells(b).contains(slot.cell),
                         );
                         final index = blocks.indexOf(b);
-                        final remaining = cells(b)
-                            .where((c) => c != slot.cell)
-                            .toList();
+                        final remaining = cells(
+                          b,
+                        ).where((c) => c != slot.cell).toList();
                         blocks.replaceRange(
                           index,
                           index + 1,
@@ -304,6 +333,21 @@ class MosaicGrid extends StatelessWidget {
     );
   }
 
+  void _quickSplitCell(Json targetCell) {
+    final currentChart = targetCell['chart'] as Json;
+    targetCell.addAll({
+      'miniChart': {
+        ...currentChart,
+        'metric': currentChart['metric'] == 'base_token_price_usd'
+            ? 'volume_interval_usd'
+            : 'base_token_price_usd',
+      },
+      'split': 'vertical',
+      'splitRatio': 50,
+    });
+    changed!();
+  }
+
   Widget tile(BuildContext context, Slot slot, {double chartHeight = 92}) {
     final chart = slot.cell[slot.field] as Json;
     final preview = LayoutBuilder(
@@ -312,7 +356,12 @@ class MosaicGrid extends StatelessWidget {
         child: SizedBox(
           width: math.max(180, box.maxWidth),
           child: MarketChart(
-            key: ValueKey((chart['pool'], chart['metric'], chart['chartType'], chart['textureId'])),
+            key: ValueKey((
+              chart['pool'],
+              chart['metric'],
+              chart['chartType'],
+              chart['textureId'],
+            )),
             api: api,
             chart: chart,
             height: chartHeight,
@@ -387,13 +436,29 @@ class MosaicGrid extends StatelessWidget {
               child: const _Handle(icon: Icons.tune, label: 'Editar gráfica'),
             ),
           ),
+          if (slot.cell['miniChart'] == null &&
+              flattenLayout(blocks).length < 12)
+            Positioned(
+              right: 0,
+              top: 0,
+              child: InkWell(
+                onTap: () => _quickSplitCell(slot.cell),
+                child: const _Handle(
+                  icon: Icons.view_agenda_outlined,
+                  label: 'Dividir en vertical',
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 
   Widget cell(BuildContext ctx, Json c, {double chartHeight = 92}) {
-    final first = tile(ctx, (cell: c, field: 'chart'), chartHeight: chartHeight);
+    final first = tile(ctx, (
+      cell: c,
+      field: 'chart',
+    ), chartHeight: chartHeight);
     if (c['miniChart'] == null) return first;
     final ratio = ((c['splitRatio'] as num?)?.toInt() ?? 50).clamp(25, 75);
     return Flex(
@@ -403,11 +468,10 @@ class MosaicGrid extends StatelessWidget {
         Expanded(flex: ratio, child: first),
         Expanded(
           flex: 100 - ratio,
-          child: tile(
-            ctx,
-            (cell: c, field: 'miniChart'),
-            chartHeight: chartHeight,
-          ),
+          child: tile(ctx, (
+            cell: c,
+            field: 'miniChart',
+          ), chartHeight: chartHeight),
         ),
       ],
     );
@@ -417,7 +481,8 @@ class MosaicGrid extends StatelessWidget {
     final mode = b['mode'] as String? ?? 'mosaic4';
     final group = cells(b);
 
-    double cellH(Json c, double base) => c['split'] == 'vertical' ? base + 70 : base;
+    double cellH(Json c, double base) =>
+        c['split'] == 'vertical' ? base + 70 : base;
 
     if (mode == 'full1' || group.length == 1) {
       return SizedBox(
@@ -449,9 +514,7 @@ class MosaicGrid extends StatelessWidget {
         height: h,
         child: Row(
           spacing: 4,
-          children: [
-            for (final c in group) Expanded(child: cell(ctx, c)),
-          ],
+          children: [for (final c in group) Expanded(child: cell(ctx, c))],
         ),
       );
     }
@@ -460,9 +523,16 @@ class MosaicGrid extends StatelessWidget {
       final tall = mode == 'bentoLeft3' ? group[0] : group[2];
       final stackA = mode == 'bentoLeft3' ? group[1] : group[0];
       final stackB = mode == 'bentoLeft3' ? group[2] : group[1];
-      final tallWidget = SizedBox(height: 264, child: cell(ctx, tall, chartHeight: 150));
+      final totalH =
+          (stackA['split'] == 'vertical' || stackB['split'] == 'vertical')
+          ? 336.0
+          : 264.0;
+      final tallWidget = SizedBox(
+        height: totalH,
+        child: cell(ctx, tall, chartHeight: 150),
+      );
       final stackedColumn = SizedBox(
-        height: 264,
+        height: totalH,
         child: Column(
           spacing: 4,
           children: [
@@ -474,14 +544,8 @@ class MosaicGrid extends StatelessWidget {
       return Row(
         spacing: 4,
         children: mode == 'bentoLeft3'
-            ? [
-                Expanded(child: tallWidget),
-                Expanded(child: stackedColumn),
-              ]
-            : [
-                Expanded(child: stackedColumn),
-                Expanded(child: tallWidget),
-              ],
+            ? [Expanded(child: tallWidget), Expanded(child: stackedColumn)]
+            : [Expanded(child: stackedColumn), Expanded(child: tallWidget)],
       );
     }
 
@@ -569,23 +633,26 @@ class MosaicGrid extends StatelessWidget {
                         blocks.insert(idx, blocks.removeAt(source));
                         changed!();
                       },
-                      builder: (ctx, highlight, _) => LongPressDraggable<String>(
-                        data: b['id'] as String,
-                        feedback: const Material(
-                          child: Padding(
-                            padding: EdgeInsets.all(10),
-                            child: Icon(Icons.grid_view),
+                      builder: (ctx, highlight, _) =>
+                          LongPressDraggable<String>(
+                            data: b['id'] as String,
+                            feedback: const Material(
+                              child: Padding(
+                                padding: EdgeInsets.all(10),
+                                child: Icon(Icons.grid_view),
+                              ),
+                            ),
+                            child: Container(
+                              color: highlight.isEmpty
+                                  ? null
+                                  : Colors.limeAccent,
+                              padding: const EdgeInsets.all(12),
+                              child: const Tooltip(
+                                message: 'Mover bloque',
+                                child: Icon(Icons.drag_handle),
+                              ),
+                            ),
                           ),
-                        ),
-                        child: Container(
-                          color: highlight.isEmpty ? null : Colors.limeAccent,
-                          padding: const EdgeInsets.all(12),
-                          child: const Tooltip(
-                            message: 'Mover bloque',
-                            child: Icon(Icons.drag_handle),
-                          ),
-                        ),
-                      ),
                     ),
                     IconButton(
                       tooltip: 'Subir bloque',
@@ -670,7 +737,9 @@ class _VariantPreviewTile extends StatelessWidget {
         width: 148,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.violetSoft : AppColors.lightSurfaceVariant,
+          color: selected
+              ? AppColors.violetSoft
+              : AppColors.lightSurfaceVariant,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected ? AppColors.violet : AppColors.lightBorder,
@@ -735,17 +804,13 @@ class _MiniSchematic extends StatelessWidget {
         spacing: 3,
         children: [
           _box(),
-          Expanded(
-            child: Column(spacing: 3, children: [_box(), _box()]),
-          ),
+          Expanded(child: Column(spacing: 3, children: [_box(), _box()])),
         ],
       ),
       'bentoRight3' => Row(
         spacing: 3,
         children: [
-          Expanded(
-            child: Column(spacing: 3, children: [_box(), _box()]),
-          ),
+          Expanded(child: Column(spacing: 3, children: [_box(), _box()])),
           _box(),
         ],
       ),
@@ -760,9 +825,7 @@ class _MiniSchematic extends StatelessWidget {
         spacing: 3,
         children: [
           _box(),
-          Expanded(
-            child: Row(spacing: 3, children: [_box(), _box(), _box()]),
-          ),
+          Expanded(child: Row(spacing: 3, children: [_box(), _box(), _box()])),
         ],
       ),
       _ => Column(
@@ -882,6 +945,60 @@ class _TexturePickerState extends State<TexturePicker> {
                   ),
                   title: Text(t['label']),
                   onTap: () => Navigator.pop(ctx, t),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+}
+
+class StickerPicker extends StatefulWidget {
+  const StickerPicker({super.key, required this.api});
+  final PlotRelayApi api;
+  @override
+  State<StickerPicker> createState() => _StickerPickerState();
+}
+
+class _StickerPickerState extends State<StickerPicker> {
+  late Future<List<Json>> items = widget.api.stickers();
+
+  @override
+  Widget build(BuildContext context) => SimpleDialog(
+    title: const Text('Stickers y Memes'),
+    children: [
+      FutureBuilder<List<Json>>(
+        future: items,
+        builder: (ctx, snap) {
+          if (snap.hasError) {
+            return TextButton(
+              onPressed: () => setState(() => items = widget.api.stickers()),
+              child: const Text('Reintentar'),
+            );
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Column(
+            children: [
+              for (final s in snap.data!)
+                ListTile(
+                  leading: Image.network(
+                    '${widget.api.base}/${s['thumbnailUrl'] ?? 'sticker-assets/${s['id']}.png'}',
+                    width: 36,
+                    height: 36,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => Text(
+                      (s['glyph'] as String?) ?? '✨',
+                      style: const TextStyle(fontSize: 22),
+                    ),
+                  ),
+                  title: Text(s['label'] as String? ?? s['id'] as String),
+                  subtitle: s['category'] != null
+                      ? Text(s['category'] as String)
+                      : null,
+                  onTap: () => Navigator.pop(ctx, s),
                 ),
             ],
           );

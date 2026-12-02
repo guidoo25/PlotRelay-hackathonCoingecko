@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'api.dart';
 import 'core/router/app_router.dart';
+import 'core/services/home_screen_pin_service.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/navigation/cubit/navbar_cubit.dart';
 
@@ -23,9 +26,21 @@ class _PlotRelayAppState extends State<PlotRelayApp> {
     _api,
     initialPanelId: Uri.base.queryParameters['panel'],
   );
+  StreamSubscription<Uri?>? _widgetSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _widgetSub = listenHomeWidgetLaunches((panelId) {
+      if (mounted) {
+        _router.go('/panel/$panelId');
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _widgetSub?.cancel();
     _router.dispose();
     if (widget.api == null) _api.dispose();
     super.dispose();

@@ -83,10 +83,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Guardados'), findsOneWidget);
 
-      // Navigate to Profile via CustomBottomNav (shows active wallet session)
+      // Navigate to Profile via CustomBottomNav (shows active wallet session + Mandar a Home)
       await tester.tap(find.bySemanticsLabel('Perfil'));
       await tester.pumpAndSettle();
       expect(find.text('Phantom.sol'), findsWidgets);
+      expect(find.text('Mandar a Home'), findsOneWidget);
       expect(
         requests.any((uri) => uri.path.endsWith('/profiles/demo-me')),
         isTrue,
@@ -98,6 +99,7 @@ void main() {
       await tester.tap(find.text('BONK en Solana'));
       await tester.pumpAndSettle();
       expect(find.text('Detalle del Panel'), findsOneWidget);
+      expect(find.text('Fijar en inicio'), findsOneWidget);
     },
   );
 }

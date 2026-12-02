@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../api.dart';
+import '../../../core/services/home_screen_pin_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
 import '../../home/widgets/comments_bottom_sheet.dart';
@@ -25,9 +26,11 @@ class PanelDetailScreen extends StatefulWidget {
 }
 
 class _PanelDetailScreenState extends State<PanelDetailScreen> {
+  final GlobalKey _boardBoundaryKey = GlobalKey();
   late Future<List<dynamic>> _contentFuture = _load();
   final TextEditingController _commentCtrl = TextEditingController();
   bool _posting = false;
+  bool _pinning = false;
   int _offset = 0;
 
   String get _path => 'dashboards/${widget.id}';
@@ -126,6 +129,21 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
               final comments = (snap.data![1] as List).cast<Json>();
               final title = data['title'] as String? ?? 'Panel';
               final charts = panelCharts(data);
+              final firstPool = charts.isNotEmpty
+                  ? charts.first['pool'] as String?
+                  : null;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  refreshPinnedPanelIfMatches(
+                    boundaryKey: _boardBoundaryKey,
+                    panelId: widget.id,
+                    title: title,
+                    panel: data,
+                    pool: firstPool,
+                    apiBase: widget.api.base,
+                  );
+                }
+              });
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
@@ -155,27 +173,64 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        if (data['spec']?['blocks'] is List)
-                          MosaicGrid(blocks: layoutFor(data), api: widget.api)
-                        else
-                          for (final (i, chart) in charts.indexed)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: MarketChart(
-                                key: ValueKey((
-                                  i,
-                                  chart['pool'],
-                                  chart['metric'],
-                                )),
-                                api: widget.api,
-                                chart: chart,
-                                height: 180,
+                        RepaintBoundary(
+                          key: _boardBoundaryKey,
+                          child: Column(
+                            children: [
+                              if (data['spec']?['blocks'] is List)
+                                MosaicGrid(
+                                  blocks: layoutFor(data),
+                                  api: widget.api,
+                                )
+                              else
+                                for (final (i, chart) in charts.indexed)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: MarketChart(
+                                      key: ValueKey((
+                                        i,
+                                        chart['pool'],
+                                        chart['metric'],
+                                      )),
+                                      api: widget.api,
+                                      chart: chart,
+                                      height: 180,
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _pinning
+                                  ? null
+                                  : () async {
+                                      setState(() => _pinning = true);
+                                      await pinPanelToHomeScreen(
+                                        context,
+                                        boundaryKey: _boardBoundaryKey,
+                                        panelId: widget.id,
+                                        title: title,
+                                        panel: data,
+                                        pool: firstPool,
+                                        apiBase: widget.api.base,
+                                      );
+                                      if (mounted) {
+                                        setState(() => _pinning = false);
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.add_to_home_screen_rounded,
+                              ),
+                              label: Text(
+                                _pinning ? 'Fijando…' : 'Fijar en inicio',
                               ),
                             ),
-                        if (widget.api.isAuthenticated)
-                          Wrap(
-                            spacing: 10,
-                            children: [
+                            if (widget.api.isAuthenticated) ...[
                               OutlinedButton.icon(
                                 onPressed: () => Navigator.of(context).push(
                                   MaterialPageRoute(
@@ -203,7 +258,8 @@ class _PanelDetailScreenState extends State<PanelDetailScreen> {
                                 label: const Text('Hoja de comentarios'),
                               ),
                             ],
-                          ),
+                          ],
+                        ),
                       ],
                     ),
                   ),

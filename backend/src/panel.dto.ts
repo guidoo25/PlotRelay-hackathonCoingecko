@@ -1,9 +1,9 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
-import { presets, stickers } from './styles';
+import { presets } from './styles';
 
 class Sticker {
-  @IsIn(stickers.map(item => item.id)) assetId!: string;
+  @Matches(/^[a-z0-9-]{1,64}$/) assetId!: string;
   @IsNumber() @Min(0) @Max(1) x!: number;
   @IsNumber() @Min(0) @Max(1) y!: number;
 }
