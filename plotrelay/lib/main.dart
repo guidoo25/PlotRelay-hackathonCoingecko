@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
 import 'api.dart';
-import 'social.dart';
-import 'panel.dart';
+import 'core/router/app_router.dart';
+import 'core/theme/app_theme.dart';
+import 'presentation/navigation/cubit/navbar_cubit.dart';
 
 void main() => runApp(const PlotRelayApp());
 
@@ -14,34 +18,29 @@ class PlotRelayApp extends StatefulWidget {
 }
 
 class _PlotRelayAppState extends State<PlotRelayApp> {
-  late final api = widget.api ?? PlotRelayApi();
+  late final PlotRelayApi _api = widget.api ?? PlotRelayApi();
+  late final GoRouter _router = createAppRouter(
+    _api,
+    initialPanelId: Uri.base.queryParameters['panel'],
+  );
 
   @override
   void dispose() {
-    if (widget.api == null) api.dispose();
+    _router.dispose();
+    if (widget.api == null) _api.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'PlotRelay',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xff101116),
-      colorScheme: const ColorScheme.dark(
-        primary: Color(0xffc9fb84),
-        onPrimary: Color(0xff19270b),
-        surface: Color(0xff191b23),
-        onSurface: Color(0xfff3f2f8),
-        onSurfaceVariant: Color(0xffb5b4c3),
+  Widget build(BuildContext context) {
+    return BlocProvider<NavbarCubit>(
+      create: (_) => NavbarCubit(),
+      child: MaterialApp.router(
+        title: 'PlotRelay',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        routerConfig: _router,
       ),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-    ),
-    home: Uri.base.queryParameters['panel'] == null
-        ? SocialShell(api: api)
-        : PanelDetail(api: api, id: Uri.base.queryParameters['panel']!),
-  );
+    );
+  }
 }

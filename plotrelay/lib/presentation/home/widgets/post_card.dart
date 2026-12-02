@@ -1,0 +1,643 @@
+import 'dart:ui';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../api.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/author_avatar.dart';
+import '../../panels/widgets/market_chart.dart';
+import 'comments_bottom_sheet.dart';
+
+/// Social Feed Post Card copied from socialapp's PostCard design
+/// and wired to PlotRelay's dashboards, reactions, comments, and live charts.
+class PostCard extends StatefulWidget {
+  const PostCard({
+    super.key,
+    required this.api,
+    required this.post,
+    required this.onChange,
+    this.connect,
+  });
+
+  final PlotRelayApi api;
+  final Json post;
+  final VoidCallback onChange;
+  final VoidCallback? connect;
+
+  @override
+  State<PostCard> createState() => _PostCardState();
+}
+
+class _PostCardState extends State<PostCard>
+    with SingleTickerProviderStateMixin {
+  late PageController _pageController;
+  int _activePageIndex = 0;
+  bool _isExpanded = false;
+  late bool _isLiked;
+  late int _likes;
+  late bool _isSaved;
+  late int _commentCount;
+
+  bool _showBurstHeart = false;
+  late AnimationController _heartAnimController;
+  late Animation<double> _heartScaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+    _syncFromPost();
+
+    _heartAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _heartScaleAnimation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.3), weight: 40),
+      TweenSequenceItem(tween: Tween(begin: 1.3, end: 1.0), weight: 30),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 30),
+    ]).animate(
+      CurvedAnimation(
+        parent: _heartAnimController,
+        curve: Curves.easeInOutBack,
+      ),
+    );
+
+    _heartAnimController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() => _showBurstHeart = false);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant PostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post != widget.post) {
+      _syncFromPost();
+    }
+  }
+
+  void _syncFromPost() {
+    _isLiked = widget.post['liked'] == true;
+    _likes = (widget.post['likeCount'] as num?)?.toInt() ?? 0;
+    _isSaved = widget.post['saved'] == true;
+    _commentCount = (widget.post['commentCount'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    _heartAnimController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _react(String kind, bool active) async {
+    if (widget.api.profile == null) {
+      if (widget.connect case final callback?) {
+        callback();
+      } else {
+        showInfoSnack(context, 'Conecta tu wallet desde Perfil para continuar.');
+      }
+      return;
+    }
+
+    final id = widget.post['id'] as String;
+    setState(() {
+      if (kind == 'like') {
+        _isLiked = !active;
+        _likes = (_likes + (active ? -1 : 1)).clamp(0, 1 << 30);
+      } else {
+        _isSaved = !active;
+      }
+    });
+
+    try {
+      await widget.api.request(
+        'dashboards/$id/actions/$kind',
+        method: active ? 'DELETE' : 'PUT',
+      );
+      widget.onChange();
+    } catch (error) {
+      if (mounted) {
+        _syncFromPost();
+        setState(() {});
+        showErrorSnack(context, error);
+      }
+    }
+  }
+
+  void _onDoubleTap() {
+    if (!_isLiked) {
+      _react('like', false);
+    }
+    setState(() => _showBurstHeart = true);
+    _heartAnimController.forward(from: 0.0);
+  }
+
+  Future<void> _shareLink() async {
+    final id = widget.post['id'] as String;
+    final origin = kIsWeb
+        ? Uri.base.origin
+        : const String.fromEnvironment('PLOTRELAY_WEB_URL');
+    if (origin.isEmpty) {
+      showInfoSnack(
+        context,
+        'Enlace del panel: /panel/$id (configura PLOTRELAY_WEB_URL en nativo).',
+      );
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: '$origin/?panel=$id'));
+    if (mounted) {
+      showInfoSnack(context, 'Enlace copiado al portapapeles');
+    }
+  }
+
+  void _openComments() {
+    final id = widget.post['id'] as String;
+    final title = widget.post['title'] as String? ?? 'Panel';
+    CommentsBottomSheet.show(
+      context,
+      api: widget.api,
+      panelId: id,
+      panelTitle: title,
+      onCommentAdded: () {
+        if (mounted) {
+          setState(() => _commentCount += 1);
+        }
+        widget.onChange();
+      },
+    );
+  }
+
+  void _openDetail() {
+    final id = widget.post['id'] as String;
+    context.push('/panel/$id');
+  }
+
+  String _formatNumber(int count) {
+    if (count >= 1000) {
+      final formatted = (count / 1000).toStringAsFixed(1);
+      return formatted.endsWith('.0') ? '${(count ~/ 1000)}k' : '${formatted}k';
+    }
+    return count.toString();
+  }
+
+  String _formatTimeAgo(dynamic raw) {
+    if (raw is! String) return 'Publicado';
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return 'Publicado';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'Ahora';
+    if (diff.inHours < 1) return 'Hace ${diff.inMinutes}m';
+    if (diff.inDays < 1) return 'Hace ${diff.inHours}h';
+    return 'Hace ${diff.inDays}d';
+  }
+
+  String _buildSubtitle(List<Json> charts) {
+    final time = _formatTimeAgo(widget.post['publishedAt']);
+    if (charts.isNotEmpty) {
+      final metric = charts.first['metric'] as String?;
+      final label = metricNames[metric] ?? 'Solana Pool';
+      final isRemix = widget.post['originalId'] != null;
+      return isRemix ? '$time • Remix • $label' : '$time • $label';
+    }
+    return time;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final author = widget.post['author'] as Json?;
+    final authorId = author?['id'] as String?;
+    final name = author?['name'] as String? ?? 'PlotRelay';
+    final title = widget.post['title'] as String? ?? 'Panel';
+    final charts = panelCharts(widget.post);
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Header: Author Avatar, Name, Subtitle, Bookmark
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: authorId == null
+                      ? null
+                      : () => context.push('/profile/$authorId'),
+                  child: AuthorAvatar(
+                    name: name,
+                    radius: 20,
+                    ringColors: const [
+                      Color(0xFFFF9A3D),
+                      Color(0xFFFF3366),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GestureDetector(
+                    onTap: authorId == null
+                        ? null
+                        : () => context.push('/profile/$authorId'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.charcoal,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _buildSubtitle(charts),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _isSaved ? 'Quitar de guardados' : 'Guardar',
+                  icon: Icon(
+                    _isSaved
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    color: _isSaved
+                        ? AppColors.periwinkle
+                        : Colors.grey.shade700,
+                    size: 24,
+                  ),
+                  onPressed: () => _react('save', _isSaved),
+                ),
+              ],
+            ),
+          ),
+
+          // 2. Media Container with Chart Carousel & Floating Glassmorphic Pill
+          if (charts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    GestureDetector(
+                      onDoubleTap: _onDoubleTap,
+                      onTap: _openDetail,
+                      child: SizedBox(
+                        height: 256,
+                        width: double.infinity,
+                        child: PageView.builder(
+                          controller: _pageController,
+                          itemCount: charts.length,
+                          onPageChanged: (idx) {
+                            setState(() => _activePageIndex = idx);
+                          },
+                          itemBuilder: (context, index) => MarketChart(
+                            api: widget.api,
+                            chart: charts[index],
+                            height: 170,
+                            borderRadius: 24,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_showBurstHeart)
+                      ScaleTransition(
+                        scale: _heartScaleAnimation,
+                        child: const Icon(
+                          Icons.favorite_rounded,
+                          color: Colors.white,
+                          size: 88,
+                        ),
+                      ),
+                    if (charts.length > 1)
+                      Positioned(
+                        left: 18,
+                        bottom: 18,
+                        child: Row(
+                          children: List.generate(
+                            charts.length,
+                            (index) => AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              margin: const EdgeInsets.only(right: 5),
+                              width: _activePageIndex == index ? 22 : 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: _activePageIndex == index
+                                    ? Colors.white
+                                    : Colors.white.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      right: 12,
+                      bottom: 14,
+                      child: _FloatingActionPill(
+                        isLiked: _isLiked,
+                        likesLabel: _formatNumber(_likes),
+                        commentsLabel: _commentCount.toString(),
+                        onShareTap: _shareLink,
+                        onCommentsTap: _openComments,
+                        onLikeTap: () => _react('like', _isLiked),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // 3. Title & Expandable Description + Inline Action Row if no chart
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: InkWell(
+              onTap: _openDetail,
+              borderRadius: BorderRadius.circular(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.charcoal,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: _isExpanded || title.length <= 75
+                              ? title
+                              : '${title.substring(0, 75)}... ',
+                        ),
+                        if (title.length > 75 && !_isExpanded)
+                          WidgetSpan(
+                            child: GestureDetector(
+                              onTap: () => setState(() => _isExpanded = true),
+                              child: const Text(
+                                'more',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (charts.isEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _MiniFeedbackButton(
+                          icon: _isLiked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: _isLiked
+                              ? const Color(0xFFFF4869)
+                              : AppColors.charcoal,
+                          label: _formatNumber(_likes),
+                          onTap: () => _react('like', _isLiked),
+                        ),
+                        const SizedBox(width: 14),
+                        _MiniFeedbackButton(
+                          icon: Icons.chat_bubble_outline_rounded,
+                          color: AppColors.charcoal,
+                          label: '$_commentCount',
+                          onTap: _openComments,
+                        ),
+                        const SizedBox(width: 14),
+                        _MiniFeedbackButton(
+                          icon: Icons.near_me_rounded,
+                          color: AppColors.charcoal,
+                          label: 'Compartir',
+                          onTap: _shareLink,
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          // 4. Comments Trigger Snippet
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: GestureDetector(
+              onTap: _openComments,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 14,
+                    color: Colors.grey.shade500,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _commentCount == 0
+                        ? 'Añadir un comentario...'
+                        : 'Ver los $_commentCount comentarios',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.grey.shade600,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${charts.length} ${charts.length == 1 ? 'gráfico' : 'gráficos'}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: Colors.grey.shade500,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FloatingActionPill extends StatelessWidget {
+  const _FloatingActionPill({
+    required this.isLiked,
+    required this.likesLabel,
+    required this.commentsLabel,
+    required this.onShareTap,
+    required this.onCommentsTap,
+    required this.onLikeTap,
+  });
+
+  final bool isLiked;
+  final String likesLabel;
+  final String commentsLabel;
+  final VoidCallback onShareTap;
+  final VoidCallback onCommentsTap;
+  final VoidCallback onLikeTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.18),
+              width: 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: onShareTap,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 5),
+                  child: Icon(
+                    Icons.near_me_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: onCommentsTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: Colors.white,
+                        size: 19,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        commentsLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: onLikeTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      AnimatedScale(
+                        duration: const Duration(milliseconds: 150),
+                        scale: isLiked ? 1.15 : 1.0,
+                        child: Icon(
+                          isLiked
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: isLiked
+                              ? const Color(0xFFFF4869)
+                              : Colors.white,
+                          size: 21,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        likesLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniFeedbackButton extends StatelessWidget {
+  const _MiniFeedbackButton({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

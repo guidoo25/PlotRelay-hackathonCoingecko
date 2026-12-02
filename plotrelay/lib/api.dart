@@ -10,12 +10,16 @@ class PlotRelayApi extends ChangeNotifier {
   final http.Client _client;
   String? _token;
   Json? profile;
+  List<Json>? _cachedPresets;
+  List<Json>? _cachedStickers;
+
+  bool get isAuthenticated => profile != null && _token != null;
 
   String get base => configuredApi.isNotEmpty
       ? configuredApi
       : !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? 'http://10.0.2.2:3000/api'
-      : 'http://localhost:3000/api';
+          ? 'http://10.0.2.2:3000/api'
+          : 'http://localhost:3000/api';
 
   Future<dynamic> request(
     String path, {
@@ -25,7 +29,9 @@ class PlotRelayApi extends ChangeNotifier {
   }) async {
     final req = http.Request(
       method,
-      Uri.parse('$base/$path').replace(queryParameters: query),
+      Uri.parse('$base/$path').replace(
+        queryParameters: query == null || query.isEmpty ? null : query,
+      ),
     );
     if (_token case final token?) {
       req.headers['Authorization'] = 'Bearer $token';
@@ -56,28 +62,66 @@ class PlotRelayApi extends ChangeNotifier {
   Future<List<Json>> list(String path, [Map<String, String>? query]) async =>
       (await request(path, query: query) as List).cast<Json>();
 
+  Future<Json?> refreshMe() async {
+    if (_token == null) return null;
+    final me = await request('me') as Json;
+    profile = me;
+    notifyListeners();
+    return me;
+  }
+
+  Future<List<Json>> stylePresets() async {
+    if (_cachedPresets != null) return _cachedPresets!;
+    try {
+      final rows = await list('style-presets');
+      _cachedPresets = rows;
+      return rows;
+    } catch (_) {
+      return const [
+        {
+          'id': 'lava-v1',
+          'colors': ['#FFD166', '#FF7518', '#BA2449'],
+        },
+        {
+          'id': 'static-v1',
+          'colors': ['#907AFF', '#292055'],
+        },
+      ];
+    }
+  }
+
+  Future<List<Json>> stickers() async {
+    if (_cachedStickers != null) return _cachedStickers!;
+    try {
+      final rows = await list('stickers');
+      _cachedStickers = rows;
+      return rows;
+    } catch (_) {
+      return const [
+        {'id': 'flame-v1', 'glyph': '🔥'},
+        {'id': 'orbit-v1', 'glyph': '🪐'},
+      ];
+    }
+  }
+
   Future<void> authenticate(
     String wallet,
     Future<String> Function(String) sign,
   ) async {
-    final challenge =
-        await request(
-              'auth/challenge',
-              method: 'POST',
-              body: {'wallet': wallet},
-            )
-            as Json;
+    final challenge = await request(
+      'auth/challenge',
+      method: 'POST',
+      body: {'wallet': wallet},
+    ) as Json;
     final signature = await sign(challenge['message'] as String);
-    final session =
-        await request(
-              'auth/verify',
-              method: 'POST',
-              body: {
-                'challengeId': challenge['challengeId'],
-                'signature': signature,
-              },
-            )
-            as Json;
+    final session = await request(
+      'auth/verify',
+      method: 'POST',
+      body: {
+        'challengeId': challenge['challengeId'],
+        'signature': signature,
+      },
+    ) as Json;
     _token = session['token'] as String;
     profile = session['profile'] as Json;
     notifyListeners();
