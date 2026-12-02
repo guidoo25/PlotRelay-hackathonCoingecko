@@ -1,0 +1,121 @@
+{
+  "info": {
+    "name": "PlotRelay · CoinGecko en Solana",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Define coingeckoApiKey como variable local de entorno con tu clave Analyst y ejecuta las peticiones en orden."
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "x-cg-pro-api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{coingeckoApiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "busqueda",
+      "value": "BONK"
+    }
+  ],
+  "item": [
+    {
+      "name": "Descubrir pools",
+      "request": {
+        "method": "GET",
+        "url": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools",
+        "description": "Guarda los tres primeros pools para las siguientes consultas."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Respuesta HTTP correcta\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.unset(\"poolAddress\");",
+              "pm.collectionVariables.unset(\"poolAddresses\");",
+              "if (pm.response.code === 200) {",
+              "  const addresses = pm.response.json().data.slice(0, 3).map(pool => pool.attributes.address);",
+              "  pm.test(\"Hay pools de Solana\", () => pm.expect(addresses).to.not.be.empty);",
+              "  if (addresses.length) {",
+              "    pm.collectionVariables.set(\"poolAddress\", addresses[0]);",
+              "    pm.collectionVariables.set(\"poolAddresses\", addresses.join(\",\"));",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Comparar pools",
+      "request": {
+        "method": "GET",
+        "url": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/{{poolAddresses}}",
+        "description": "Compara base_token_price_usd, volume_usd.h24 y reserve_in_usd por pool."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Respuesta HTTP correcta\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gráfico horario",
+      "request": {
+        "method": "GET",
+        "url": "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/{{poolAddress}}/ohlcv/hour?aggregate=1&limit=168&currency=usd&token=base",
+        "description": "Hasta siete días de velas con precio y volumen del primer pool."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Respuesta HTTP correcta\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Buscar por token",
+      "request": {
+        "method": "GET",
+        "url": "https://pro-api.coingecko.com/api/v3/onchain/search/pools?network=solana&query={{busqueda}}",
+        "description": "Cambia la búsqueda por el mint del token para evitar símbolos ambiguos."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Respuesta HTTP correcta\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
