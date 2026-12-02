@@ -1,30 +1,41 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:plotrelay/api.dart';
 import 'package:plotrelay/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('shows public posts and searches by title or author', (
+    tester,
+  ) async {
+    final requests = <Uri>[];
+    final api = PlotRelayApi(
+      MockClient((request) async {
+        requests.add(request.url);
+        return http.Response(
+          '[{"id":"panel-1","title":"BONK en Solana","author":{"name":"Guido"}}]',
+          200,
+        );
+      }),
+    );
+    addTearDown(api.dispose);
+    await tester.pumpWidget(PlotRelayApp(api: api));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('BONK en Solana'), findsOneWidget);
+    await tester.tap(find.text('Explorar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'BONK');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters['q'], 'BONK');
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Guardados'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Conecta tu wallet para ver tus guardados.'),
+      findsOneWidget,
+    );
   });
 }
