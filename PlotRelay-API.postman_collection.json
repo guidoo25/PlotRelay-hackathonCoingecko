@@ -1,0 +1,358 @@
+{
+  "info": {
+    "name": "PlotRelay API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Firma message con la wallet y define signature. Copia el token de verify a una variable local token. Usa profileId del perfil que deseas consultar o seguir y pool de market/pools."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    }
+  ],
+  "item": [
+    {
+      "name": "Wallet",
+      "item": [
+        {
+          "name": "POST auth/challenge",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/challenge",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wallet\": \"{{wallet}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  pm.collectionVariables.set(\"challengeId\", pm.response.json().challengeId);",
+                  "  pm.collectionVariables.set(\"message\", pm.response.json().message);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST auth/verify",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/verify",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challengeId\": \"{{challengeId}}\",\n  \"signature\": \"{{signature}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE auth/session",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/auth/session"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Perfiles",
+      "item": [
+        {
+          "name": "GET me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/me"
+          }
+        },
+        {
+          "name": "PATCH me",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/me",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Plotter\",\n  \"bio\": \"Solana\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET profiles/{{profileId}}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/profiles/{{profileId}}"
+          }
+        },
+        {
+          "name": "GET profiles/{{profileId}}/posts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/profiles/{{profileId}}/posts"
+          }
+        },
+        {
+          "name": "PUT profiles/{{profileId}}/follow",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/profiles/{{profileId}}/follow"
+          }
+        },
+        {
+          "name": "DELETE profiles/{{profileId}}/follow",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/profiles/{{profileId}}/follow"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Paneles",
+      "item": [
+        {
+          "name": "POST dashboards",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/dashboards",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Mi panel\",\n  \"spec\": {\n    \"charts\": [\n      {\n        \"pool\": \"{{pool}}\",\n        \"metric\": \"reserve_in_usd\",\n        \"preset\": \"lava-v1\"\n      }\n    ]\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300) {",
+                  "  pm.collectionVariables.set(\"panelId\", pm.response.json().id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET dashboards/{{panelId}}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}"
+          }
+        },
+        {
+          "name": "PUT dashboards/{{panelId}}",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Mi panel\",\n  \"spec\": {\n    \"charts\": [\n      {\n        \"pool\": \"{{pool}}\",\n        \"metric\": \"reserve_in_usd\",\n        \"preset\": \"lava-v1\"\n      }\n    ]\n  }\n}"
+            }
+          }
+        },
+        {
+          "name": "POST dashboards/{{panelId}}/publish",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/publish"
+          }
+        },
+        {
+          "name": "POST dashboards/{{panelId}}/remix",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/remix"
+          }
+        },
+        {
+          "name": "GET style-presets",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/style-presets"
+          }
+        },
+        {
+          "name": "GET stickers",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/stickers"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Social",
+      "item": [
+        {
+          "name": "GET feed?scope=all",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/feed?scope=all"
+          }
+        },
+        {
+          "name": "GET feed?scope=following",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/feed?scope=following"
+          }
+        },
+        {
+          "name": "GET feed?scope=saved",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/feed?scope=saved"
+          }
+        },
+        {
+          "name": "PUT dashboards/{{panelId}}/actions/like",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/actions/like"
+          }
+        },
+        {
+          "name": "DELETE dashboards/{{panelId}}/actions/like",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/actions/like"
+          }
+        },
+        {
+          "name": "PUT dashboards/{{panelId}}/actions/save",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/actions/save"
+          }
+        },
+        {
+          "name": "DELETE dashboards/{{panelId}}/actions/save",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/actions/save"
+          }
+        },
+        {
+          "name": "GET dashboards/{{panelId}}/comments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/comments"
+          }
+        },
+        {
+          "name": "POST dashboards/{{panelId}}/comments",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/comments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Buen panel\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mercado",
+      "item": [
+        {
+          "name": "GET market/pools",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/market/pools",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET market/search?q=BONK",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/market/search?q=BONK",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET market/compare?addresses={{pool}}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/market/compare?addresses={{pool}}",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET market/pools/{{pool}}/ohlcv?timeframe=hour",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/market/pools/{{pool}}/ohlcv?timeframe=hour",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

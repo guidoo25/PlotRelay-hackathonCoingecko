@@ -1,3 +1,4 @@
+import { SocialAccounts1796169700000 } from "./social/schema";
 import 'dotenv/config';
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
 import { Dashboard } from './dashboard.entity';
@@ -17,5 +18,5 @@ class CreateDashboard1796169600000 implements MigrationInterface {
 
 export const database = new DataSource({
   type: 'postgres', url: process.env.DATABASE_URL, entities: [Dashboard],
-  migrations: [CreateDashboard1796169600000], synchronize: false,
+  migrations: [CreateDashboard1796169600000, SocialAccounts1796169700000], synchronize: false,
 });
