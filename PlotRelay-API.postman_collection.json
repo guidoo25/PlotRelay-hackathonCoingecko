@@ -228,6 +228,37 @@
             "method": "GET",
             "url": "{{baseUrl}}/stickers"
           }
+        },
+        {
+          "name": "GET mosaic-templates",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/mosaic-templates"
+          }
+        },
+        {
+          "name": "GET dashboards/{{panelId}}/layout",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/layout"
+          }
+        },
+        {
+          "name": "PUT dashboards/{{panelId}}/layout",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/dashboards/{{panelId}}/layout",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"blocks\": [\n    {\n      \"id\": \"block-1\",\n      \"mode\": \"mosaic4\",\n      \"cells\": [\n        {\n          \"id\": \"cell-0\",\n          \"span\": 1,\n          \"split\": \"horizontal\",\n          \"chart\": {\n            \"pool\": \"{{pool}}\",\n            \"metric\": \"base_token_price_usd\",\n            \"preset\": \"lava-v1\"\n          },\n          \"miniChart\": {\n            \"pool\": \"{{pool}}\",\n            \"metric\": \"volume_usd.h24\",\n            \"preset\": \"lava-v1\"\n          }\n        },\n        {\n          \"id\": \"cell-1\",\n          \"span\": 1,\n          \"split\": \"none\",\n          \"chart\": {\n            \"pool\": \"{{pool}}\",\n            \"metric\": \"volume_usd.h24\",\n            \"preset\": \"lava-v1\"\n          }\n        },\n        {\n          \"id\": \"cell-2\",\n          \"span\": 1,\n          \"split\": \"none\",\n          \"chart\": {\n            \"pool\": \"{{pool}}\",\n            \"metric\": \"reserve_in_usd\",\n            \"preset\": \"lava-v1\"\n          }\n        },\n        {\n          \"id\": \"cell-3\",\n          \"span\": 1,\n          \"split\": \"none\",\n          \"chart\": {\n            \"pool\": \"{{pool}}\",\n            \"metric\": \"transactions.h24\",\n            \"preset\": \"lava-v1\"\n          }\n        }\n      ]\n    }\n  ]\n}"
+            }
+          }
         }
       ]
     },

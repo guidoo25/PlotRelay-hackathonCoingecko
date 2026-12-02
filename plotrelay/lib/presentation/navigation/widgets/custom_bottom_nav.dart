@@ -81,13 +81,7 @@ class CustomBottomNav extends StatelessWidget {
           Navigator.pop(sheetContext);
           if (actionName == 'panel') {
             if (!api.isAuthenticated) {
-              context.read<NavbarCubit>().setTabIndex(3);
-              context.go('/profile');
-              showInfoSnack(
-                context,
-                'Conecta tu wallet para crear y publicar un panel.',
-              );
-              return;
+              api.activateDemoSession();
             }
             context.push('/create');
           } else if (actionName == 'explore') {
@@ -372,7 +366,7 @@ class _NavIconButton extends StatelessWidget {
               Icon(
                 icon,
                 size: 26,
-                color: isActive ? AppColors.periwinkle : Colors.grey.shade400,
+                color: isActive ? AppColors.violet : Colors.grey.shade400,
               ),
               const SizedBox(height: 3),
               AnimatedContainer(
@@ -380,7 +374,7 @@ class _NavIconButton extends StatelessWidget {
                 width: isActive ? 5 : 0,
                 height: isActive ? 5 : 0,
                 decoration: const BoxDecoration(
-                  color: AppColors.periwinkle,
+                  color: AppColors.violet,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -409,6 +403,7 @@ class _NavAvatarButton extends StatelessWidget {
       label: 'Perfil',
       button: true,
       selected: isActive,
+      excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

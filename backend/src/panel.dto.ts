@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsIn, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets, stickers } from './styles';
 
 class Sticker {
@@ -8,9 +8,11 @@ class Sticker {
   @IsNumber() @Min(0) @Max(1) y!: number;
 }
 
-class Chart {
+export class Chart {
+  @IsOptional() @IsIn(['plain','leaf','crystal','pearl','stitch']) texture?: string;
+  @IsOptional() @IsNumber() @Min(1) @Max(8) lineWidth?: number;
   @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) pool!: string;
-  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd']) metric!: string;
+  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24']) metric!: string;
   @IsIn(presets.map(item => item.id)) preset!: string;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)
   @Matches(/^#[0-9a-f]{6}$/i, { each: true }) colors?: string[];
@@ -18,12 +20,36 @@ class Chart {
   stickers?: Sticker[];
 }
 
+export class MosaicCell {
+  @IsString() @MaxLength(64) id!: string;
+  @IsInt() @Min(1) @Max(2) span!: number;
+  @IsIn(['none', 'horizontal', 'vertical']) split!: string;
+  @IsDefined() @ValidateNested() @Type(() => Chart) chart!: Chart;
+  @IsOptional() @ValidateNested() @Type(() => Chart) miniChart?: Chart;
+}
+
+export class MosaicBlock {
+  @IsString() @MaxLength(64) id!: string;
+  @IsIn(['mosaic4', 'row2', 'full1']) mode!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => MosaicCell)
+  cells!: MosaicCell[];
+}
+
 export class PanelSpec {
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => Chart)
   charts!: Chart[];
+
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => MosaicBlock)
+  blocks?: MosaicBlock[];
 }
 
 export class SavePanel {
   @IsString() @Matches(/\S/) @MaxLength(120) title!: string;
   @IsDefined() @ValidateNested() @Type(() => PanelSpec) spec!: PanelSpec;
+}
+
+export class LayoutInput {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12)
+  @ValidateNested({ each: true }) @Type(() => MosaicBlock)
+  blocks!: MosaicBlock[];
 }

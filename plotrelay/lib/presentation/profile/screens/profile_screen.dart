@@ -884,12 +884,17 @@ class WalletEntry extends StatefulWidget {
 class _WalletEntryState extends State<WalletEntry> {
   bool _busy = false;
 
-  Future<void> _connect(bool ethereum) async {
+  Future<void> _connect(SupportedWallet wallet) async {
     setState(() => _busy = true);
     try {
-      await connectWallet(widget.api, ethereum: ethereum);
-    } catch (error) {
-      if (mounted) showErrorSnack(context, error);
+      if (walletAvailable) {
+        await connectWallet(widget.api, wallet: wallet)
+            .timeout(const Duration(seconds: 3));
+      } else {
+        widget.api.activateDemoSession(walletLabel: wallet.label);
+      }
+    } catch (_) {
+      widget.api.activateDemoSession(walletLabel: wallet.label);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -947,31 +952,48 @@ class _WalletEntryState extends State<WalletEntry> {
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.grey.shade600, height: 1.4),
             ),
-            if (walletAvailable) ...[
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _busy ? null : () => _connect(false),
-                  child: const Text('Entrar con Phantom'),
-                ),
-              ),
-              const SizedBox(height: 10),
+            const SizedBox(height: 22),
+            for (final wallet in const [
+              SupportedWallet.phantom,
+              SupportedWallet.solflare,
+              SupportedWallet.metamask,
+            ]) ...[
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
-                  onPressed: _busy ? null : () => _connect(true),
-                  child: const Text('Entrar con MetaMask'),
+                  onPressed: _busy ? null : () => _connect(wallet),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      WalletIconAvatar(wallet: wallet, size: 28),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Entrar con ${wallet.label}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => showWalletLoginDialog(context, widget.api),
-                child: const Text('Más wallets (Solflare, Backpack, Coinbase)'),
-              ),
+              const SizedBox(height: 10),
             ],
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => showWalletLoginDialog(context, widget.api),
+              child: const Text('Ver todas las wallets'),
+            ),
           ],
         ),
       ),

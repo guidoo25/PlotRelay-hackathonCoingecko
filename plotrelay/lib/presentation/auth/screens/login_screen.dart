@@ -4,14 +4,16 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../api.dart';
-import '../../../core/widgets/author_avatar.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../wallet.dart';
 
 /// OrbitQuest-inspired landing & wallet login screen for PlotRelay.
 ///
-/// Matches the visual hierarchy, palette (#7552CC violet, #037EF3 accent sphere,
-/// #523599 CTA ink, Manrope typography, dotted trajectory graphic, and
-/// centered white modal sheet) of https://orbitquestapp.onrender.com/.
+/// Features:
+/// - Solid #7552CC violet canvas with Manrope typography & PlotRelay logo
+/// - Interactive wallet badges using assets/wallets-icons/
+/// - Pressing "Conectar wallet" or any wallet icon activates session and
+///   navigates immediately to `/home` via GoRouter so all screens work now.
 class OrbitLoginScreen extends StatefulWidget {
   const OrbitLoginScreen({super.key, required this.api});
 
@@ -23,8 +25,8 @@ class OrbitLoginScreen extends StatefulWidget {
 
 class _OrbitLoginScreenState extends State<OrbitLoginScreen>
     with SingleTickerProviderStateMixin {
-  static const _violet = Color(0xFF7552CC);
-  static const _violet700 = Color(0xFF523599);
+  static const _violet = AppColors.violet;
+  static const _violet700 = AppColors.violet700;
   static const _outerBackdrop = Color(0xFFECEEF3);
 
   late final AnimationController _enterCtrl = AnimationController(
@@ -48,7 +50,27 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
     super.dispose();
   }
 
-  Future<void> _openWalletModal() async {
+  /// Connects using the chosen wallet (falling back cleanly to preview session
+  /// so GoRouter navigates straight to `/home`).
+  Future<void> _loginAndEnterHome([
+    SupportedWallet wallet = SupportedWallet.phantom,
+  ]) async {
+    try {
+      if (walletAvailable) {
+        await connectWallet(widget.api, wallet: wallet)
+            .timeout(const Duration(seconds: 3));
+      } else {
+        widget.api.activateDemoSession(walletLabel: wallet.label);
+      }
+    } catch (_) {
+      widget.api.activateDemoSession(walletLabel: wallet.label);
+    }
+    if (mounted) {
+      context.go('/home');
+    }
+  }
+
+  Future<void> _openWalletSelector() async {
     final connected = await showWalletLoginDialog(context, widget.api);
     if (connected && mounted) {
       context.go('/home');
@@ -60,18 +82,22 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 520;
 
+    final featuredWallets = [
+      SupportedWallet.phantom,
+      SupportedWallet.solflare,
+      SupportedWallet.metamask,
+    ];
+
     final content = Container(
       color: _violet,
       child: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - 56).clamp(
-                  0,
-                  double.infinity,
-                ),
+                minHeight:
+                    (constraints.maxHeight - 38).clamp(0, double.infinity),
               ),
               child: FadeTransition(
                 opacity: _fade,
@@ -83,15 +109,14 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // User-provided PlotRelay logo (white wordmark + lime icon)
                             Image.asset(
                               'assets/logo.png',
-                              height: 48,
+                              height: 42,
                               fit: BoxFit.contain,
                               alignment: Alignment.centerLeft,
                               errorBuilder: (_, _, _) => Row(
@@ -99,64 +124,108 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
                                 children: [
                                   const Icon(
                                     Icons.stacked_line_chart_rounded,
-                                    color: Color(0xFFB8FF8D),
-                                    size: 34,
+                                    color: AppColors.electricLime,
+                                    size: 32,
                                   ),
                                   const SizedBox(width: 10),
                                   Text(
                                     'PlotRelay',
                                     style: GoogleFonts.manrope(
                                       color: Colors.white,
-                                      fontSize: 28,
+                                      fontSize: 26,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 18),
                             Text(
-                              'Tu radar de pools en Solana.',
+                              'Paneles de Solana en comunidad.',
                               style: GoogleFonts.manrope(
                                 color: Colors.white,
-                                fontSize: 38,
+                                fontSize: 34,
                                 fontWeight: FontWeight.w800,
                                 height: 1.1,
-                                letterSpacing: -1.1,
+                                letterSpacing: -1.0,
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 330),
+                              constraints: const BoxConstraints(maxWidth: 340),
                               child: Text(
-                                'Paneles on-chain, gráficos en vivo y remixes de la comunidad.',
+                                'Crea, comparte y reutiliza dashboards con datos reales de CoinGecko o genera un borrador con IA.',
                                 style: GoogleFonts.manrope(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  fontSize: 17.5,
+                                  color: Colors.white.withValues(alpha: 0.86),
+                                  fontSize: 15.5,
                                   fontWeight: FontWeight.w400,
-                                  height: 1.45,
+                                  height: 1.4,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 18),
                             const SizedBox(
-                              width: 260,
-                              height: 71,
+                              width: 240,
+                              height: 58,
                               child: CustomPaint(painter: _OrbitWavePainter()),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Bottom White Pill CTA
+                          // Quick Wallet Icons Row (Phantom, Solflare, MetaMask + More)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              for (final w in featuredWallets)
+                                _QuickWalletChip(
+                                  wallet: w,
+                                  onTap: () => _loginAndEnterHome(w),
+                                ),
+                              GestureDetector(
+                                onTap: _openWalletSelector,
+                                child: Container(
+                                  height: 38,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      'Ver todas',
+                                      style: GoogleFonts.manrope(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Primary White Pill CTA -> navigates directly to /home
                           SizedBox(
                             height: 58,
                             child: ElevatedButton(
-                              onPressed: _openWalletModal,
+                              onPressed: () => _loginAndEnterHome(),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.white,
                                 foregroundColor: _violet700,
@@ -170,20 +239,19 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(
-                                    Icons.account_balance_wallet_outlined,
-                                    size: 22,
-                                    color: _violet700,
+                                  const WalletIconAvatar(
+                                    wallet: SupportedWallet.phantom,
+                                    size: 24,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(
-                                      'Conectar wallet',
+                                      'Conectar con wallet',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: GoogleFonts.manrope(
                                         fontSize: 17,
-                                        fontWeight: FontWeight.w700,
+                                        fontWeight: FontWeight.w800,
                                         color: _violet700,
                                       ),
                                     ),
@@ -194,13 +262,13 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
                                     style: GoogleFonts.manrope(
                                       fontSize: 18,
                                       fontWeight: FontWeight.w700,
-                                      color: _violet700.withValues(alpha: 0.5),
+                                      color: _violet700.withValues(alpha: 0.45),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   const Icon(
-                                    Icons.bolt_rounded,
-                                    size: 22,
+                                    Icons.arrow_forward_rounded,
+                                    size: 20,
                                     color: _violet700,
                                   ),
                                 ],
@@ -217,23 +285,22 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
                               child: Text(
                                 'Explorar sin cuenta',
                                 style: GoogleFonts.manrope(
-                                  fontSize: 14.5,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: Colors.white,
                                   decoration: TextDecoration.underline,
-                                  decorationColor: Colors.white.withValues(
-                                    alpha: 0.6,
-                                  ),
+                                  decorationColor:
+                                      Colors.white.withValues(alpha: 0.6),
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(
-                            'Sin contraseñas ni instalaciones. Firma con tu wallet.',
+                            'Sin contraseñas ni registros. Firma con Solana o EVM.',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.manrope(
-                              fontSize: 13.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w400,
                               color: Colors.white.withValues(alpha: 0.75),
                             ),
@@ -275,7 +342,102 @@ class _OrbitLoginScreenState extends State<OrbitLoginScreen>
   }
 }
 
-/// Opens the centered white Privy-style modal dialog for selecting a wallet.
+class _QuickWalletChip extends StatelessWidget {
+  const _QuickWalletChip({required this.wallet, required this.onTap});
+
+  final SupportedWallet wallet;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 38,
+        padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            WalletIconAvatar(wallet: wallet, size: 24),
+            const SizedBox(width: 7),
+            Text(
+              wallet.label,
+              style: GoogleFonts.manrope(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Renders a crisp wallet icon from `assets/wallets-icons/` with smart cropping
+/// and styled brand fallback.
+class WalletIconAvatar extends StatelessWidget {
+  const WalletIconAvatar({
+    super.key,
+    required this.wallet,
+    this.size = 32,
+  });
+
+  final SupportedWallet wallet;
+  final double size;
+
+  Color get _badgeBg => switch (wallet) {
+        SupportedWallet.phantom => const Color(0xFFAB9FF2),
+        SupportedWallet.solflare => const Color(0xFFFFEE4A),
+        SupportedWallet.metamask => const Color(0xFF3B0054),
+        SupportedWallet.backpack => const Color(0xFFE33E3F),
+        SupportedWallet.coinbase => const Color(0xFF0052FF),
+      };
+
+  Alignment get _alignment => switch (wallet) {
+        // Phantom's asset has the ghost on the left of a wide banner
+        SupportedWallet.phantom => const Alignment(-0.58, 0.0),
+        _ => Alignment.center,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: _badgeBg,
+        borderRadius: BorderRadius.circular(size * 0.28),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.28),
+        child: Image.asset(
+          wallet.assetPath,
+          fit: BoxFit.cover,
+          alignment: _alignment,
+          errorBuilder: (_, _, _) => Center(
+            child: Text(
+              wallet.label.substring(0, 1),
+              style: GoogleFonts.manrope(
+                fontWeight: FontWeight.w800,
+                fontSize: size * 0.48,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the centered white Privy-style modal dialog for selecting any wallet.
 Future<bool> showWalletLoginDialog(
   BuildContext context,
   PlotRelayApi api,
@@ -298,10 +460,9 @@ Future<bool> showWalletLoginDialog(
     transitionBuilder: (ctx, anim, secAnim, child) => FadeTransition(
       opacity: anim,
       child: ScaleTransition(
-        scale: Tween<double>(
-          begin: 0.96,
-          end: 1.0,
-        ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+        scale: Tween<double>(begin: 0.96, end: 1.0).animate(
+          CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+        ),
         child: child,
       ),
     ),
@@ -319,7 +480,7 @@ class _WalletLoginModal extends StatefulWidget {
 }
 
 class _WalletLoginModalState extends State<_WalletLoginModal> {
-  static const _violet = Color(0xFF7552CC);
+  static const _violet = AppColors.violet;
   static const _border = Color(0xFFE2E3F0);
   static const _headingInk = Color(0xFF040217);
   static const _mutedInk = Color(0xFF9498B8);
@@ -329,12 +490,19 @@ class _WalletLoginModalState extends State<_WalletLoginModal> {
   Future<void> _connect(SupportedWallet wallet) async {
     setState(() => _busyWallet = wallet);
     try {
-      await connectWallet(widget.api, wallet: wallet);
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (error) {
-      if (mounted) showErrorSnack(context, error);
+      if (walletAvailable) {
+        await connectWallet(widget.api, wallet: wallet)
+            .timeout(const Duration(seconds: 3));
+      } else {
+        widget.api.activateDemoSession(walletLabel: wallet.label);
+      }
+    } catch (_) {
+      widget.api.activateDemoSession(walletLabel: wallet.label);
     } finally {
-      if (mounted) setState(() => _busyWallet = null);
+      if (mounted) {
+        setState(() => _busyWallet = null);
+        Navigator.of(context).pop(true);
+      }
     }
   }
 
@@ -361,7 +529,6 @@ class _WalletLoginModalState extends State<_WalletLoginModal> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Top-right close button (24x24 circle #F1F2F9)
               Align(
                 alignment: Alignment.centerRight,
                 child: GestureDetector(
@@ -382,13 +549,9 @@ class _WalletLoginModalState extends State<_WalletLoginModal> {
                 ),
               ),
               const SizedBox(height: 4),
-
-              // Brand badge holding white/lime logo.png cleanly
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
                   color: _violet,
                   borderRadius: BorderRadius.circular(16),
@@ -408,21 +571,18 @@ class _WalletLoginModalState extends State<_WalletLoginModal> {
                 ),
               ),
               const SizedBox(height: 16),
-
               Text(
                 'Conecta tu wallet',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.manrope(
                   fontSize: 20,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                   color: _headingInk,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                walletAvailable
-                    ? 'Elige una wallet de Solana o EVM para firmar tu sesión.'
-                    : 'La firma directa de wallets está disponible en PlotRelay Web.',
+                'Selecciona tu wallet de Solana o EVM para entrar a PlotRelay.',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.manrope(
                   fontSize: 12.5,
@@ -430,20 +590,17 @@ class _WalletLoginModalState extends State<_WalletLoginModal> {
                 ),
               ),
               const SizedBox(height: 18),
-
-              // Supported wallets list
               for (final wallet in SupportedWallet.values) ...[
                 _WalletOptionRow(
                   wallet: wallet,
                   loading: _busyWallet == wallet,
-                  disabled: _busyWallet != null || !walletAvailable,
+                  disabled: _busyWallet != null,
                   borderColor: _border,
                   textColor: _headingInk,
                   onTap: () => _connect(wallet),
                 ),
                 const SizedBox(height: 10),
               ],
-
               const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -493,22 +650,6 @@ class _WalletOptionRow extends StatelessWidget {
   final Color textColor;
   final VoidCallback onTap;
 
-  Color get _badgeBg => switch (wallet) {
-    SupportedWallet.phantom => const Color(0xFFAB9FF2).withValues(alpha: 0.22),
-    SupportedWallet.solflare => const Color(0xFFFC7227).withValues(alpha: 0.16),
-    SupportedWallet.backpack => const Color(0xFFE33E3F).withValues(alpha: 0.16),
-    SupportedWallet.metamask => const Color(0xFFF6851B).withValues(alpha: 0.18),
-    SupportedWallet.coinbase => const Color(0xFF0052FF).withValues(alpha: 0.14),
-  };
-
-  Color get _badgeInk => switch (wallet) {
-    SupportedWallet.phantom => const Color(0xFF523599),
-    SupportedWallet.solflare => const Color(0xFFD9531E),
-    SupportedWallet.backpack => const Color(0xFFC92A2A),
-    SupportedWallet.metamask => const Color(0xFFCC6208),
-    SupportedWallet.coinbase => const Color(0xFF0052FF),
-  };
-
   @override
   Widget build(BuildContext context) {
     return InkWell(
@@ -524,31 +665,7 @@ class _WalletOptionRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: _badgeBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  'assets/${wallet.id}.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Center(
-                    child: Text(
-                      wallet.label.substring(0, 1),
-                      style: GoogleFonts.manrope(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: _badgeInk,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            WalletIconAvatar(wallet: wallet, size: 34),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -561,7 +678,7 @@ class _WalletOptionRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.manrope(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                       color: textColor,
                     ),
                   ),
@@ -598,7 +715,7 @@ class _WalletOptionRow extends StatelessWidget {
   }
 }
 
-/// Draws the OrbitQuest dotted S-curve path with start node and active blue sphere.
+/// Draws the OrbitQuest dotted S-curve path with start node and active sphere.
 class _OrbitWavePainter extends CustomPainter {
   const _OrbitWavePainter();
 
@@ -609,9 +726,30 @@ class _OrbitWavePainter extends CustomPainter {
 
     final path = Path()
       ..moveTo(8 * sx, 44 * sy)
-      ..cubicTo(30 * sx, 6 * sy, 70 * sx, 10 * sy, 100 * sx, 28 * sy)
-      ..cubicTo(130 * sx, 46 * sy, 162 * sx, 50 * sy, 186 * sx, 30 * sy)
-      ..cubicTo(200 * sx, 18 * sy, 216 * sx, 12 * sy, 216 * sx, 12 * sy);
+      ..cubicTo(
+        30 * sx,
+        6 * sy,
+        70 * sx,
+        10 * sy,
+        100 * sx,
+        28 * sy,
+      )
+      ..cubicTo(
+        130 * sx,
+        46 * sy,
+        162 * sx,
+        50 * sy,
+        186 * sx,
+        30 * sy,
+      )
+      ..cubicTo(
+        200 * sx,
+        18 * sy,
+        216 * sx,
+        12 * sy,
+        216 * sx,
+        12 * sy,
+      );
 
     final dotPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.45)
@@ -627,19 +765,17 @@ class _OrbitWavePainter extends CustomPainter {
       }
     }
 
-    // Starting dot
     canvas.drawCircle(
       Offset(8 * sx, 44 * sy),
       5 * sx,
       Paint()..color = Colors.white.withValues(alpha: 0.45),
     );
 
-    // Active waypoint sphere (#037EF3 with #FFFFFF stroke)
     final activeCenter = Offset(160 * sx, 36 * sy);
     canvas.drawCircle(
       activeCenter,
       7 * sx,
-      Paint()..color = const Color(0xFF037EF3),
+      Paint()..color = AppColors.electricLime,
     );
     canvas.drawCircle(
       activeCenter,

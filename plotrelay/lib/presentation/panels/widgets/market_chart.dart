@@ -1,3 +1,4 @@
+import 'line_material.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../api.dart';
@@ -143,7 +144,7 @@ class _MarketChartState extends State<MarketChart> {
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      CustomPaint(painter: AreaPlot(candles, colors)),
+                      CustomPaint(painter: AreaPlot(candles, colors, texture: widget.chart['texture'] as String? ?? 'plain', width: (widget.chart['lineWidth'] as num?)?.toDouble() ?? 2.2)),
                       for (final item
                           in (widget.chart['stickers'] as List? ?? [])
                               .cast<Json>())
@@ -213,7 +214,9 @@ class _MarketChartState extends State<MarketChart> {
 }
 
 class AreaPlot extends CustomPainter {
-  AreaPlot(this.values, this.colors);
+  AreaPlot(this.values, this.colors, {this.texture = 'plain', this.width = 2.2});
+  final String texture;
+  final double width;
   final List<num> values;
   final List<Color> colors;
 
@@ -248,16 +251,10 @@ class AreaPlot extends CustomPainter {
           ],
         ).createShader(Offset.zero & size),
     );
-    canvas.drawPath(
-      plot,
-      Paint()
-        ..color = colors.first
-        ..strokeWidth = 2.2
-        ..style = PaintingStyle.stroke,
-    );
+    paintLineMaterial(canvas, plot, colors, texture, width);
   }
 
   @override
   bool shouldRepaint(covariant AreaPlot oldDelegate) =>
-      oldDelegate.values != values || oldDelegate.colors != colors;
+      oldDelegate.values != values || oldDelegate.colors != colors || oldDelegate.texture != texture || oldDelegate.width != width;
 }

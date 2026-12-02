@@ -3,15 +3,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
+import '../../panels/screens/panel_editor_screen.dart';
 import '../../panels/widgets/market_chart.dart';
 import 'comments_bottom_sheet.dart';
 
-/// Social Feed Post Card copied from socialapp's PostCard design
-/// and wired to PlotRelay's dashboards, reactions, comments, and live charts.
+/// Unified Social Feed Post Card combining socialapp's rounded white card,
+/// floating glassmorphic action pill, Binance-style token metric chips,
+/// and 1-tap Remix action.
 class PostCard extends StatefulWidget {
   const PostCard({
     super.key,
@@ -99,7 +102,7 @@ class _PostCardState extends State<PostCard>
       if (widget.connect case final callback?) {
         callback();
       } else {
-        showInfoSnack(context, 'Conecta tu wallet desde Perfil para continuar.');
+        showInfoSnack(context, 'Conecta tu wallet para interactuar.');
       }
       return;
     }
@@ -143,10 +146,7 @@ class _PostCardState extends State<PostCard>
         ? Uri.base.origin
         : const String.fromEnvironment('PLOTRELAY_WEB_URL');
     if (origin.isEmpty) {
-      showInfoSnack(
-        context,
-        'Enlace del panel: /panel/$id (configura PLOTRELAY_WEB_URL en nativo).',
-      );
+      showInfoSnack(context, 'Enlace del panel: /panel/$id');
       return;
     }
     await Clipboard.setData(ClipboardData(text: '$origin/?panel=$id'));
@@ -172,6 +172,23 @@ class _PostCardState extends State<PostCard>
     );
   }
 
+  Future<void> _remixPanel() async {
+    if (!widget.api.isAuthenticated) {
+      widget.api.activateDemoSession();
+    }
+    final remixed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PanelEditorScreen(
+          api: widget.api,
+          original: widget.post,
+        ),
+      ),
+    );
+    if (remixed == true) {
+      widget.onChange();
+    }
+  }
+
   void _openDetail() {
     final id = widget.post['id'] as String;
     context.push('/panel/$id');
@@ -186,9 +203,9 @@ class _PostCardState extends State<PostCard>
   }
 
   String _formatTimeAgo(dynamic raw) {
-    if (raw is! String) return 'Publicado';
+    if (raw is! String) return 'En vivo';
     final dt = DateTime.tryParse(raw)?.toLocal();
-    if (dt == null) return 'Publicado';
+    if (dt == null) return 'En vivo';
     final diff = DateTime.now().difference(dt);
     if (diff.inMinutes < 1) return 'Ahora';
     if (diff.inHours < 1) return 'Hace ${diff.inMinutes}m';
@@ -198,13 +215,13 @@ class _PostCardState extends State<PostCard>
 
   String _buildSubtitle(List<Json> charts) {
     final time = _formatTimeAgo(widget.post['publishedAt']);
+    final isRemix = widget.post['originalId'] != null;
     if (charts.isNotEmpty) {
       final metric = charts.first['metric'] as String?;
       final label = metricNames[metric] ?? 'Solana Pool';
-      final isRemix = widget.post['originalId'] != null;
       return isRemix ? '$time • Remix • $label' : '$time • $label';
     }
-    return time;
+    return isRemix ? '$time • Remix' : time;
   }
 
   @override
@@ -220,20 +237,21 @@ class _PostCardState extends State<PostCard>
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
-        boxShadow: [
+        border: Border.all(color: AppColors.lightBorder.withValues(alpha: 0.7)),
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            color: Color(0x0D0D0F1C),
+            blurRadius: 20,
+            offset: Offset(0, 6),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Header: Author Avatar, Name, Subtitle, Bookmark
+          // 1. Author Header
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
             child: Row(
               children: [
                 GestureDetector(
@@ -242,14 +260,14 @@ class _PostCardState extends State<PostCard>
                       : () => context.push('/profile/$authorId'),
                   child: AuthorAvatar(
                     name: name,
-                    radius: 20,
+                    radius: 19,
                     ringColors: const [
-                      Color(0xFFFF9A3D),
-                      Color(0xFFFF3366),
+                      AppColors.violet,
+                      AppColors.electricLime,
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: GestureDetector(
                     onTap: authorId == null
@@ -260,18 +278,18 @@ class _PostCardState extends State<PostCard>
                       children: [
                         Text(
                           name,
-                          style: const TextStyle(
+                          style: GoogleFonts.manrope(
                             fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.charcoal,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           _buildSubtitle(charts),
-                          style: TextStyle(
+                          style: GoogleFonts.manrope(
                             fontSize: 12,
-                            color: Colors.grey.shade500,
+                            color: AppColors.lightTextSecondary,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -287,9 +305,9 @@ class _PostCardState extends State<PostCard>
                         ? Icons.bookmark_rounded
                         : Icons.bookmark_border_rounded,
                     color: _isSaved
-                        ? AppColors.periwinkle
-                        : Colors.grey.shade700,
-                    size: 24,
+                        ? AppColors.violet
+                        : AppColors.lightTextSecondary,
+                    size: 23,
                   ),
                   onPressed: () => _react('save', _isSaved),
                 ),
@@ -297,7 +315,7 @@ class _PostCardState extends State<PostCard>
             ),
           ),
 
-          // 2. Media Container with Chart Carousel & Floating Glassmorphic Pill
+          // 2. Dark Chart Media Carousel + Floating Action Pill
           if (charts.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -350,7 +368,7 @@ class _PostCardState extends State<PostCard>
                               height: 6,
                               decoration: BoxDecoration(
                                 color: _activePageIndex == index
-                                    ? Colors.white
+                                    ? AppColors.electricLime
                                     : Colors.white.withValues(alpha: 0.45),
                                 borderRadius: BorderRadius.circular(4),
                               ),
@@ -375,9 +393,72 @@ class _PostCardState extends State<PostCard>
               ),
             ),
 
-          // 3. Title & Expandable Description + Inline Action Row if no chart
+          // 3. Binance-style Metric Pills + 1-Tap Remix Button
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (charts.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.lightSurfaceVariant,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      metricNames[charts.first['metric']] ?? 'Solana Pool',
+                      style: GoogleFonts.manrope(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                GestureDetector(
+                  onTap: _remixPanel,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.violetSoft,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.fork_right_rounded,
+                          size: 14,
+                          color: AppColors.violet700,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Reutilizar panel',
+                          style: GoogleFonts.manrope(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.violet700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 4. Title & Expandable Description
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: InkWell(
               onTap: _openDetail,
               borderRadius: BorderRadius.circular(12),
@@ -386,10 +467,10 @@ class _PostCardState extends State<PostCard>
                 children: [
                   Text.rich(
                     TextSpan(
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.charcoal,
-                        fontWeight: FontWeight.w700,
+                      style: GoogleFonts.manrope(
+                        fontSize: 15.5,
+                        color: AppColors.ink,
+                        fontWeight: FontWeight.w800,
                         height: 1.35,
                       ),
                       children: [
@@ -402,12 +483,12 @@ class _PostCardState extends State<PostCard>
                           WidgetSpan(
                             child: GestureDetector(
                               onTap: () => setState(() => _isExpanded = true),
-                              child: const Text(
-                                'more',
-                                style: TextStyle(
+                              child: Text(
+                                'ver más',
+                                style: GoogleFonts.manrope(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.primaryDark,
+                                  color: AppColors.violet,
                                 ),
                               ),
                             ),
@@ -425,21 +506,21 @@ class _PostCardState extends State<PostCard>
                               : Icons.favorite_border_rounded,
                           color: _isLiked
                               ? const Color(0xFFFF4869)
-                              : AppColors.charcoal,
+                              : AppColors.ink,
                           label: _formatNumber(_likes),
                           onTap: () => _react('like', _isLiked),
                         ),
                         const SizedBox(width: 14),
                         _MiniFeedbackButton(
                           icon: Icons.chat_bubble_outline_rounded,
-                          color: AppColors.charcoal,
+                          color: AppColors.ink,
                           label: '$_commentCount',
                           onTap: _openComments,
                         ),
                         const SizedBox(width: 14),
                         _MiniFeedbackButton(
                           icon: Icons.near_me_rounded,
-                          color: AppColors.charcoal,
+                          color: AppColors.ink,
                           label: 'Compartir',
                           onTap: _shareLink,
                         ),
@@ -451,7 +532,7 @@ class _PostCardState extends State<PostCard>
             ),
           ),
 
-          // 4. Comments Trigger Snippet
+          // 5. Comments Snippet Bar
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: GestureDetector(
@@ -468,19 +549,19 @@ class _PostCardState extends State<PostCard>
                     _commentCount == 0
                         ? 'Añadir un comentario...'
                         : 'Ver los $_commentCount comentarios',
-                    style: TextStyle(
+                    style: GoogleFonts.manrope(
                       fontSize: 12.5,
-                      color: Colors.grey.shade600,
-                      fontWeight: FontWeight.w500,
+                      color: AppColors.lightTextSecondary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const Spacer(),
                   Text(
                     '${charts.length} ${charts.length == 1 ? 'gráfico' : 'gráficos'}',
-                    style: TextStyle(
+                    style: GoogleFonts.manrope(
                       fontSize: 11.5,
-                      color: Colors.grey.shade500,
-                      fontWeight: FontWeight.w600,
+                      color: AppColors.lightTextMuted,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -519,7 +600,7 @@ class _FloatingActionPill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
+            color: Colors.black.withValues(alpha: 0.48),
             borderRadius: BorderRadius.circular(28),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.18),

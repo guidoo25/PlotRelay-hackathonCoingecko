@@ -1,119 +1,101 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Centralized typography scales for light and dark modes.
+/// Unified Manrope typography scale across login, feed, profile, and panels.
 abstract final class AppTypography {
-  static const String? fontFamily = null;
-
   static TextTheme createTextTheme({required bool isDark}) {
     final textPrimary =
         isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
 
-    return TextTheme(
-      displayLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontSize: 57,
+    final base = GoogleFonts.manropeTextTheme();
+
+    return base.copyWith(
+      displayLarge: GoogleFonts.manrope(
+        fontSize: 52,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.2,
+        color: textPrimary,
+      ),
+      displayMedium: GoogleFonts.manrope(
+        fontSize: 42,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -1.0,
+        color: textPrimary,
+      ),
+      displaySmall: GoogleFonts.manrope(
+        fontSize: 34,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
+        letterSpacing: -0.8,
         color: textPrimary,
       ),
-      displayMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontSize: 45,
-        fontWeight: FontWeight.w700,
+      headlineLarge: GoogleFonts.manrope(
+        fontSize: 30,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.6,
         color: textPrimary,
       ),
-      displaySmall: TextStyle(
-        fontFamily: fontFamily,
-        fontSize: 36,
-        fontWeight: FontWeight.w600,
-        color: textPrimary,
-      ),
-      headlineLarge: TextStyle(
-        fontFamily: fontFamily,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
-        color: textPrimary,
-      ),
-      headlineMedium: TextStyle(
-        fontFamily: fontFamily,
-        fontSize: 28,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.25,
-        color: textPrimary,
-      ),
-      headlineSmall: TextStyle(
-        fontFamily: fontFamily,
+      headlineMedium: GoogleFonts.manrope(
         fontSize: 24,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
         color: textPrimary,
       ),
-      titleLarge: TextStyle(
-        fontFamily: fontFamily,
+      headlineSmall: GoogleFonts.manrope(
         fontSize: 20,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
         color: textPrimary,
       ),
-      titleMedium: TextStyle(
-        fontFamily: fontFamily,
+      titleLarge: GoogleFonts.manrope(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.25,
+        color: textPrimary,
+      ),
+      titleMedium: GoogleFonts.manrope(
         fontSize: 16,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.15,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.1,
         color: textPrimary,
       ),
-      titleSmall: TextStyle(
-        fontFamily: fontFamily,
+      titleSmall: GoogleFonts.manrope(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.1,
         color: textSecondary,
       ),
-      bodyLarge: TextStyle(
-        fontFamily: fontFamily,
+      bodyLarge: GoogleFonts.manrope(
         fontSize: 16,
         fontWeight: FontWeight.w400,
-        letterSpacing: 0.5,
         height: 1.5,
         color: textPrimary,
       ),
-      bodyMedium: TextStyle(
-        fontFamily: fontFamily,
+      bodyMedium: GoogleFonts.manrope(
         fontSize: 14,
         fontWeight: FontWeight.w400,
-        letterSpacing: 0.25,
         height: 1.45,
         color: textPrimary,
       ),
-      bodySmall: TextStyle(
-        fontFamily: fontFamily,
+      bodySmall: GoogleFonts.manrope(
         fontSize: 12,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0.4,
+        fontWeight: FontWeight.w500,
         color: textSecondary,
       ),
-      labelLarge: TextStyle(
-        fontFamily: fontFamily,
+      labelLarge: GoogleFonts.manrope(
         fontSize: 14,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.1,
+        fontWeight: FontWeight.w700,
         color: textPrimary,
       ),
-      labelMedium: TextStyle(
-        fontFamily: fontFamily,
+      labelMedium: GoogleFonts.manrope(
         fontSize: 12,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.5,
         color: textSecondary,
       ),
-      labelSmall: TextStyle(
-        fontFamily: fontFamily,
+      labelSmall: GoogleFonts.manrope(
         fontSize: 11,
-        fontWeight: FontWeight.w500,
-        letterSpacing: 0.5,
+        fontWeight: FontWeight.w600,
         color: textSecondary,
       ),
     );

@@ -5,12 +5,15 @@ import 'package:go_router/go_router.dart';
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
+import '../../auth/screens/login_screen.dart';
 import '../../navigation/cubit/navbar_cubit.dart';
+import '../../panels/screens/panel_editor_screen.dart';
+import '../../panels/widgets/ai_agent_draft_sheet.dart';
 import '../widgets/home_top_header.dart';
 import '../widgets/post_card.dart';
 
-/// Main Social Feed Home Screen copied from socialapp's HomeFeedScreen
-/// and connected to PlotRelay's /api/feed endpoint.
+/// Main Social Feed Home Screen combining Refcat-upgraded [HomeTopHeader],
+/// AI Agent draft creation, and interactive Solana CoinGecko [PostCard]s.
 class HomeFeedScreen extends StatefulWidget {
   const HomeFeedScreen({super.key, required this.api});
 
@@ -69,7 +72,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final items = <FeedHighlightItem>[
       const FeedHighlightItem(
         id: 'create_panel',
-        name: 'Nuevo Panel',
+        name: 'Crear panel',
         isCreate: true,
         hasUnseen: false,
       ),
@@ -97,35 +100,56 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     return items;
   }
 
-  void _onAddTap() {
-    if (!widget.api.isAuthenticated) {
-      context.read<NavbarCubit>().setTabIndex(3);
-      context.go('/profile');
-      showInfoSnack(context, 'Conecta tu wallet para crear un panel.');
-      return;
-    }
-    context.push('/create').then((created) {
-      if (created == true) _reload(0);
-    });
+  Future<void> _ensureWalletOrNavigate() async {
+    if (widget.api.isAuthenticated) return;
+    await showWalletLoginDialog(context, widget.api);
   }
 
-  void _onFilterTap() {
+  Future<void> _onAddTap() async {
+    await _ensureWalletOrNavigate();
+    if (!mounted || !widget.api.isAuthenticated) return;
+    final created = await context.push<bool>('/create');
+    if (created == true) _reload(0);
+  }
+
+  Future<void> _onAgentTap() async {
+    final draft = await showAgentDraftSheet(context);
+    if (draft == null || !mounted) return;
     if (!widget.api.isAuthenticated) {
+      widget.api.activateDemoSession();
+    }
+    final published = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PanelEditorScreen(
+          api: widget.api,
+          initialDraft: draft,
+        ),
+      ),
+    );
+    if (published == true) _reload(0);
+  }
+
+  void _onScopeChanged(bool following) {
+    if (following && !widget.api.isAuthenticated) {
       showInfoSnack(
         context,
-        'Conecta tu wallet para filtrar por cuentas que sigues.',
+        'Conecta una wallet para filtrar por cuentas que sigues.',
       );
       return;
     }
-    setState(() {
-      _followingOnly = !_followingOnly;
-      _offset = 0;
-      _feedFuture = _fetchFeed();
-    });
+    if (_followingOnly != following) {
+      setState(() {
+        _followingOnly = following;
+        _offset = 0;
+        _feedFuture = _fetchFeed();
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final walletName = widget.api.profile?['name'] as String?;
+
     return Container(
       color: AppColors.lightBackground,
       child: FutureBuilder<List<Json>>(
@@ -151,6 +175,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     highlights: highlights,
                     isFollowingOnly: _followingOnly,
                     isSignedIn: widget.api.isAuthenticated,
+                    walletHandle: walletName,
                     onHighlightTap: (item) {
                       if (item.panelId != null) {
                         context.push('/panel/${item.panelId}');
@@ -159,60 +184,23 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                       }
                     },
                     onAddTap: _onAddTap,
-                    onFilterTap: _onFilterTap,
-                    onNotificationsTap: () {
-                      showInfoSnack(
-                        context,
-                        posts.isEmpty
-                            ? 'Feed conectado a PlotRelay API'
-                            : '${posts.length} paneles activos en comunidad',
-                      );
+                    onAgentTap: _onAgentTap,
+                    onSearchTap: () {
+                      context.read<NavbarCubit>().setTabIndex(2);
+                      context.go('/explore');
                     },
                     onWalletTap: () {
-                      context.read<NavbarCubit>().setTabIndex(3);
-                      context.go('/profile');
+                      if (widget.api.isAuthenticated) {
+                        context.read<NavbarCubit>().setTabIndex(3);
+                        context.go('/profile');
+                      } else {
+                        showWalletLoginDialog(context, widget.api);
+                      }
                     },
+                    onScopeChanged: _onScopeChanged,
                   ),
                 ),
-                if (widget.api.isAuthenticated)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
-                      child: Row(
-                        children: [
-                          _ScopeChip(
-                            label: 'Comunidad',
-                            selected: !_followingOnly,
-                            onTap: () {
-                              if (_followingOnly) {
-                                setState(() {
-                                  _followingOnly = false;
-                                  _offset = 0;
-                                  _feedFuture = _fetchFeed();
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(width: 8),
-                          _ScopeChip(
-                            label: 'Siguiendo',
-                            selected: _followingOnly,
-                            onTap: () {
-                              if (!_followingOnly) {
-                                setState(() {
-                                  _followingOnly = true;
-                                  _offset = 0;
-                                  _feedFuture = _fetchFeed();
-                                });
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                const SliverToBoxAdapter(child: SizedBox(height: 12)),
                 if (snap.connectionState != ConnectionState.done)
                   const SliverFillRemaining(
                     hasScrollBody: false,
@@ -227,7 +215,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         children: [
                           const Text(
                             'No se pudo cargar el feed.',
-                            style: TextStyle(color: AppColors.charcoal),
+                            style: TextStyle(color: AppColors.ink),
                           ),
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
@@ -248,24 +236,42 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
-                              Icons.stacked_line_chart_rounded,
-                              size: 42,
-                              color: AppColors.periwinkle,
+                            Image.asset(
+                              'assets/relay-paper.webp',
+                              height: 92,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.stacked_line_chart_rounded,
+                                size: 42,
+                                color: AppColors.violet,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             const Text(
                               'Todavía no hay paneles aquí.',
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.charcoal,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
                               ),
                             ),
                             const SizedBox(height: 12),
-                            FilledButton(
-                              onPressed: _onAddTap,
-                              child: const Text('Crear primer panel'),
+                            Wrap(
+                              spacing: 10,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _onAgentTap,
+                                  icon: const Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Generar con Agente'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: _onAddTap,
+                                  child: const Text('Crear manual'),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -284,10 +290,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                               api: widget.api,
                               post: post,
                               onChange: () => _reload(),
-                              connect: () {
-                                context.read<NavbarCubit>().setTabIndex(3);
-                                context.go('/profile');
-                              },
+                              connect: () =>
+                                  showWalletLoginDialog(context, widget.api),
                             ),
                           ),
                         );
@@ -326,44 +330,6 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _ScopeChip extends StatelessWidget {
-  const _ScopeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.charcoal : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? AppColors.charcoal : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : AppColors.charcoal,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
       ),
     );
   }

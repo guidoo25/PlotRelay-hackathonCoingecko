@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { PanelsService } from './panels.service';
 import { WalletAuth } from './auth/wallet';
-import { SavePanel } from './panel.dto';
+import { LayoutInput, SavePanel } from './panel.dto';
 @Controller()
 export class PanelsController {
   constructor(private readonly panels: PanelsService, private readonly auth: WalletAuth) {}
@@ -19,6 +19,16 @@ export class PanelsController {
   @Put('dashboards/:id')
   async save(@Param('id', ParseUUIDPipe) id: string, @Body() input: SavePanel, @Headers('authorization') auth?: string) {
     return this.panels.save(id, await this.auth.owner(auth), input);
+  }
+
+  @Get('dashboards/:id/layout')
+  async layout(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') auth?: string) {
+    return this.panels.layout(id, auth ? await this.auth.owner(auth) : undefined);
+  }
+
+  @Put('dashboards/:id/layout')
+  async saveLayout(@Param('id', ParseUUIDPipe) id: string, @Body() layout: LayoutInput, @Headers('authorization') auth?: string) {
+    return this.panels.saveLayout(id, await this.auth.owner(auth), layout);
   }
 
   @Post('dashboards/:id/publish')

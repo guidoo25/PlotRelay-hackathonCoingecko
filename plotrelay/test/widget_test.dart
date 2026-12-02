@@ -7,7 +7,7 @@ import 'package:plotrelay/main.dart';
 
 void main() {
   testWidgets(
-    'shows OrbitQuest-style login screen, enters feed, navigates via floating navbar, searches and opens detail',
+    'connects via wallet CTA into GoRouter /home, navigates tabs, searches and opens detail',
     (tester) async {
       final requests = <Uri>[];
       final api = PlotRelayApi(
@@ -22,6 +22,18 @@ void main() {
           if (request.url.path.endsWith('/dashboards/panel-1/comments')) {
             return http.Response('[]', 200);
           }
+          if (request.url.path.contains('/profiles/')) {
+            if (request.url.path.endsWith('/posts')) {
+              return http.Response(
+                '[{"id":"panel-1","title":"BONK en Solana","author":{"id":"demo-me","name":"Phantom.sol"},"likeCount":4,"commentCount":2,"spec":{"charts":[]}}]',
+                200,
+              );
+            }
+            return http.Response(
+              '{"id":"demo-me","name":"Phantom.sol","wallet":"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU","bio":"Solana","followers":12,"following":5,"postCount":1}',
+              200,
+            );
+          }
           return http.Response(
             '[{"id":"panel-1","title":"BONK en Solana","author":{"id":"u1","name":"Guido"},"likeCount":4,"commentCount":2,"spec":{"charts":[]}}]',
             200,
@@ -33,29 +45,32 @@ void main() {
       await tester.pumpWidget(PlotRelayApp(api: api));
       await tester.pumpAndSettle();
 
-      // OrbitQuest-style login landing screen
-      expect(find.text('Conectar wallet'), findsOneWidget);
-      expect(find.text('Explorar sin cuenta'), findsOneWidget);
-
-      // Open wallet modal
-      await tester.tap(find.text('Conectar wallet'));
-      await tester.pumpAndSettle();
+      // Verify OrbitQuest-style login screen & wallet chips
+      expect(find.text('Conectar con wallet'), findsOneWidget);
       expect(find.text('Phantom'), findsOneWidget);
       expect(find.text('Solflare'), findsOneWidget);
-      expect(find.text('Backpack'), findsOneWidget);
       expect(find.text('MetaMask'), findsOneWidget);
+
+      // Open full wallet selector modal via "Ver todas"
+      await tester.tap(find.text('Ver todas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Backpack'), findsOneWidget);
       expect(find.text('Coinbase Wallet'), findsOneWidget);
 
-      // Close modal and enter public feed
+      // Close modal and press main "Conectar con wallet" pill to enter /home
       await tester.tap(find.byIcon(Icons.close_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Explorar sin cuenta'));
+      await tester.ensureVisible(find.text('Conectar con wallet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conectar con wallet'));
       await tester.pumpAndSettle();
 
+      // Landed on HomeFeedScreen with upgraded Refcat top bar
       expect(find.text('PlotRelay'), findsOneWidget);
+      expect(find.text('Agente'), findsOneWidget);
       expect(find.text('BONK en Solana'), findsOneWidget);
 
-      // Tap Explore icon in CustomBottomNav
+      // Navigate to Explore via CustomBottomNav and search
       await tester.tap(find.bySemanticsLabel('Explorar'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'BONK');
@@ -63,20 +78,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests.last.queryParameters['q'], 'BONK');
 
-      // Tap Saved icon in CustomBottomNav
+      // Navigate to Saved via CustomBottomNav
       await tester.tap(find.bySemanticsLabel('Guardados'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Conecta tu wallet para ver tus guardados.'),
-        findsOneWidget,
-      );
+      expect(find.text('Guardados'), findsOneWidget);
 
-      // Tap Profile icon in CustomBottomNav
+      // Navigate to Profile via CustomBottomNav (shows active wallet session)
       await tester.tap(find.bySemanticsLabel('Perfil'));
       await tester.pumpAndSettle();
-      expect(find.text('Conecta tu wallet'), findsOneWidget);
+      expect(find.text('Phantom.sol'), findsOneWidget);
 
-      // Return to Feed and open PanelDetail (mutates navbar to Share mode)
+      // Return to Feed and open PanelDetailScreen (mutates navbar to Share mode)
       await tester.tap(find.bySemanticsLabel('Feed'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('BONK en Solana'));
