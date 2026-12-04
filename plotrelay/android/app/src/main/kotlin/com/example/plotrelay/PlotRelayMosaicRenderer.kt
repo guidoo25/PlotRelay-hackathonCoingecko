@@ -16,15 +16,72 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 class PlotRelayMosaicRenderer(
     private val ohlcvByPool: Map<String, List<DoubleArray>>,
     private val compareByPool: Map<String, JSONObject>,
     private val bitmapsByKey: Map<String, Bitmap>,
+    private val defaultMoodStickers: Map<String, String> = emptyMap(),
 ) {
+    private val isEn: Boolean get() = Locale.getDefault().language == "en"
+    data class DeltaAnalysis(
+        val pctChange: Double?,
+        val volMultiple: Double?,
+        val closedTimestamp: Long,
+        val mood: String,
+    )
+
+    companion object {
+        fun defaultStickerIdForMood(mood: String): String = when (mood) {
+            "bullish" -> "rocket-v1"
+            "bearish" -> "this-is-fine-v1"
+            else -> "do-something-v1"
+        }
+
+        fun analyzeDelta(ohlcv: List<DoubleArray>?): DeltaAnalysis {
+            val nowSec = System.currentTimeMillis() / 1000.0
+            val closed = if (ohlcv != null && ohlcv.size >= 2 && ohlcv.last()[0] > 1_000_000_000.0 && (nowSec - ohlcv.last()[0]) < 3600.0) {
+                ohlcv.dropLast(1)
+            } else {
+                ohlcv ?: emptyList()
+            }
+
+            var pctChange: Double? = null
+            var volMultiple: Double? = null
+            var closedTs = 0L
+            if (closed.isNotEmpty()) {
+                val latest = closed.last()
+                closedTs = latest[0].toLong()
+                val open = latest[1]
+                val close = latest[4]
+                val lastVol = latest[5]
+                if (open > 0.0) {
+                    pctChange = ((close - open) / open) * 100.0
+                }
+                val history = closed.dropLast(1).takeLast(24).map { it[5] }.sorted()
+                if (history.size >= 6) {
+                    val mid = history.size / 2
+                    val median = if (history.size % 2 == 1) history[mid] else (history[mid - 1] + history[mid]) / 2.0
+                    if (median > 0.0) {
+                        volMultiple = lastVol / median
+                    }
+                }
+            }
+
+            val mood = when {
+                (pctChange ?: 0.0) >= 1.5 || ((pctChange ?: 0.0) >= 0.3 && (volMultiple ?: 1.0) >= 1.5) -> "bullish"
+                (pctChange ?: 0.0) <= -1.5 -> "bearish"
+                else -> "neutral"
+            }
+            return DeltaAnalysis(pctChange, volMultiple, closedTs, mood)
+        }
+    }
     private val blockGap = 12f
     private val cellGap = 10f
 
@@ -276,7 +333,10 @@ class PlotRelayMosaicRenderer(
         )
 
         val ohlcv = ohlcvByPool[pool]
-        if ((metric == "base_token_price_usd" || metric == "volume_interval_usd") &&
+        if (metric == "pool_delta_summary") {
+            drawPoolDeltaCard(canvas, plotRect, pool, shortPool, ohlcv, compareByPool[pool], chart, colors)
+            drawStickers(canvas, plotRect, chart.optJSONArray("stickers"))
+        } else if ((metric == "base_token_price_usd" || metric == "volume_interval_usd") &&
             ohlcv != null && ohlcv.size >= 2 && plotRect.height() > 20f
         ) {
             val idx = if (metric == "volume_interval_usd") 5 else 4
@@ -319,7 +379,199 @@ class PlotRelayMosaicRenderer(
             color = Color.argb(115, 255, 255, 255)
             textSize = 17f
         }
-        canvas.drawText("CoinGecko", bounds.left + pad, bounds.bottom - 12f, footPaint)
+        canvas.drawText("Datos de CoinGecko", bounds.left + pad, bounds.bottom - 12f, footPaint)
+    }
+
+    private fun drawPoolDeltaCard(
+        canvas: Canvas,
+        rect: RectF,
+        pool: String,
+        shortPool: String,
+        ohlcv: List<DoubleArray>?,
+        compareAttrs: JSONObject?,
+        chart: JSONObject,
+        colors: List<Int>,
+    ) {
+        val analysis = analyzeDelta(ohlcv)
+        val pctChange = analysis.pctChange
+        val volMultiple = analysis.volMultiple
+        val mood = analysis.mood
+
+        val rawPair = compareAttrs?.optString("name", "") ?: ""
+        val cleanPair = if (rawPair.isNotEmpty() && rawPair != "null") {
+            val paren = rawPair.indexOf('(')
+            if (paren > 2) rawPair.substring(0, paren).trim() else rawPair.trim()
+        } else {
+            shortPool
+        }
+        val liqRaw = compareAttrs?.optString("reserve_in_usd", "") ?: ""
+        val liqText = if (liqRaw.isNotEmpty() && liqRaw != "null") formatSpanishCompactUsd(liqRaw) else null
+
+        val customMoodId = chart.optJSONObject("moodStickers")?.optString(mood, "")
+        val moodStickerId = if (!customMoodId.isNullOrEmpty() && customMoodId != "null") {
+            customMoodId
+        } else {
+            defaultMoodStickers["$pool:$mood"] ?: defaultMoodStickers[mood] ?: defaultStickerIdForMood(mood)
+        }
+
+        val compact = rect.width() < 320f
+        val stickerSize = if (compact) 52f else 66f
+        val textMaxW = rect.width() - stickerSize - 14f
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(175, 255, 255, 255)
+            textSize = if (compact) 16f else 18f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val pctColor = when {
+            pctChange == null -> Color.argb(190, 255, 255, 255)
+            pctChange >= 0.5 -> Color.parseColor("#B8FF8D")
+            pctChange <= -0.5 -> Color.parseColor("#E5AFAF")
+            else -> Color.WHITE
+        }
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = pctColor
+            textSize = if (compact) 18f else 21f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val liqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, 255, 255, 255)
+            textSize = if (compact) 16.5f else 18.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+
+        val sentence = buildHeadlineSentence(pctChange, volMultiple)
+        val wrapped = wrapLines(sentence, bodyPaint, textMaxW, maxLines = 3)
+
+        var y = rect.top + 18f
+        val subSuffix = if (isEn) "Last closed hour" else "Última hora cerrada"
+        canvas.drawText("$cleanPair · $subSuffix".takeWhileWidth(subPaint, textMaxW), rect.left, y, subPaint)
+        y += if (compact) 22f else 25f
+        val lineStep = if (compact) 21f else 24f
+        for (line in wrapped) {
+            canvas.drawText(line, rect.left, y, bodyPaint)
+            y += lineStep
+        }
+        if (liqText != null) {
+            y += 2f
+            val liqPrefix = if (isEn) "Current liquidity" else "Liquidez actual"
+            canvas.drawText("$liqPrefix: $liqText".takeWhileWidth(liqPaint, textMaxW), rect.left, y, liqPaint)
+        }
+
+        // Draw mood sticker box on the right
+        val badgeRect = RectF(
+            rect.right - stickerSize,
+            rect.centerY() - stickerSize / 2f,
+            rect.right,
+            rect.centerY() + stickerSize / 2f,
+        )
+        canvas.drawRoundRect(badgeRect, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(22, 255, 255, 255)
+        })
+        val bmp = bitmapsByKey["stk:$moodStickerId"]
+        if (bmp != null) {
+            val inner = RectF(badgeRect.left + 6f, badgeRect.top + 6f, badgeRect.right - 6f, badgeRect.bottom - 6f)
+            canvas.drawBitmap(bmp, null, inner, Paint(Paint.ANTI_ALIAS_FLAG))
+        } else {
+            val glyph = when (moodStickerId) {
+                "rocket-v1", "stonks-v1", "chart-up-v1" -> "🚀"
+                "this-is-fine-v1", "chart-down-v1" -> "🐶"
+                "cobweb-v1" -> "🕸️"
+                "flame-v1" -> "🔥"
+                else -> "👀"
+            }
+            canvas.drawText(glyph, badgeRect.centerX() - 14f, badgeRect.centerY() + 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 28f })
+        }
+    }
+
+    private fun buildHeadlineSentence(pct: Double?, vol: Double?): String {
+        if (pct == null) {
+            return if (isEn) "No recent closed-hour data" else "Sin datos recientes de la última hora cerrada"
+        }
+        val rawPct = String.format(Locale.US, "%.1f", abs(pct))
+        val absStr = if (isEn) rawPct else rawPct.replace('.', ',')
+        val pricePart = if (isEn) {
+            when {
+                pct >= 0.1 -> "Price rose $absStr%"
+                pct <= -0.1 -> "Price dropped $absStr%"
+                else -> "Price stayed flat"
+            }
+        } else {
+            when {
+                pct >= 0.1 -> "El precio subió $absStr %"
+                pct <= -0.1 -> "El precio bajó $absStr %"
+                else -> "El precio se mantuvo estable"
+            }
+        }
+        if (vol == null) return pricePart
+        val rawVol = String.format(Locale.US, "%.1f", vol)
+        val volStr = if (isEn) rawVol else rawVol.replace('.', ',')
+        val volPart = if (isEn) {
+            when {
+                vol >= 3.0 -> "on over 3× normal volume ($volStr×)"
+                vol >= 2.0 -> "on more than 2× normal volume"
+                vol >= 1.3 -> "on higher volume than usual ($volStr×)"
+                vol <= 0.6 -> "on low volume ($volStr× normal)"
+                else -> "on normal volume"
+            }
+        } else {
+            when {
+                vol >= 3.0 -> "con más del triple del volumen habitual ($volStr×)"
+                vol >= 2.0 -> "con más del doble del volumen habitual"
+                vol >= 1.3 -> "con más volumen de lo habitual ($volStr×)"
+                vol <= 0.6 -> "con poco volumen ($volStr× de lo habitual)"
+                else -> "con volumen habitual"
+            }
+        }
+        return "$pricePart $volPart"
+    }
+
+    private fun wrapLines(text: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
+        val words = text.split(" ")
+        val lines = mutableListOf<String>()
+        var current = ""
+        for ((index, word) in words.withIndex()) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) <= maxWidth) {
+                current = candidate
+            } else {
+                if (current.isNotEmpty()) {
+                    lines.add(current)
+                    if (lines.size == maxLines - 1) {
+                        val remaining = words.drop(index).joinToString(" ")
+                        lines.add(remaining.takeWhileWidth(paint, maxWidth))
+                        return lines
+                    }
+                }
+                current = word
+            }
+        }
+        if (current.isNotEmpty() && lines.size < maxLines) {
+            lines.add(current)
+        }
+        return lines
+    }
+
+    private fun String.takeWhileWidth(paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(this) <= maxWidth) return this
+        var end = length
+        while (end > 3 && paint.measureText(substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return substring(0, end) + "…"
+    }
+
+    private fun formatSpanishCompactUsd(raw: String): String {
+        val num = raw.replace(",", "").trim().toDoubleOrNull() ?: return "$$raw"
+        return when {
+            num >= 1_000_000_000 -> String.format(Locale.US, "$%.2f B", num / 1_000_000_000)
+            num >= 1_000_000 -> String.format(Locale.US, "$%.1f M", num / 1_000_000)
+            num >= 1_000 -> {
+                val k = (num / 1_000.0).roundToInt()
+                if (isEn) "\$${k}K" else "\$$k mil"
+            }
+            else -> formatValue(num, isCurrency = true)
+        }
     }
 
     private fun drawSeries(
@@ -524,11 +776,12 @@ class PlotRelayMosaicRenderer(
     }
 
     private fun metricLabel(metric: String): String = when (metric) {
-        "base_token_price_usd" -> "Precio (USD)"
-        "volume_interval_usd" -> "Volumen/h"
-        "transactions.h24" -> "Operaciones 24 h"
-        "volume_usd.h24" -> "Volumen 24 h"
-        "reserve_in_usd" -> "Liquidez (USD)"
-        else -> "Métrica"
+        "base_token_price_usd" -> if (isEn) "Price (USD)" else "Precio (USD)"
+        "volume_interval_usd" -> if (isEn) "Hourly Vol" else "Volumen/h"
+        "pool_delta_summary" -> if (isEn) "What changed" else "Qué cambió"
+        "transactions.h24" -> if (isEn) "24h Trades" else "Operaciones 24 h"
+        "volume_usd.h24" -> if (isEn) "24h Volume" else "Volumen 24 h"
+        "reserve_in_usd" -> if (isEn) "Liquidity (USD)" else "Liquidez (USD)"
+        else -> if (isEn) "Metric" else "Métrica"
     }
 }

@@ -148,6 +148,9 @@ class PlotRelayApi extends ChangeNotifier {
     if (_demoMode && !_hasCustomClient && path != 'textures') {
       return _handleDemoRequest(path, method: method, body: body, query: query);
     }
+    if (!_hasCustomClient && path.startsWith('dashboards/demo-')) {
+      return _handleDemoRequest(path, method: method, body: body, query: query);
+    }
 
     final req = http.Request(
       method,
@@ -307,12 +310,22 @@ class PlotRelayApi extends ChangeNotifier {
       final seed = path.codeUnits.fold<int>(0, (a, b) => a + b) % 7;
       final baseVal = seed.isEven ? 184.2 : 0.0000314;
       final step = baseVal * 0.018;
-      final list = List.generate(24, (i) {
-        final wave = ((i % 5) - 2) * step + (24 - i) * (step * 0.22);
+      final latestDown = seed.isOdd;
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000 - 3700;
+      final list = List.generate(26, (i) {
+        final wave = ((i % 5) - 2) * step + (26 - i) * (step * 0.22);
         final close = double.parse(
           (baseVal + wave).toStringAsFixed(baseVal < 1 ? 7 : 2),
         );
-        return [1700000000 - i * 3600, close, close, close, close, 12000];
+        final open = i == 0
+            ? double.parse(
+                (close * (latestDown ? 1.033 : 0.962)).toStringAsFixed(
+                  baseVal < 1 ? 7 : 2,
+                ),
+              )
+            : close;
+        final volume = i == 0 ? 28800 : 10000 + (i % 5) * 1000;
+        return [nowSec - i * 3600, open, close, close, close, volume];
       });
       return {
         'data': {
@@ -322,16 +335,47 @@ class PlotRelayApi extends ChangeNotifier {
     }
 
     if (path == 'market/compare') {
+      final addr = (query?['addresses'] ?? '').split(',').first.trim();
+      final knownName = switch (addr) {
+        '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2' => 'SOL / USDC',
+        'HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv' => 'BONK / SOL',
+        'EYj9xKw6ZszwpyNibHY7JD5o3QgTVrSdcBp1fMJhrR9o' => 'JUP / SOL',
+        'EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx' => 'WIF / SOL',
+        _ => 'SOL / USDC',
+      };
       return {
         'data': [
           {
             'attributes': {
+              'address': addr,
+              'name': knownName,
               'base_token_price_usd': '186.42',
-              'reserve_in_usd': '48,920,410',
-              'volume_usd': {'h24': '192,450,800'},
+              'reserve_in_usd': addr.contains('HVNw') ? '184000' : '48920410',
+              'volume_usd': {'h24': '192450800'},
             },
           },
         ],
+      };
+    }
+
+    if (path == 'market/mood-sticker') {
+      final mood = query?['mood'] ?? 'neutral';
+      final seed = query?['seed'] ?? '';
+      final candidates = switch (mood) {
+        'bullish' => const ['rocket-v1', 'stonks-v1', 'ronnie-coleman-v1'],
+        'bearish' => const ['this-is-fine-v1', 'cobweb-v1', 'wojak-v1'],
+        _ => const ['do-something-v1', 'pepe-v1', 'luka-doncic-v1'],
+      };
+      final idx = seed.isEmpty
+          ? 0
+          : seed.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) %
+              candidates.length;
+      final id = candidates[idx];
+      return {
+        'id': id,
+        'label': id,
+        'mood': mood,
+        'assetUrl': 'sticker-assets/$id.png',
       };
     }
 

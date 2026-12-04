@@ -1,0 +1,112 @@
+{
+  "@@locale": "en",
+  "appName": "PlotRelay",
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete",
+  "edit": "Edit",
+  "share": "Share",
+  "loading": "Loading…",
+  "coinGeckoData": "CoinGecko Data",
+  "noDataForPool": "No data for this pool",
+  "navHome": "Home",
+  "navSaved": "Saved",
+  "navExplore": "Explore",
+  "navProfile": "Profile",
+  "createPanel": "Create panel",
+  "agent": "Agent",
+  "explorePoolsAndPanels": "Explore pools & panels",
+  "myProfile": "My Profile",
+  "connectWallet": "Connect wallet",
+  "communityTab": "Community",
+  "followingTab": "Following",
+  "feedLoadError": "Could not load feed.",
+  "feedEmpty": "No published panels yet.",
+  "connectWalletForFollowing": "Connect a wallet to filter by accounts you follow.",
+  "pinToHome": "Send to Home",
+  "pinToStart": "Pin to Home",
+  "reusePanel": "Reuse panel",
+  "addComment": "Add a comment...",
+  "mosaicLabel": "Mosaic:",
+  "publishPanel": "Publish panel",
+  "publishing": "Publishing…",
+  "editChart": "Edit chart",
+  "divideChart": "Split chart",
+  "changeSplit": "Change split",
+  "splitVertical": "Vertical",
+  "splitHorizontal": "Horizontal",
+  "removeSplit": "Remove",
+  "lineChart": "Line",
+  "areaChart": "Area",
+  "barsChart": "Bars",
+  "moveChart": "Move chart",
+  "blockLayout": "Block layout",
+  "metricPoolDelta": "What changed in my pool",
+  "poolLastClosedHour": "{pair} · Last closed hour",
+  "@poolLastClosedHour": {
+    "placeholders": {
+      "pair": { "type": "String" }
+    }
+  },
+  "currentLiquidity": "Current liquidity: {value}",
+  "@currentLiquidity": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "noRecentClosedHour": "No recent closed-hour data",
+  "priceUpPct": "Price rose {pct}%",
+  "@priceUpPct": {
+    "placeholders": {
+      "pct": { "type": "String" }
+    }
+  },
+  "priceDownPct": "Price dropped {pct}%",
+  "@priceDownPct": {
+    "placeholders": {
+      "pct": { "type": "String" }
+    }
+  },
+  "priceFlat": "Price stayed flat",
+  "deltaWithTripleVol": "{price} on over 3× normal volume ({vol}×)",
+  "@deltaWithTripleVol": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "vol": { "type": "String" }
+    }
+  },
+  "deltaWithDoubleVol": "{price} on more than 2× normal volume",
+  "@deltaWithDoubleVol": {
+    "placeholders": {
+      "price": { "type": "String" }
+    }
+  },
+  "deltaWithHighVol": "{price} on higher volume than usual ({vol}×)",
+  "@deltaWithHighVol": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "vol": { "type": "String" }
+    }
+  },
+  "deltaWithLowVol": "{price} on low volume ({vol}× normal)",
+  "@deltaWithLowVol": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "vol": { "type": "String" }
+    }
+  },
+  "deltaWithNormalVol": "{price} on normal volume",
+  "@deltaWithNormalVol": {
+    "placeholders": {
+      "price": { "type": "String" }
+    }
+  },
+  "moodStickersTitle": "Mood stickers (or random from backend)",
+  "moodBullish": "Rally",
+  "moodBearish": "Drop",
+  "moodNeutral": "Sideways",
+  "moodAutomatic": "Automatic",
+  "resetToRandom": "Reset to random",
+  "addToMyMosaic": "Add to my mosaic"
+}

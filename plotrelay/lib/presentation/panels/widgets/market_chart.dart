@@ -1,8 +1,11 @@
 import 'dart:ui' as ui;
 import 'line_material.dart';
+import 'pool_delta_summary.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../api.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../l10n/l10n.dart';
 
 List<Json> panelCharts(Json panel) =>
     ((panel['spec'] as Json?)?['charts'] as List? ?? []).cast<Json>();
@@ -10,6 +13,7 @@ List<Json> panelCharts(Json panel) =>
 const metricNames = {
   'base_token_price_usd': 'Precio (USD)',
   'volume_interval_usd': 'Volumen por hora (USD)',
+  'pool_delta_summary': 'Qué cambió en mi pool',
   'transactions.h24': 'Operaciones 24 h',
   'volume_usd.h24': 'Volumen 24 h (USD)',
   'reserve_in_usd': 'Liquidez del pool (USD)',
@@ -38,10 +42,54 @@ class _MarketChartState extends State<MarketChart> {
 
   Future<Json> load() async {
     final pool = widget.chart['pool'] as String;
-    if ([
-      'volume_interval_usd',
-      'base_token_price_usd',
-    ].contains(widget.chart['metric'])) {
+    final metric = widget.chart['metric'] as String?;
+    if (metric == 'pool_delta_summary') {
+      final results = await Future.wait<dynamic>([
+        widget.api.request('market/pools/$pool/ohlcv'),
+        widget.api.request('market/compare', query: {'addresses': pool}),
+      ]);
+      final ohlcv =
+          (results[0]?['data']?['attributes']?['ohlcv_list'] as List?) ??
+          const [];
+      final rows = ((results[1]?['data'] as List?) ?? const []).cast<Json>();
+      final compareAttrs = rows.isEmpty
+          ? <String, dynamic>{}
+          : ((rows.first['attributes'] as Json?) ?? <String, dynamic>{});
+      final shortPool = pool.length > 10
+          ? '${pool.substring(0, 4)}…${pool.substring(pool.length - 4)}'
+          : pool;
+      final summary = PoolDeltaSummary.compute(
+        ohlcvList: ohlcv,
+        compareAttrs: compareAttrs,
+        fallbackPoolLabel: shortPool,
+      );
+      final customStickerId = PoolDeltaSummary.customStickerForMood(
+        widget.chart,
+        summary.mood,
+      );
+      String moodStickerId =
+          customStickerId ??
+          PoolDeltaSummary.defaultStickerIdForMood(summary.mood);
+      if (customStickerId == null) {
+        try {
+          final moodResp = await widget.api.request(
+            'market/mood-sticker',
+            query: {
+              'mood': summary.mood.name,
+              'seed': summary.stickerSeed(pool),
+            },
+          );
+          if (moodResp is Map && moodResp['id'] is String) {
+            moodStickerId = moodResp['id'] as String;
+          }
+        } catch (_) {}
+      }
+      return {
+        '_deltaSummary': summary,
+        '_moodStickerId': moodStickerId,
+      };
+    }
+    if (['volume_interval_usd', 'base_token_price_usd'].contains(metric)) {
       final result =
           await widget.api.request('market/pools/$pool/ohlcv') as Json;
       return (result['data']?['attributes'] as Json?) ?? {};
@@ -68,7 +116,10 @@ class _MarketChartState extends State<MarketChart> {
             ? const [Color(0xffffd166), Color(0xffff7518), Color(0xffba2449)]
             : const [Color(0xffb6a8ff), Color(0xff7761ed)]);
     final metric = widget.chart['metric'] as String? ?? 'base_token_price_usd';
-    final label = metricNames[metric] ?? 'Métrica del pool';
+    final l10n = context.l10n;
+    final label = metric == 'pool_delta_summary'
+        ? l10n.metricPoolDelta
+        : (metricNames[metric] ?? 'Métrica del pool');
     final pool = widget.chart['pool'] as String? ?? '';
     final shortPool = pool.length > 10
         ? '${pool.substring(0, 4)}…${pool.substring(pool.length - 4)}'
@@ -148,6 +199,21 @@ class _MarketChartState extends State<MarketChart> {
                   );
                 }
                 final data = snap.data ?? {};
+                final deltaSummary = data['_deltaSummary'];
+                if (metric == 'pool_delta_summary' &&
+                    deltaSummary is PoolDeltaSummary) {
+                  return _PoolDeltaBody(
+                    api: widget.api,
+                    chart: widget.chart,
+                    summary: deltaSummary,
+                    moodStickerId:
+                        data['_moodStickerId'] as String? ??
+                        PoolDeltaSummary.defaultStickerIdForMood(
+                          deltaSummary.mood,
+                        ),
+                    accent: colors.first,
+                  );
+                }
                 final candles = (data['ohlcv_list'] as List? ?? []).reversed
                     .map(
                       (row) =>
@@ -264,6 +330,13 @@ class _StickerOverlay extends StatelessWidget {
       'flame-v1' => '🔥',
       'cobweb-v1' => '🕸️',
       'rocket-v1' => '🚀',
+      'this-is-fine-v1' => '🐶',
+      'stonks-v1' => '📈',
+      'chart-up-v1' => '📈',
+      'chart-down-v1' => '📉',
+      'wall-street-bull-v1' => '🐂',
+      'diamond-v1' => '💎',
+      'do-something-v1' => '👀',
       _ => '🪐',
     };
   }
@@ -280,6 +353,121 @@ class _StickerOverlay extends StatelessWidget {
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) =>
           Text(_fallbackGlyph, style: const TextStyle(fontSize: 20)),
+    );
+  }
+}
+
+class _PoolDeltaBody extends StatelessWidget {
+  const _PoolDeltaBody({
+    required this.api,
+    required this.chart,
+    required this.summary,
+    required this.moodStickerId,
+    required this.accent,
+  });
+
+  final PlotRelayApi api;
+  final Json chart;
+  final PoolDeltaSummary summary;
+  final String moodStickerId;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final pct = summary.priceChangePct;
+    final pctColor = pct == null
+        ? Colors.white70
+        : pct >= 0.5
+        ? AppColors.electricLime
+        : pct <= -0.5
+        ? AppColors.dustyRose
+        : Colors.white;
+    final liqLine = summary.liquiditySentence(l10n);
+
+    return Stack(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.poolLastClosedHour(summary.pairName),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.68),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: Text(
+                      summary.headlineSentence(l10n),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: pctColor,
+                        fontSize: 12.5,
+                        height: 1.24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (liqLine != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      liqLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.86),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 44,
+              height: 44,
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: _StickerOverlay(
+                  api: api,
+                  item: {'assetId': moodStickerId},
+                ),
+              ),
+            ),
+          ],
+        ),
+        for (final item in (chart['stickers'] as List? ?? []).cast<Json>())
+          Align(
+            alignment: Alignment(
+              (item['x'] as num).toDouble() * 2 - 1,
+              (item['y'] as num).toDouble() * 2 - 1,
+            ),
+            child: IgnorePointer(
+              child: _StickerOverlay(api: api, item: item),
+            ),
+          ),
+      ],
     );
   }
 }

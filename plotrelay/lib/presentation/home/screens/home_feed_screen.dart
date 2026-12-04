@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
+import '../../../l10n/l10n.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../navigation/cubit/navbar_cubit.dart';
 import '../../panels/screens/panel_editor_screen.dart';
@@ -70,9 +71,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
   List<FeedHighlightItem> _buildHighlights(List<Json> posts) {
     final items = <FeedHighlightItem>[
-      const FeedHighlightItem(
+      FeedHighlightItem(
         id: 'create_panel',
-        name: 'Crear panel',
+        name: context.l10n.createPanel,
         isCreate: true,
         hasUnseen: false,
       ),
@@ -133,7 +134,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     if (following && !widget.api.isAuthenticated) {
       showInfoSnack(
         context,
-        'Conecta una wallet para filtrar por cuentas que sigues.',
+        context.l10n.connectWalletForFollowing,
       );
       return;
     }
@@ -213,15 +214,15 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
-                            'No se pudo cargar el feed.',
-                            style: TextStyle(color: AppColors.ink),
+                          Text(
+                            context.l10n.feedLoadError,
+                            style: const TextStyle(color: AppColors.ink),
                           ),
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
                             onPressed: () => _reload(),
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Reintentar'),
+                            label: Text(context.l10n.retry),
                           ),
                         ],
                       ),

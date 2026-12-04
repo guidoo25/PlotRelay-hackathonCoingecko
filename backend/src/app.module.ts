@@ -8,9 +8,14 @@ import {Module} from '@nestjs/common';
 import {MarketModule} from './market/market.module';
 import {PanelsController} from './panels.controller';
 import {CatalogController} from './catalog.controller';
+import { ChallengesController } from './challenges/challenges.controller';
+import { ChallengesService } from './challenges/challenges.service';
+import { PerksController, PerksService } from './perks/perks';
+import { SolanaHoldings } from './perks/solana-holdings';
 @Module({
   imports: [MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard])],
-  controllers: [CatalogController, PanelsController, WalletController, SocialController], providers: [PanelsService, WalletAuth, SocialService],
+  controllers: [CatalogController, PanelsController, WalletController, SocialController, ChallengesController, PerksController],
+  providers: [PanelsService, WalletAuth, SocialService, ChallengesService, PerksService, SolanaHoldings],
 })
 export class AppModule {}
 

@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../home/widgets/post_card.dart';
+import '../../navigation/cubit/header_cubit.dart';
 import '../../navigation/cubit/navbar_cubit.dart';
+import '../../navigation/widgets/section_header.dart';
 
 /// Bookmarks / Saved panels screen matching socialapp's SavedScreen.
 class SavedScreen extends StatefulWidget {
@@ -54,20 +56,49 @@ class _SavedScreenState extends State<SavedScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final header = context.watch<HeaderCubit>().state;
+    final order = header.savedOrder;
     return Scaffold(
-      backgroundColor: AppColors.lightBackground,
-      appBar: AppBar(
-        title: const Text(
-          'Guardados',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.charcoal,
-          ),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
+      appBar: SectionHeader(
+        title: 'Guardados',
+        section: HeaderSection.saved,
+        actions: [
+          if (widget.api.isAuthenticated)
+            IconButton(
+              tooltip: header.onlyMine ? 'Mostrar todos' : 'Solo mis paneles',
+              isSelected: header.onlyMine,
+              color: Colors.white,
+              icon: const Icon(Icons.person_outline),
+              selectedIcon: const Icon(
+                Icons.person,
+                color: AppColors.electricLime,
+              ),
+              onPressed: context.read<HeaderCubit>().toggleOnlyMine,
+            ),
+          if (widget.api.isAuthenticated)
+            PopupMenuButton<SavedOrder>(
+              tooltip: 'Ordenar guardados',
+              icon: const Icon(Icons.sort_rounded, color: Colors.white),
+              initialValue: order,
+              onSelected: context.read<HeaderCubit>().setSavedOrder,
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: SavedOrder.newest,
+                  child: Text('Más recientes'),
+                ),
+                PopupMenuItem(
+                  value: SavedOrder.oldest,
+                  child: Text('Más antiguos'),
+                ),
+                PopupMenuItem(
+                  value: SavedOrder.title,
+                  child: Text('Título A–Z'),
+                ),
+              ],
+            ),
+        ],
       ),
+      backgroundColor: AppColors.lightBackground,
       body: !widget.api.isAuthenticated
           ? Center(
               child: Padding(
@@ -117,7 +148,29 @@ class _SavedScreenState extends State<SavedScreen> {
                     ),
                   );
                 }
-                final posts = snap.data ?? const <Json>[];
+                final posts = [...?snap.data];
+                if (header.onlyMine) {
+                  final userId = widget.api.profile?['id'];
+                  posts.retainWhere(
+                    (post) =>
+                        userId != null &&
+                        (post['author'] as Json?)?['id'] == userId,
+                  );
+                }
+                if (order == SavedOrder.oldest) {
+                  posts.sort(
+                    (a, b) => (a['publishedAt']?.toString() ?? '').compareTo(
+                      b['publishedAt']?.toString() ?? '',
+                    ),
+                  );
+                } else if (order == SavedOrder.title) {
+                  posts.sort(
+                    (a, b) =>
+                        (a['title']?.toString() ?? '').toLowerCase().compareTo(
+                          (b['title']?.toString() ?? '').toLowerCase(),
+                        ),
+                  );
+                }
                 if (posts.isEmpty) {
                   return RefreshIndicator(
                     onRefresh: () async => _loadIfSignedIn(),
@@ -130,18 +183,20 @@ class _SavedScreenState extends State<SavedScreen> {
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(24),
                           ),
-                          child: const Column(
+                          child: Column(
                             children: [
-                              Icon(
+                              const Icon(
                                 Icons.bookmark_outline_rounded,
                                 size: 36,
                                 color: AppColors.periwinkle,
                               ),
-                              SizedBox(height: 10),
+                              const SizedBox(height: 10),
                               Text(
-                                'Todavía no tienes paneles guardados.',
+                                header.onlyMine
+                                    ? 'No tienes paneles propios guardados.'
+                                    : 'Todavía no tienes paneles guardados.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.charcoal,
                                 ),

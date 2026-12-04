@@ -3,24 +3,167 @@
     "id": "flame-v1",
     "label": "Fuego",
     "category": "effects",
-    "glyph": "🔥"
+    "glyph": "🔥",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
   },
   {
     "id": "orbit-v1",
     "label": "Órbita",
     "category": "bullish",
-    "glyph": "🪐"
+    "glyph": "🪐",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
   },
   {
     "id": "cobweb-v1",
     "label": "Telaraña (Bajada)",
     "category": "bearish",
-    "glyph": "🕸️"
+    "glyph": "🕸️",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
   },
   {
     "id": "rocket-v1",
     "label": "Cohete",
     "category": "bullish",
-    "glyph": "🚀"
+    "glyph": "🚀",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "solana-v1",
+    "label": "Solana",
+    "category": "crypto",
+    "source": "https://solana.com/branding"
+  },
+  {
+    "id": "coingecko-v1",
+    "label": "CoinGecko",
+    "category": "crypto",
+    "source": "https://brand.coingecko.com/resources/brand-kit"
+  },
+  {
+    "id": "money-bag-v1",
+    "label": "Bolsa de dinero",
+    "category": "effects",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "chart-up-v1",
+    "label": "Mercado al alza",
+    "category": "effects",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "chart-down-v1",
+    "label": "Mercado a la baja",
+    "category": "effects",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "diamond-v1",
+    "label": "Manos de diamante",
+    "category": "effects",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "wall-street-bull-v1",
+    "label": "Toro de Wall Street",
+    "category": "memes",
+    "source": "https://twemoji.twitter.com/",
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+  },
+  {
+    "id": "ronnie-coleman-v1",
+    "label": "Ronnie Coleman",
+    "category": "memes",
+    "source": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_3.png",
+    "credit": "Photo by https://www.localfitness.com.au/ · CC BY-SA 3.0 · circular crop"
+  },
+  {
+    "id": "luka-doncic-v1",
+    "label": "Luka Dončić",
+    "category": "memes",
+    "source": "https://commons.wikimedia.org/wiki/File:Luka_Don%C4%8Di%C4%87_and_Marines%2C_2026_%28cropped%29.jpg",
+    "credit": "U.S. Embassy Ljubljana · public domain · circular crop"
+  },
+  {
+    "id": "jensen-huang-v1",
+    "label": "Jensen Huang",
+    "category": "memes",
+    "source": "https://commons.wikimedia.org/wiki/File:Jensen_Huang_%28cropped%29_%282024%29.jpg",
+    "credit": "Peter Dasilva / European Commission · CC BY 4.0 · circular crop"
+  },
+  {
+    "id": "trump-v1",
+    "label": "Donald Trump",
+    "category": "memes",
+    "source": "https://commons.wikimedia.org/wiki/File:Donald_Trump_official_portrait%2C_2025_%28headshot%29.jpg",
+    "credit": "Daniel Torok · public domain · circular crop"
+  },
+  {
+    "id": "pepe-wojak-v1",
+    "label": "Pepe Wojak",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/345790450"
+  },
+  {
+    "id": "stonks-v1",
+    "label": "Stonks",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/368512624"
+  },
+  {
+    "id": "wojak-v1",
+    "label": "Wojak",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/413074952"
+  },
+  {
+    "id": "this-is-fine-v1",
+    "label": "This Is Fine",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/55311130"
+  },
+  {
+    "id": "doge-cheems-v1",
+    "label": "Buff Doge vs. Cheems",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/247375501"
+  },
+  {
+    "id": "do-something-v1",
+    "label": "c'mon do something",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/20007896"
+  },
+  {
+    "id": "pump-fun-v1",
+    "label": "Pump.fun",
+    "category": "crypto",
+    "source": "https://www.coingecko.com/en/coins/pump-fun"
+  },
+  {
+    "id": "light-weight-baby-v1",
+    "label": "Light Weight Baby",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/316783798"
+  },
+  {
+    "id": "pepe-v1",
+    "label": "Pepe",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/498490404"
+  },
+  {
+    "id": "luka-meme-v1",
+    "label": "Luka Dončić (meme)",
+    "category": "memes",
+    "source": "https://imgflip.com/memetemplate/524371451"
   }
 ]

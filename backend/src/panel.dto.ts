@@ -8,6 +8,12 @@ class Sticker {
   @IsNumber() @Min(0) @Max(1) y!: number;
 }
 
+class MoodStickers {
+  @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) bullish?: string;
+  @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) bearish?: string;
+  @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) neutral?: string;
+}
+
 export class Chart {
   @IsOptional() @IsIn(['line', 'area', 'bars']) chartType?: string;
   @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) textureId?: string;
@@ -15,12 +21,14 @@ export class Chart {
   @IsOptional() @IsIn(['plain', 'leaf', 'crystal', 'pearl', 'stitch']) texture?: string;
   @IsOptional() @IsNumber() @Min(1) @Max(8) lineWidth?: number;
   @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) pool!: string;
-  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24', 'volume_interval_usd']) metric!: string;
+  @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24', 'volume_interval_usd', 'pool_delta_summary']) metric!: string;
   @IsIn(presets.map(item => item.id)) preset!: string;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)
   @Matches(/^#[0-9a-f]{6}$/i, { each: true }) colors?: string[];
   @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => Sticker)
   stickers?: Sticker[];
+  @IsOptional() @ValidateNested() @Type(() => MoodStickers)
+  moodStickers?: MoodStickers;
 }
 
 export const MOSAIC_MODES = [

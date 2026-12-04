@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/author_avatar.dart';
+import '../../../l10n/l10n.dart';
+import '../../navigation/widgets/section_header.dart';
 
 class FeedHighlightItem {
   const FeedHighlightItem({
@@ -59,214 +61,202 @@ class HomeTopHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF161616),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x260D0F1C),
-            blurRadius: 20,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Phantom-style Identity & Action Row
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
-              child: Row(
-                children: [
-                  // PlotRelay rounded lime mark
-                  GestureDetector(
-                    onTap: onWalletTap,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF23242D),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.1),
-                        ),
+    final l10n = context.l10n;
+    return HeaderSurface(
+      section: HeaderSection.home,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 1. Phantom-style Identity & Action Row
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+            child: Row(
+              children: [
+                // PlotRelay rounded lime mark
+                GestureDetector(
+                  onTap: onWalletTap,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF23242D),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.1),
                       ),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'assets/exec-8394d426-b635-4834-85ca-ef006bbc8099.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.stacked_line_chart_rounded,
-                            color: AppColors.electricLime,
-                            size: 20,
-                          ),
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/exec-8394d426-b635-4834-85ca-ef006bbc8099.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.stacked_line_chart_rounded,
+                          color: AppColors.electricLime,
+                          size: 20,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                ),
+                const SizedBox(width: 10),
 
-                  // Two-line identity stack (@handle / Solana Live + PlotRelay)
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                // Two-line identity stack (@handle / Solana Live + PlotRelay)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AppColors.electricLime,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                      ),
+                      Text(
+                        l10n.appName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.manrope(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // AI Agent Quick Draft Pill
+                GestureDetector(
+                  onTap: onAgentTap,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.violet, Color(0xFF5E3DB3)],
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                color: AppColors.electricLime,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                          ],
+                        const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: AppColors.electricLime,
+                          size: 15,
                         ),
+                        const SizedBox(width: 5),
                         Text(
-                          'PlotRelay',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          l10n.agent,
                           style: GoogleFonts.manrope(
                             color: Colors.white,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(width: 8),
 
-                  // AI Agent Quick Draft Pill
-                  GestureDetector(
-                    onTap: onAgentTap,
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppColors.violet, Color(0xFF5E3DB3)],
-                        ),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.16),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.auto_awesome_rounded,
-                            color: AppColors.electricLime,
-                            size: 15,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'Agente',
-                            style: GoogleFonts.manrope(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                // Search circle button (Phantom top-right pattern)
+                _HeaderCircleButton(
+                  icon: Icons.search_rounded,
+                  tooltip: l10n.explorePoolsAndPanels,
+                  onTap: onSearchTap,
+                ),
+                const SizedBox(width: 8),
 
-                  // Search circle button (Phantom top-right pattern)
-                  _HeaderCircleButton(
-                    icon: Icons.search_rounded,
-                    tooltip: 'Explorar pools y paneles',
-                    onTap: onSearchTap,
-                  ),
-                  const SizedBox(width: 8),
-
-                  // Wallet / Session button with live badge
-                  _HeaderCircleButton(
-                    icon: Icons.account_balance_wallet_outlined,
-                    tooltip: isSignedIn ? 'Mi Perfil' : 'Conectar wallet',
-                    badgeColor: isSignedIn
-                        ? AppColors.electricLime
-                        : AppColors.dustyRose,
-                    onTap: onWalletTap,
-                  ),
-                ],
-              ),
+                // Wallet / Session button with live badge
+                _HeaderCircleButton(
+                  icon: Icons.account_balance_wallet_outlined,
+                  tooltip: isSignedIn ? l10n.myProfile : l10n.connectWallet,
+                  badgeColor: isSignedIn
+                      ? AppColors.electricLime
+                      : AppColors.dustyRose,
+                  onTap: onWalletTap,
+                ),
+              ],
             ),
+          ),
 
-            // 2. Instagram-style Creators & Solana Pools Tray
-            SizedBox(
-              height: 98,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: highlights.length,
-                itemBuilder: (context, index) {
-                  final item = highlights[index];
-                  return _HighlightTrayItem(
-                    item: item,
-                    onTap: () {
-                      if (item.isCreate) {
-                        onAddTap();
-                      } else {
-                        onHighlightTap(item);
-                      }
-                    },
-                  );
-                },
-              ),
+          // 2. Instagram-style Creators & Solana Pools Tray
+          SizedBox(
+            height: 98,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: highlights.length,
+              itemBuilder: (context, index) {
+                final item = highlights[index];
+                return _HighlightTrayItem(
+                  item: item,
+                  onTap: () {
+                    if (item.isCreate) {
+                      onAddTap();
+                    } else {
+                      onHighlightTap(item);
+                    }
+                  },
+                );
+              },
             ),
+          ),
 
-            // 3. Binance-style Integrated Feed Tabs (Comunidad / Siguiendo)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Row(
-                children: [
-                  _FeedScopeTab(
-                    label: 'Comunidad',
-                    selected: !isFollowingOnly,
-                    onTap: () => onScopeChanged(false),
+          // 3. Binance-style Integrated Feed Tabs (Comunidad / Siguiendo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Row(
+              children: [
+                _FeedScopeTab(
+                  label: l10n.communityTab,
+                  selected: !isFollowingOnly,
+                  onTap: () => onScopeChanged(false),
+                ),
+                const SizedBox(width: 20),
+                _FeedScopeTab(
+                  label: l10n.followingTab,
+                  selected: isFollowingOnly,
+                  hasDot: true,
+                  onTap: () => onScopeChanged(true),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
                   ),
-                  const SizedBox(width: 20),
-                  _FeedScopeTab(
-                    label: 'Siguiendo',
-                    selected: isFollowingOnly,
-                    hasDot: true,
-                    onTap: () => onScopeChanged(true),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.07),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      'Datos CoinGecko',
-                      style: GoogleFonts.manrope(
-                        color: Colors.white.withValues(alpha: 0.65),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  child: Text(
+                    l10n.coinGeckoData,
+                    style: GoogleFonts.manrope(
+                      color: Colors.white.withValues(alpha: 0.65),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -383,7 +373,7 @@ class _HighlightTrayItem extends StatelessWidget {
                         color: AppColors.violet,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: const Color(0xFF161616),
+                          color: AppColors.charcoal,
                           width: 2,
                         ),
                       ),
@@ -439,7 +429,7 @@ class _HighlightTrayItem extends StatelessWidget {
                 padding: const EdgeInsets.all(2),
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF161616),
+                  color: AppColors.charcoal,
                 ),
                 child: AuthorAvatar(
                   name: item.name,

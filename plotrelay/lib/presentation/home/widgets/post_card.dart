@@ -439,91 +439,73 @@ class _PostCardState extends State<PostCard>
                       ),
                     ),
                   ),
-                GestureDetector(
-                  onTap: _remixPanel,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.violetSoft,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.fork_right_rounded,
-                          size: 14,
-                          color: AppColors.violet700,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Reutilizar panel',
-                          style: GoogleFonts.manrope(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.violet700,
-                          ),
-                        ),
-                      ],
+                Tooltip(
+                  message: 'Reutilizar panel',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: _remixPanel,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: const BoxDecoration(
+                        color: AppColors.violetSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.repeat_rounded,
+                        size: 17,
+                        color: AppColors.violet700,
+                      ),
                     ),
                   ),
                 ),
                 if (widget.showPinToHome)
-                  GestureDetector(
-                    onTap: _pinning
-                        ? null
-                        : () async {
-                            setState(() => _pinning = true);
-                            final allCharts = layoutFor(widget.post)
-                                .expand((b) => cells(b))
-                                .map((c) => c['chart'] as Json)
-                                .toList();
-                            final pool = allCharts.isNotEmpty
-                                ? allCharts.first['pool'] as String?
-                                : null;
-                            await pinPanelToHomeScreen(
-                              context,
-                              boundaryKey: _boardBoundaryKey,
-                              panelId: widget.post['id'] as String,
-                              title: title,
-                              panel: widget.post,
-                              pool: pool,
-                              apiBase: widget.api.base,
-                            );
-                            if (mounted) {
-                              setState(() => _pinning = false);
-                            }
-                          },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF161616),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.add_to_home_screen_rounded,
-                            size: 14,
-                            color: AppColors.electricLime,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _pinning ? 'Enviando…' : 'Mandar a Home',
-                            style: GoogleFonts.manrope(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
+                  Tooltip(
+                    message: 'Mandar a Home',
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: _pinning
+                          ? null
+                          : () async {
+                              setState(() => _pinning = true);
+                              final allCharts = layoutFor(widget.post)
+                                  .expand((b) => cells(b))
+                                  .map((c) => c['chart'] as Json)
+                                  .toList();
+                              final pool = allCharts.isNotEmpty
+                                  ? allCharts.first['pool'] as String?
+                                  : null;
+                              await pinPanelToHomeScreen(
+                                context,
+                                boundaryKey: _boardBoundaryKey,
+                                panelId: widget.post['id'] as String,
+                                title: title,
+                                panel: widget.post,
+                                pool: pool,
+                                apiBase: widget.api.base,
+                              );
+                              if (mounted) {
+                                setState(() => _pinning = false);
+                              }
+                            },
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: AppColors.lightSurfaceVariant,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.lightBorder),
+                        ),
+                        child: _pinning
+                            ? const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(
+                                Icons.add_to_home_screen_rounded,
+                                size: 17,
+                                color: AppColors.ink,
+                              ),
                       ),
                     ),
                   ),

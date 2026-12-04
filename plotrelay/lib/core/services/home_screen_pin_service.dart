@@ -13,6 +13,15 @@ import '../widgets/author_avatar.dart';
 
 const _androidProvider = 'PlotRelayWidgetProvider';
 const _iosWidgetName = 'PlotRelayWidget';
+const _iosAppGroupId = 'group.com.example.plotrelay';
+bool _appGroupConfigured = false;
+
+Future<void> _ensureAppGroupConfigured() async {
+  if (defaultTargetPlatform == TargetPlatform.iOS && !_appGroupConfigured) {
+    await HomeWidget.setAppGroupId(_iosAppGroupId);
+    _appGroupConfigured = true;
+  }
+}
 
 bool get _supportsHomeWidget =>
     !kIsWeb &&
@@ -47,6 +56,7 @@ Future<void> _writeBoardSnapshot({
     throw StateError('No se pudo capturar el tablón.');
   }
 
+  await _ensureAppGroupConfigured();
   await HomeWidget.saveFile(
     'panel_image',
     data.buffer.asUint8List(),
@@ -73,6 +83,10 @@ Future<void> _writeBoardSnapshot({
     await HomeWidget.saveWidgetData<String>('panel_pool', pool);
   }
 
+  await HomeWidget.saveWidgetData<String>(
+    'panel_locale',
+    ui.PlatformDispatcher.instance.locale.languageCode,
+  );
   if (apiBase != null && apiBase.isNotEmpty) {
     await HomeWidget.saveWidgetData<String>('panel_api_base', apiBase);
   }
@@ -121,7 +135,9 @@ Future<void> pinPanelToHomeScreen(
     if (context.mounted) {
       showInfoSnack(
         context,
-        'Tablón enviado a la pantalla principal.',
+        defaultTargetPlatform == TargetPlatform.iOS
+            ? 'Tablón guardado. Añade o revisa el widget PlotRelay en tu pantalla de inicio.'
+            : 'Tablón enviado a la pantalla principal.',
       );
     }
   } catch (error) {
@@ -143,6 +159,7 @@ Future<void> refreshPinnedPanelIfMatches({
 }) async {
   if (!_supportsHomeWidget) return;
   try {
+    await _ensureAppGroupConfigured();
     final pinnedId = await HomeWidget.getWidgetData<String>('panel_id');
     if (pinnedId != panelId) return;
     await _writeBoardSnapshot(

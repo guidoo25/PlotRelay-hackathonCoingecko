@@ -15,6 +15,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 class PlotRelayPriceWorker(
     context: Context,
@@ -56,14 +57,24 @@ class PlotRelayPriceWorker(
             val pool = c.optString("pool", "")
             val metric = c.optString("metric", "")
             if (pool.isNotEmpty()) {
-                if (metric == "base_token_price_usd" || metric == "volume_interval_usd") {
-                    ohlcvPools.add(pool)
-                } else {
-                    comparePools.add(pool)
+                when (metric) {
+                    "base_token_price_usd", "volume_interval_usd" -> ohlcvPools.add(pool)
+                    "pool_delta_summary" -> {
+                        ohlcvPools.add(pool)
+                        comparePools.add(pool)
+                    }
+                    else -> comparePools.add(pool)
                 }
             }
             val tex = c.optString("textureId", "")
             if (tex.isNotEmpty() && tex != "null") textureIds.add(tex)
+            val moodStickers = c.optJSONObject("moodStickers")
+            if (moodStickers != null) {
+                for (m in listOf("bullish", "bearish", "neutral")) {
+                    val mId = moodStickers.optString(m, "")
+                    if (mId.isNotEmpty() && mId != "null") stickerIds.add(mId)
+                }
+            }
             val stickers = c.optJSONArray("stickers")
             if (stickers != null) {
                 for (i in 0 until stickers.length()) {
@@ -127,6 +138,27 @@ class PlotRelayPriceWorker(
             return Result.success()
         }
 
+        val defaultMoodStickers = mutableMapOf<String, String>()
+        for (c in charts) {
+            if (c.optString("metric", "") != "pool_delta_summary") continue
+            val pool = c.optString("pool", "")
+            val analysis = PlotRelayMosaicRenderer.analyzeDelta(ohlcvByPool[pool])
+            val customId = c.optJSONObject("moodStickers")?.optString(analysis.mood, "")
+            if (!customId.isNullOrEmpty() && customId != "null") continue
+
+            val key = "$pool:${analysis.mood}"
+            if (defaultMoodStickers.containsKey(key)) continue
+            val seed = URLEncoder.encode("$pool:${analysis.closedTimestamp}:${analysis.mood}", "UTF-8")
+            val chosen = fetchJson("$apiBase/market/mood-sticker?mood=${analysis.mood}&seed=$seed")?.optString("id", "")
+            val sid = if (!chosen.isNullOrEmpty() && chosen != "null") {
+                chosen
+            } else {
+                PlotRelayMosaicRenderer.defaultStickerIdForMood(analysis.mood)
+            }
+            defaultMoodStickers[key] = sid
+            stickerIds.add(sid)
+        }
+
         val cacheDir = File(applicationContext.filesDir, "plotrelay_widget_cache").apply { mkdirs() }
         val bitmapsByKey = mutableMapOf<String, Bitmap>()
         for (id in textureIds) {
@@ -140,7 +172,7 @@ class PlotRelayPriceWorker(
             }
         }
 
-        val rendered = PlotRelayMosaicRenderer(ohlcvByPool, compareByPool, bitmapsByKey)
+        val rendered = PlotRelayMosaicRenderer(ohlcvByPool, compareByPool, bitmapsByKey, defaultMoodStickers)
             .render(blocks, width = 900) ?: return Result.success()
 
         val existingPath = prefs.getString("panel_image", null)

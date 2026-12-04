@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../l10n/l10n.dart';
 import 'market_chart.dart';
 import 'line_material.dart';
 
@@ -10,11 +11,11 @@ int _sequence = 0;
 String _id() => 'm${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
 List<Json> cells(Json block) => (block['cells'] as List).cast<Json>();
 
-Json mosaicCell(Json chart) => {
+Json mosaicCell(Json chart) => <String, dynamic>{
   'id': _id(),
   'span': 1,
   'split': 'none',
-  'chart': chart,
+  'chart': Json.from(chart),
 };
 
 List<Json> packCells(List<Json> items) {
@@ -153,7 +154,8 @@ class MosaicGrid extends StatelessWidget {
   }
 
   Future<void> options(BuildContext context, Slot slot) async {
-    final chart = slot.cell[slot.field] as Json;
+    final chart = Json.from(slot.cell[slot.field] as Map);
+    slot.cell[slot.field] = chart;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -229,8 +231,14 @@ class MosaicGrid extends StatelessWidget {
                           final slotIndex = current.length;
                           current.add({
                             'assetId': choice['id'],
-                            'x': (0.78 - (slotIndex % 3) * 0.22).clamp(0.15, 0.88),
-                            'y': (0.24 + (slotIndex ~/ 3) * 0.22).clamp(0.15, 0.85),
+                            'x': (0.78 - (slotIndex % 3) * 0.22).clamp(
+                              0.15,
+                              0.88,
+                            ),
+                            'y': (0.24 + (slotIndex ~/ 3) * 0.22).clamp(
+                              0.15,
+                              0.85,
+                            ),
                           });
                           patch({'stickers': current});
                         }
@@ -242,6 +250,61 @@ class MosaicGrid extends StatelessWidget {
                       onPressed: () => patch({'stickers': <Json>[]}),
                       child: const Text('Quitar stickers'),
                     ),
+                  if (chart['metric'] == 'pool_delta_summary') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      ctx.l10n.moodStickersTitle,
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    for (final entry in [
+                      ('bullish', ctx.l10n.moodBullish),
+                      ('bearish', ctx.l10n.moodBearish),
+                      ('neutral', ctx.l10n.moodNeutral),
+                    ])
+                      Row(
+                        children: [
+                          Expanded(child: Text(entry.$2)),
+                          TextButton(
+                            onPressed: () async {
+                              final choice = await showDialog<Json>(
+                                context: ctx,
+                                builder: (_) => StickerPicker(api: api),
+                              );
+                              if (choice != null && ctx.mounted) {
+                                final current = Json.from(
+                                  (chart['moodStickers'] as Map?) ?? {},
+                                );
+                                current[entry.$1] = choice['id'];
+                                patch({'moodStickers': current});
+                              }
+                            },
+                            child: Text(
+                              ((chart['moodStickers'] as Map?)?[entry.$1]
+                                      as String?) ??
+                                  ctx.l10n.moodAutomatic,
+                            ),
+                          ),
+                          if (((chart['moodStickers'] as Map?)?[entry.$1]
+                                  as String?) !=
+                              null)
+                            IconButton(
+                              tooltip: ctx.l10n.resetToRandom,
+                              onPressed: () {
+                                final current = Json.from(
+                                  (chart['moodStickers'] as Map?) ?? {},
+                                );
+                                current.remove(entry.$1);
+                                patch({
+                                  'moodStickers':
+                                      current.isEmpty ? null : current,
+                                });
+                              },
+                              icon: const Icon(Icons.close, size: 18),
+                            ),
+                        ],
+                      ),
+                  ],
                   if (slot.cell['miniChart'] == null &&
                       flattenLayout(blocks).length < 12)
                     for (final axis in ['vertical', 'horizontal'])
@@ -275,6 +338,29 @@ class MosaicGrid extends StatelessWidget {
                         child: Text('Dividir 50/50 · $axis'),
                       ),
                   if (currentSplit != 'none') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Orientación de la división',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final entry in const [
+                          ('vertical', 'Vertical'),
+                          ('horizontal', 'Horizontal'),
+                        ])
+                          ChoiceChip(
+                            label: Text(entry.$2),
+                            selected: currentSplit == entry.$1,
+                            onSelected: (_) {
+                              refresh(() => slot.cell['split'] = entry.$1);
+                              changed!();
+                            },
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       'Proporción de la división',
@@ -333,39 +419,62 @@ class MosaicGrid extends StatelessWidget {
     );
   }
 
-  void _quickSplitCell(Json targetCell) {
-    final currentChart = targetCell['chart'] as Json;
-    targetCell.addAll({
-      'miniChart': {
+  void _applySplitAction(Json targetCell, String action) {
+    if (action == 'none') {
+      targetCell.remove('miniChart');
+      targetCell.remove('splitRatio');
+      targetCell['split'] = 'none';
+      changed!();
+      return;
+    }
+    if (targetCell['miniChart'] == null) {
+      final currentChart = targetCell['chart'] as Json;
+      targetCell['miniChart'] = <String, dynamic>{
         ...currentChart,
         'metric': currentChart['metric'] == 'base_token_price_usd'
             ? 'volume_interval_usd'
             : 'base_token_price_usd',
-      },
-      'split': 'vertical',
-      'splitRatio': 50,
-    });
+      };
+      targetCell['splitRatio'] = 50;
+    }
+    targetCell['split'] = action;
     changed!();
+  }
+
+  Future<void> _openSplitWheel(BuildContext context, Json targetCell) async {
+    final currentSplit = targetCell['split'] as String? ?? 'none';
+    final hasSplit = targetCell['miniChart'] != null && currentSplit != 'none';
+    final action = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          SplitDirectionWheel(currentSplit: hasSplit ? currentSplit : null),
+    );
+    if (action != null) {
+      _applySplitAction(targetCell, action);
+    }
   }
 
   Widget tile(BuildContext context, Slot slot, {double chartHeight = 92}) {
     final chart = slot.cell[slot.field] as Json;
-    final preview = LayoutBuilder(
-      builder: (_, box) => FittedBox(
-        fit: BoxFit.fill,
-        child: SizedBox(
-          width: math.max(180, box.maxWidth),
-          child: MarketChart(
-            key: ValueKey((
-              chart['pool'],
-              chart['metric'],
-              chart['chartType'],
-              chart['textureId'],
-            )),
-            api: api,
-            chart: chart,
-            height: chartHeight,
-            borderRadius: 12,
+    final preview = SizedBox.expand(
+      child: LayoutBuilder(
+        builder: (_, box) => FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox(
+            width: math.max(180, box.maxWidth),
+            child: MarketChart(
+              key: ValueKey((
+                chart['pool'],
+                chart['metric'],
+                chart['chartType'],
+                chart['textureId'],
+                chart['moodStickers']?.toString(),
+              )),
+              api: api,
+              chart: chart,
+              height: chartHeight,
+              borderRadius: 12,
+            ),
           ),
         ),
       ),
@@ -393,7 +502,8 @@ class MosaicGrid extends StatelessWidget {
               }
               final type = await showDialog<String>(
                 context: ctx,
-                builder: (_) => const ChartTypeWheel(),
+                builder: (_) =>
+                    ChartTypeWheel(currentType: chart['chartType'] as String?),
               );
               if (type != null) {
                 chart['chartType'] = type;
@@ -436,16 +546,23 @@ class MosaicGrid extends StatelessWidget {
               child: const _Handle(icon: Icons.tune, label: 'Editar gráfica'),
             ),
           ),
-          if (slot.cell['miniChart'] == null &&
-              flattenLayout(blocks).length < 12)
+          if (slot.field == 'chart' &&
+              (slot.cell['miniChart'] != null ||
+                  flattenLayout(blocks).length < 12))
             Positioned(
               right: 0,
               top: 0,
               child: InkWell(
-                onTap: () => _quickSplitCell(slot.cell),
-                child: const _Handle(
-                  icon: Icons.view_agenda_outlined,
-                  label: 'Dividir en vertical',
+                onTap: () => _openSplitWheel(ctx, slot.cell),
+                child: _Handle(
+                  icon:
+                      slot.cell['miniChart'] != null &&
+                          slot.cell['split'] == 'horizontal'
+                      ? Icons.view_column_outlined
+                      : Icons.view_agenda_outlined,
+                  label: slot.cell['miniChart'] != null
+                      ? 'Cambiar división'
+                      : 'Dividir gráfica',
                 ),
               ),
             ),
@@ -463,6 +580,7 @@ class MosaicGrid extends StatelessWidget {
     final ratio = ((c['splitRatio'] as num?)?.toInt() ?? 50).clamp(25, 75);
     return Flex(
       direction: c['split'] == 'vertical' ? Axis.vertical : Axis.horizontal,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 4,
       children: [
         Expanded(flex: ratio, child: first),
@@ -847,65 +965,279 @@ class _Handle extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
     message: label,
     triggerMode: TooltipTriggerMode.manual,
-    child: ColoredBox(
-      color: Colors.black87,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(8),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(5),
+        padding: const EdgeInsets.all(6),
         child: Icon(icon, color: Colors.white, size: 18),
       ),
     ),
   );
 }
 
-class ChartTypeWheel extends StatelessWidget {
-  const ChartTypeWheel({super.key});
-  static const choices = [
-    ('line', 'Línea', Icons.show_chart),
-    ('area', 'Área', Icons.area_chart),
-    ('bars', 'Barras', Icons.bar_chart),
-  ];
-  static Offset point(int i) => Offset(
-    122 + 72 * math.cos(-math.pi / 2 + i * 2 * math.pi / 3),
-    122 + 72 * math.sin(-math.pi / 2 + i * 2 * math.pi / 3),
-  );
+typedef WheelOption<T> = ({T value, String label, IconData icon});
+
+class _RadialWheel<T> extends StatefulWidget {
+  const _RadialWheel({
+    super.key,
+    required this.choices,
+    required this.centerIcon,
+    this.selectedValue,
+  });
+
+  final List<WheelOption<T>> choices;
+  final IconData centerIcon;
+  final T? selectedValue;
+
   @override
-  Widget build(BuildContext context) => Dialog(
-    shape: const CircleBorder(),
-    child: SizedBox.square(
-      dimension: 244,
-      child: GestureDetector(
-        onPanEnd: (d) {
-          final pos = d.localPosition;
-          for (var i = 0; i < choices.length; i++) {
-            if ((pos - point(i)).distance < 42) {
-              Navigator.pop(context, choices[i].$1);
-              return;
+  State<_RadialWheel<T>> createState() => _RadialWheelState<T>();
+}
+
+class _RadialWheelState<T> extends State<_RadialWheel<T>> {
+  static const double _size = 244;
+  static const double _radius = 70;
+  int? _hoveredIndex;
+
+  double _angleFor(int i) {
+    final count = widget.choices.length;
+    if (count == 2) {
+      return i == 0 ? math.pi : 0;
+    }
+    return -math.pi / 2 + i * 2 * math.pi / count;
+  }
+
+  Offset _pointFor(int i) {
+    final angle = _angleFor(i);
+    return Offset(
+      _size / 2 + _radius * math.cos(angle),
+      _size / 2 + _radius * math.sin(angle),
+    );
+  }
+
+  int? _hitIndex(Offset pos) {
+    const center = Offset(_size / 2, _size / 2);
+    if ((pos - center).distance < 26) return null;
+    var bestIdx = -1;
+    var bestDist = double.infinity;
+    for (var i = 0; i < widget.choices.length; i++) {
+      final d = (pos - _pointFor(i)).distance;
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestDist < 72 ? bestIdx : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeIdx =
+        _hoveredIndex ??
+        widget.choices.indexWhere((c) => c.value == widget.selectedValue);
+
+    return Dialog(
+      backgroundColor: const Color(0xFF181622),
+      shape: const CircleBorder(
+        side: BorderSide(color: Color(0x40FFFFFF), width: 1.5),
+      ),
+      child: SizedBox.square(
+        dimension: _size,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (d) =>
+              setState(() => _hoveredIndex = _hitIndex(d.localPosition)),
+          onPanUpdate: (d) =>
+              setState(() => _hoveredIndex = _hitIndex(d.localPosition)),
+          onPanEnd: (d) {
+            final idx = _hitIndex(d.localPosition) ?? _hoveredIndex;
+            if (idx != null && idx >= 0 && idx < widget.choices.length) {
+              Navigator.pop(context, widget.choices[idx].value);
+            } else {
+              setState(() => _hoveredIndex = null);
             }
-          }
-        },
-        child: Stack(
-          children: [
-            const Center(child: Icon(Icons.tune)),
-            for (final (i, item) in choices.indexed)
-              Positioned(
-                left: point(i).dx - 39,
-                top: point(i).dy - 32,
-                width: 78,
-                height: 64,
-                child: TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: () => Navigator.pop(context, item.$1),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Icon(item.$3), Text(item.$2)],
+          },
+          child: CustomPaint(
+            painter: _RadialWheelPainter(
+              count: widget.choices.length,
+              activeIndex: activeIdx >= 0 ? activeIdx : null,
+            ),
+            child: Stack(
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Icon(
+                      widget.centerIcon,
+                      color: Colors.white70,
+                      size: 20,
+                    ),
                   ),
                 ),
-              ),
-          ],
+                for (final (i, item) in widget.choices.indexed)
+                  Positioned(
+                    left: _pointFor(i).dx - 41,
+                    top: _pointFor(i).dy - 29,
+                    width: 82,
+                    height: 58,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        foregroundColor: (activeIdx == i)
+                            ? Colors.white
+                            : Colors.white70,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () => Navigator.pop(context, item.value),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            item.icon,
+                            size: 22,
+                            color: (activeIdx == i)
+                                ? const Color(0xFFC4B5FD)
+                                : Colors.white,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: (activeIdx == i)
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+class _RadialWheelPainter extends CustomPainter {
+  const _RadialWheelPainter({required this.count, required this.activeIndex});
+
+  final int count;
+  final int? activeIndex;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerR = size.width / 2 - 4;
+    final sweep = 2 * math.pi / count;
+
+    double startAngleFor(int i) {
+      if (count == 2) {
+        return i == 0 ? math.pi / 2 : -math.pi / 2;
+      }
+      final centerAngle = -math.pi / 2 + i * sweep;
+      return centerAngle - sweep / 2;
+    }
+
+    if (activeIndex != null && activeIndex! >= 0 && activeIndex! < count) {
+      final highlightPaint = Paint()
+        ..color = AppColors.violet.withValues(alpha: 0.34)
+        ..style = PaintingStyle.fill;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: outerR),
+        startAngleFor(activeIndex!),
+        sweep,
+        true,
+        highlightPaint,
+      );
+    }
+
+    final dividerPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.14)
+      ..strokeWidth = 1.2;
+
+    for (var i = 0; i < count; i++) {
+      final edgeAngle = startAngleFor(i);
+      canvas.drawLine(
+        Offset(
+          center.dx + 24 * math.cos(edgeAngle),
+          center.dy + 24 * math.sin(edgeAngle),
+        ),
+        Offset(
+          center.dx + outerR * math.cos(edgeAngle),
+          center.dy + outerR * math.sin(edgeAngle),
+        ),
+        dividerPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadialWheelPainter oldDelegate) =>
+      oldDelegate.count != count || oldDelegate.activeIndex != activeIndex;
+}
+
+class ChartTypeWheel extends StatelessWidget {
+  const ChartTypeWheel({super.key, this.currentType});
+
+  final String? currentType;
+
+  static const List<WheelOption<String>> choices = [
+    (value: 'line', label: 'Línea', icon: Icons.show_chart),
+    (value: 'area', label: 'Área', icon: Icons.area_chart),
+    (value: 'bars', label: 'Barras', icon: Icons.bar_chart),
+  ];
+
+  @override
+  Widget build(BuildContext context) => _RadialWheel<String>(
+    choices: choices,
+    centerIcon: Icons.tune,
+    selectedValue: currentType,
   );
+}
+
+class SplitDirectionWheel extends StatelessWidget {
+  const SplitDirectionWheel({super.key, this.currentSplit});
+
+  final String? currentSplit;
+
+  @override
+  Widget build(BuildContext context) {
+    final choices = <WheelOption<String>>[
+      (value: 'vertical', label: 'Vertical', icon: Icons.view_agenda_outlined),
+      (
+        value: 'horizontal',
+        label: 'Horizontal',
+        icon: Icons.view_column_outlined,
+      ),
+      if (currentSplit != null)
+        (value: 'none', label: 'Quitar', icon: Icons.crop_square_outlined),
+    ];
+
+    return _RadialWheel<String>(
+      choices: choices,
+      centerIcon: Icons.call_split,
+      selectedValue: currentSplit,
+    );
+  }
 }
 
 class TexturePicker extends StatefulWidget {

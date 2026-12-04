@@ -10,6 +10,7 @@ import '../../../wallet.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../home/widgets/post_card.dart';
 import '../../navigation/cubit/navbar_cubit.dart';
+import '../../navigation/widgets/section_header.dart';
 import '../../panels/widgets/market_chart.dart';
 
 /// Profile Screen copied from socialapp's ProfileScreen:
@@ -153,6 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (_effectiveId == null) {
       return Scaffold(
         backgroundColor: AppColors.lightBackground,
+        appBar: const SectionHeader(title: 'Perfil', section: HeaderSection.profile),
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -168,6 +170,22 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     return Scaffold(
       backgroundColor: AppColors.lightBackground,
+      appBar: widget.profileId == null
+          ? SectionHeader(
+              title: 'Mi perfil',
+              section: HeaderSection.profile,
+              actions: [
+                IconButton(
+                  tooltip: 'Editar perfil',
+                  color: Colors.white,
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: widget.api.profile == null
+                      ? null
+                      : () => _editProfile(widget.api.profile!),
+                ),
+              ],
+            )
+          : null,
       body: SafeArea(
         child: FutureBuilder<List<dynamic>>(
           future: _dataFuture,
@@ -536,6 +554,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                             try {
                                               await widget.api.logout();
                                               if (context.mounted) {
+                                                context.go('/login');
                                                 showInfoSnack(
                                                   context,
                                                   'Sesión cerrada correctamente.',

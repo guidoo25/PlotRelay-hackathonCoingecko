@@ -16,37 +16,39 @@ class PanelEditorScreen extends StatefulWidget {
     required this.api,
     this.original,
     this.initialDraft,
+    this.initialPool,
   });
 
   final PlotRelayApi api;
   final Json? original;
   final Json? initialDraft;
+  final Json? initialPool;
 
   @override
   State<PanelEditorScreen> createState() => _PanelEditorScreenState();
 }
 
 class _PanelEditorScreenState extends State<PanelEditorScreen> {
-  static const _starterCharts = [
-    {
+  static const List<Json> _starterCharts = [
+    <String, dynamic>{
       'pool': '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2',
       'metric': 'base_token_price_usd',
       'preset': 'lava-v1',
       'chartType': 'area',
     },
-    {
+    <String, dynamic>{
       'pool': 'HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv',
       'metric': 'volume_interval_usd',
       'preset': 'static-v1',
       'chartType': 'bars',
     },
-    {
+    <String, dynamic>{
       'pool': 'EYj9xKw6ZszwpyNibHY7JD5o3QgTVrSdcBp1fMJhrR9o',
-      'metric': 'reserve_in_usd',
+      'metric': 'pool_delta_summary',
       'preset': 'static-v1',
       'chartType': 'line',
     },
-    {
+    <String, dynamic>{
       'pool': 'EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx',
       'metric': 'transactions.h24',
       'preset': 'lava-v1',
@@ -56,11 +58,33 @@ class _PanelEditorScreenState extends State<PanelEditorScreen> {
 
   late final TextEditingController _title = TextEditingController(
     text:
-        (widget.initialDraft?['title'] ?? widget.original?['title']) as String?,
+        (widget.initialDraft?['title'] ??
+                widget.original?['title'] ??
+                (widget.initialPool?['name'] != null
+                    ? '${widget.initialPool!['name']} · Qué cambió'
+                    : null))
+            as String?,
   );
   late final List<Json> _blocks = _initBlocks();
 
   List<Json> _initBlocks() {
+    if (widget.initialPool?['address'] is String) {
+      final addr = widget.initialPool!['address'] as String;
+      return packCells([
+        mosaicCell({
+          'pool': addr,
+          'metric': 'pool_delta_summary',
+          'preset': 'lava-v1',
+          'chartType': 'area',
+        }),
+        mosaicCell({
+          'pool': addr,
+          'metric': 'base_token_price_usd',
+          'preset': 'static-v1',
+          'chartType': 'area',
+        }),
+      ]);
+    }
     final source = widget.initialDraft ?? widget.original;
     if (source != null) {
       final existing = layoutFor(source);

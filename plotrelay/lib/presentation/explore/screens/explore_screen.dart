@@ -3,8 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../api.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../l10n/l10n.dart';
 import '../../home/widgets/post_card.dart';
 import '../../navigation/cubit/navbar_cubit.dart';
+import '../../navigation/widgets/section_header.dart';
+import '../../panels/screens/panel_editor_screen.dart';
+import '../../panels/widgets/market_chart.dart';
 
 /// Explore screen matching socialapp's ExploreScreen and wired to
 /// /api/feed?q=... and /api/market/pools.
@@ -82,27 +86,75 @@ class _ExploreScreenState extends State<ExploreScreen> {
     };
     if (metric == null) return posts;
     return posts.where((post) {
-      final charts = ((post['spec'] as Json?)?['charts'] as List? ?? []);
-      return charts.any((c) => (c as Json)['metric'] == metric);
+      return panelCharts(post).any((chart) => chart['metric'] == metric);
     }).toList();
+  }
+
+  Future<void> _showActivity() {
+    final activity = widget.api.isAuthenticated
+        ? widget.api.request('me')
+        : null;
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Mi actividad',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              if (activity == null)
+                const Text('Conecta tu wallet para ver tu actividad.')
+              else
+                FutureBuilder(
+                  future: activity,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const LinearProgressIndicator();
+                    }
+                    final data = snapshot.data;
+                    if (data is! Json) {
+                      return const Text('No se pudo cargar tu actividad.');
+                    }
+                    return Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: [
+                        Text('${data['postCount'] ?? 0} publicaciones'),
+                        Text('${data['followers'] ?? 0} seguidores'),
+                        Text('${data['following'] ?? 0} siguiendo'),
+                      ],
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.lightBackground,
-      appBar: AppBar(
-        title: const Text(
-          'Explorar Comunidad',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.charcoal,
+      appBar: SectionHeader(
+        title: 'Comunidad',
+        section: HeaderSection.community,
+        actions: [
+          IconButton(
+            tooltip: 'Mi actividad',
+            color: Colors.white,
+            icon: const Icon(Icons.insights_outlined),
+            onPressed: _showActivity,
           ),
-        ),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
+        ],
       ),
+      backgroundColor: AppColors.lightBackground,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
@@ -195,8 +247,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ),
                         );
                       }
-                      final rows = ((snap.data as Json?)?['data'] as List? ?? [])
-                          .cast<Json>();
+                      final rows =
+                          ((snap.data as Json?)?['data'] as List? ?? [])
+                              .cast<Json>();
                       return Column(
                         children: [
                           for (final pool in rows.take(12))
@@ -246,6 +299,47 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                       ],
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
+                                  if (pool['attributes']?['address'] is String)
+                                    FilledButton.tonal(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.violetSoft,
+                                        foregroundColor: AppColors.violet700,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      onPressed: () {
+                                        if (!widget.api.isAuthenticated) {
+                                          widget.api.activateDemoSession();
+                                        }
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => PanelEditorScreen(
+                                              api: widget.api,
+                                              initialPool: {
+                                                'address': pool['attributes']
+                                                    ['address'],
+                                                'name': pool['attributes']
+                                                    ['name'],
+                                              },
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        context.l10n.addToMyMosaic,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
