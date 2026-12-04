@@ -23,34 +23,6 @@ function stableIndex(seed: string, size: number): number {
   return (hash >>> 0) % size;
 }
 
-const MOOD_BUCKETS: Record<'bullish' | 'bearish' | 'neutral', string[]> = {
-  bullish: [
-    'rocket-v1',
-    'stonks-v1',
-    'wall-street-bull-v1',
-    'ronnie-coleman-v1',
-    'light-weight-baby-v1',
-    'chart-up-v1',
-    'flame-v1',
-    'diamond-v1',
-  ],
-  bearish: [
-    'this-is-fine-v1',
-    'chart-down-v1',
-    'cobweb-v1',
-    'wojak-v1',
-    'trump-v1',
-  ],
-  neutral: [
-    'do-something-v1',
-    'luka-doncic-v1',
-    'jensen-huang-v1',
-    'pepe-v1',
-    'orbit-v1',
-    'coingecko-v1',
-  ],
-};
-
 @Controller('market')
 class MarketController {
   constructor(private readonly client: CoinGeckoClient) {}
@@ -68,11 +40,10 @@ class MarketController {
   @Get('mood-sticker')
   async moodSticker(@Query() query: MoodQuery) {
     const mood = query.mood || 'neutral';
-    const entries: { id: string; label: string; glyph?: string; ext?: string }[] = JSON.parse(
+    const entries: { id: string; label: string; glyph?: string; ext?: string; moods?: string[] }[] = JSON.parse(
       await readFile(join(__dirname, '../../stickers/catalog.json'), 'utf8'),
     );
-    const byId = new Map(entries.map((e) => [e.id, e]));
-    const candidates = MOOD_BUCKETS[mood].map((id) => byId.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
+    const candidates = entries.filter(entry => entry.moods?.includes(mood));
     const pool = candidates.length > 0 ? candidates : entries;
     const index = query.seed
       ? stableIndex(query.seed, pool.length)

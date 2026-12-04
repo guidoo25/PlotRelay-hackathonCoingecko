@@ -1,0 +1,317 @@
+package com.example.plotrelay
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+fun JSONObject.copyJson() = JSONObject(toString())
+
+class PanelRepository(private val context: Context) {
+    var preview = false
+    private val prefs = context.getSharedPreferences("PlotRelaySession", Context.MODE_PRIVATE)
+    var base: String
+        get() = prefs.getString("base", BuildConfig.API_URL)!!
+        set(value) {
+            prefs.edit().putString("base", value.trimEnd('/')).apply()
+        }
+
+    var token: String?
+        get() = prefs.getString("token", null)
+        set(value) {
+            prefs.edit().putString("token", value).apply()
+        }
+
+    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): Any? =
+        withContext(Dispatchers.IO) {
+            val connection = URL("$base/$path").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = method
+                connection.connectTimeout = 12000
+                connection.readTimeout = 15000
+                token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                }
+                val code = connection.responseCode
+                val text =
+                    (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        .orEmpty()
+                check(code in 200..299) { Intl.text(context, R.string.api_error, code) }
+                when {
+                    text.startsWith("[") -> JSONArray(text)
+                    text.startsWith("{") -> JSONObject(text)
+                    else -> null
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+    suspend fun rows(path: String) = (request(path) as? JSONArray)?.objects().orEmpty()
+
+    suspend fun json(path: String) = request(path) as JSONObject
+
+    suspend fun render(
+        spec: JSONObject,
+        single: Boolean = false,
+        width: Int = 640,
+        height: Int = 520,
+        cacheForWidget: Boolean = false,
+    ): Bitmap? {
+        val renderer = prepareRenderer(spec, single, cacheForWidget)
+        val charts = spec.optJSONArray("charts")?.objects().orEmpty()
+        return withContext(Dispatchers.Default) {
+            if (single && charts.isNotEmpty())
+                renderer.renderCarousel(charts.first(), width, height)
+            else renderer.render(layout(spec), 900)
+        }
+    }
+
+    suspend fun catalog(kind: String): List<JSONObject> =
+        withContext(Dispatchers.IO) {
+            runCatching { rows(kind) }
+                .getOrElse {
+                    context.assets.open("$kind-catalog.json").bufferedReader().use {
+                        JSONArray(it.readText()).objects()
+                    }
+                }
+        }
+
+    suspend fun prepareRenderer(
+        spec: JSONObject,
+        single: Boolean = false,
+        cacheForWidget: Boolean = false,
+    ): PlotRelayMosaicRenderer =
+        withContext(Dispatchers.IO) {
+            val charts = spec.optJSONArray("charts")?.objects().orEmpty()
+            val candles = mutableMapOf<String, List<DoubleArray>>()
+            val comparisons = mutableMapOf<String, JSONObject>()
+            if (!preview)
+                for (pool in charts.map { it.optString("pool") }.distinct()) {
+                    runCatching {
+                        val raw =
+                            json("market/pools/$pool/ohlcv?timeframe=hour&aggregate=1&limit=48")
+                                .getJSONObject("data")
+                                .getJSONObject("attributes")
+                                .getJSONArray("ohlcv_list")
+                        candles[pool] =
+                            (0 until raw.length())
+                                .map { i ->
+                                    val row = raw.getJSONArray(i)
+                                    DoubleArray(row.length()) { row.getDouble(it) }
+                                }
+                                .sortedBy { it[0] }
+                    }
+                    runCatching {
+                        val entries = json("market/compare?addresses=$pool").getJSONArray("data")
+                        comparisons[pool] = entries.getJSONObject(0).getJSONObject("attributes")
+                    }
+                }
+            if (preview)
+                for (pool in charts.map { it.optString("pool") }.distinct()) {
+                    val now = System.currentTimeMillis() / 1000.0 - 3600
+                    candles[pool] =
+                        (0..47).map { i ->
+                            val close = 180.0 + i * 0.2 + kotlin.math.sin(i.toDouble()) * 2
+                            doubleArrayOf(
+                                now - (47 - i) * 3600,
+                                close - 0.5,
+                                close + 1,
+                                close - 1,
+                                close,
+                                10000.0 + (i % 5) * 2000,
+                            )
+                        }
+                }
+            if (preview)
+                for (pool in charts.map { it.optString("pool") }.distinct()) comparisons[pool] =
+                    JSONObject()
+                        .put("reserve_in_usd", "48920410")
+                        .put("volume_usd", JSONObject().put("h24", "192450800"))
+            val stickerCatalog =
+                context.assets.open("stickers-catalog.json").bufferedReader().use {
+                    JSONArray(it.readText()).objects()
+                }
+            val automaticStickers =
+                listOf("bullish", "bearish", "neutral").associateWith { mood ->
+                    stickerCatalog
+                        .filter { entry ->
+                            entry.optJSONArray("moods")?.let { moods ->
+                                (0 until moods.length()).any { moods.optString(it) == mood }
+                            } == true
+                        }
+                        .randomOrNull()
+                        ?.optString("id") ?: PlotRelayMosaicRenderer.defaultStickerIdForMood(mood)
+                }
+            val images = mutableMapOf<String, Bitmap>()
+            val stickerIds =
+                charts
+                    .flatMap { chart ->
+                        chart.optJSONArray("stickers")?.objects().orEmpty().map {
+                            it.optString("assetId")
+                        }
+                    }
+                    .toSet() +
+                    setOf("flame-v1", "radioactive-v1", "lightning-v1") +
+                    automaticStickers.values
+            for (id in stickerIds) {
+                runCatching {
+                    context.assets.open("$id.png").use { stream ->
+                        BitmapFactory.decodeStream(stream)?.let { images["stk:$id"] = it }
+                    }
+                }
+            }
+            for (texture in
+                charts.map { it.optString("textureId") }.filter { it.isNotEmpty() }.distinct()) {
+                val bundled =
+                    runCatching {
+                            context.assets.open("$texture.png").use(BitmapFactory::decodeStream)
+                        }
+                        .getOrNull()
+                val image =
+                    bundled
+                        ?: runCatching {
+                                URL("$base/texture-assets/$texture.png")
+                                    .openConnection()
+                                    .apply {
+                                        connectTimeout = 8000
+                                        readTimeout = 8000
+                                    }
+                                    .getInputStream()
+                                    .use(BitmapFactory::decodeStream)
+                            }
+                            .getOrNull()
+                image?.let { images["tex:$texture"] = it }
+            }
+            if (cacheForWidget) {
+                val candleJson = JSONObject()
+                candles.forEach { (pool, rows) ->
+                    candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))
+                }
+                val compareJson = JSONObject()
+                comparisons.forEach { (pool, attrs) -> compareJson.put(pool, attrs) }
+                val prefs = context.getSharedPreferences("PlotRelayWidget", Context.MODE_PRIVATE)
+                prefs
+                    .edit()
+                    .putString(
+                        "panel_market_data",
+                        JSONObject()
+                            .put("candles", candleJson)
+                            .put("comparisons", compareJson)
+                            .toString(),
+                    )
+                    .putString("panel_cache_id", prefs.getString("panel_id", null))
+                    .commit()
+            }
+            val renderer =
+                PlotRelayMosaicRenderer(
+                    candles,
+                    comparisons,
+                    images,
+                    defaultMoodStickers = automaticStickers,
+                    locale = LanguageSettings.current(context).locale,
+                    cardBackground =
+                        if (single) android.graphics.Color.parseColor("#252525") else null,
+                )
+            renderer
+        }
+
+    companion object {
+        fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+        fun starter() =
+            JSONObject(
+                """{"charts":[{"pool":"58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2","metric":"base_token_price_usd","preset":"lava-v1","chartType":"area"},{"pool":"HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv","metric":"volume_interval_usd","preset":"static-v1","chartType":"bars"}]}"""
+            )
+
+        fun draft(raw: String): JSONObject {
+            val text = raw.trim()
+            val lower = text.lowercase()
+            val volume = listOf("volumen", "24h", "volume").any { lower.contains(it) }
+            val liquidity =
+                listOf("liquidez", "liquidity", "pool", "tvl").any { lower.contains(it) }
+            val preset =
+                if (listOf("índigo", "indigo", "morado", "violet").any { lower.contains(it) })
+                    "static-v1"
+                else "lava-v1"
+            val charts = mutableListOf<JSONObject>()
+            fun chart(
+                pool: String,
+                metric: String = "base_token_price_usd",
+                style: String = preset,
+            ) = JSONObject().put("pool", pool).put("metric", metric).put("preset", style)
+            if (lower.contains("bonk"))
+                charts.add(chart("HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv"))
+            if (lower.contains("jup"))
+                charts.add(
+                    chart(
+                        "EYj9xKw6ZszwpyNibHY7JD5o3QgTVrSdcBp1fMJhrR9o",
+                        if (volume) "volume_usd.h24" else "base_token_price_usd",
+                    )
+                )
+            if (lower.contains("wif"))
+                charts.add(
+                    chart("EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx", style = "static-v1")
+                )
+            if (charts.isEmpty() || lower.contains("sol"))
+                charts.add(0, chart("58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"))
+            if (liquidity && charts.size < 4)
+                charts.add(chart(charts.first().getString("pool"), "reserve_in_usd", "static-v1"))
+            else if (volume && charts.none { it.getString("metric") == "volume_usd.h24" })
+                charts.add(chart(charts.first().getString("pool"), "volume_usd.h24"))
+            return JSONObject()
+                .put("title", text.ifBlank { "Solana radar · AI draft" })
+                .put("spec", JSONObject().put("charts", JSONArray(charts)))
+        }
+
+        fun layout(spec: JSONObject): JSONArray {
+            spec.optJSONArray("blocks")?.let { if (it.length() > 0) return it }
+            val charts = spec.optJSONArray("charts")?.objects().orEmpty()
+            return JSONArray().apply {
+                charts.chunked(4).forEach { group ->
+                    put(
+                        JSONObject()
+                            .put("id", UUID.randomUUID().toString())
+                            .put(
+                                "mode",
+                                when (group.size) {
+                                    1 -> "full1"
+                                    2 -> "row2"
+                                    3 -> "bentoLeft3"
+                                    else -> "mosaic4"
+                                },
+                            )
+                            .put(
+                                "cells",
+                                JSONArray().apply {
+                                    group.forEach { chart ->
+                                        put(
+                                            JSONObject()
+                                                .put("id", UUID.randomUUID().toString())
+                                                .put("span", if (group.size == 1) 2 else 1)
+                                                .put("split", "none")
+                                                .put("chart", chart)
+                                        )
+                                    }
+                                },
+                            )
+                    )
+                }
+            }
+        }
+    }
+}

@@ -3,10 +3,16 @@ import { BadGatewayException, HttpException, Injectable, ServiceUnavailableExcep
 @Injectable()
 export class CoinGeckoClient {
   async get(path: string, query: Record<string,string> = {}) {
+    return this.request('onchain/' + path, query);
+  }
+  async simplePrice(ids: string, currency: string) {
+    return this.request('simple/price', { ids, vs_currencies: currency, include_last_updated_at: 'true' });
+  }
+  private async request(path: string, query: Record<string,string>) {
     const key = process.env.COINGECKO_API_KEY;
     if (!key) throw new ServiceUnavailableException('CoinGecko key is missing');
     const demo = process.env.COINGECKO_PLAN === 'demo';
-    const url = new URL('/api/v3/onchain/' + path, demo ? 'https://api.coingecko.com' : 'https://pro-api.coingecko.com');
+    const url = new URL('/api/v3/' + path, demo ? 'https://api.coingecko.com' : 'https://pro-api.coingecko.com');
     url.search = new URLSearchParams(query).toString();
     try {
       const response = await fetch(url, {

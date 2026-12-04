@@ -3,6 +3,7 @@ import 'dotenv/config';
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
 import { Dashboard } from './dashboard.entity';
 import { TokenPerks1796170000000 } from './perks/schema';
+import { SolanaPayments1796170100000 } from './payments/schema';
 import { ChallengeMarketValuations1796169900000, PublicChallenges1796169800000 } from './challenges/schema';
 
 class CreateDashboard1796169600000 implements MigrationInterface {
@@ -21,5 +22,5 @@ class CreateDashboard1796169600000 implements MigrationInterface {
 export const database = new DataSource({
   type: 'postgres', url: process.env.DATABASE_URL, entities: [Dashboard],
   migrations: [CreateDashboard1796169600000, SocialAccounts1796169700000, PublicChallenges1796169800000,
-    ChallengeMarketValuations1796169900000, TokenPerks1796170000000], synchronize: false,
+    ChallengeMarketValuations1796169900000, TokenPerks1796170000000, SolanaPayments1796170100000], synchronize: false,
 });

@@ -5,7 +5,13 @@
     "category": "effects",
     "glyph": "🔥",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/flame-v1.png",
+    "thumbnailUrl": "sticker-assets/flame-v1.png"
   },
   {
     "id": "orbit-v1",
@@ -13,7 +19,13 @@
     "category": "bullish",
     "glyph": "🪐",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/orbit-v1.png",
+    "thumbnailUrl": "sticker-assets/orbit-v1.png"
   },
   {
     "id": "cobweb-v1",
@@ -21,7 +33,13 @@
     "category": "bearish",
     "glyph": "🕸️",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bearish"
+    ],
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/cobweb-v1.png",
+    "thumbnailUrl": "sticker-assets/cobweb-v1.png"
   },
   {
     "id": "rocket-v1",
@@ -29,141 +47,501 @@
     "category": "bullish",
     "glyph": "🚀",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/rocket-v1.png",
+    "thumbnailUrl": "sticker-assets/rocket-v1.png"
   },
   {
     "id": "solana-v1",
     "label": "Solana",
     "category": "crypto",
-    "source": "https://solana.com/branding"
+    "source": "https://solana.com/branding",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/solana-v1.png",
+    "thumbnailUrl": "sticker-assets/solana-v1.png"
   },
   {
     "id": "coingecko-v1",
     "label": "CoinGecko",
     "category": "crypto",
-    "source": "https://brand.coingecko.com/resources/brand-kit"
+    "source": "https://brand.coingecko.com/resources/brand-kit",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/coingecko-v1.png",
+    "thumbnailUrl": "sticker-assets/coingecko-v1.png"
   },
   {
     "id": "money-bag-v1",
     "label": "Bolsa de dinero",
     "category": "effects",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/money-bag-v1.png",
+    "thumbnailUrl": "sticker-assets/money-bag-v1.png"
   },
   {
     "id": "chart-up-v1",
     "label": "Mercado al alza",
     "category": "effects",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/chart-up-v1.png",
+    "thumbnailUrl": "sticker-assets/chart-up-v1.png"
   },
   {
     "id": "chart-down-v1",
     "label": "Mercado a la baja",
     "category": "effects",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bearish"
+    ],
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/chart-down-v1.png",
+    "thumbnailUrl": "sticker-assets/chart-down-v1.png"
   },
   {
     "id": "diamond-v1",
     "label": "Manos de diamante",
     "category": "effects",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/diamond-v1.png",
+    "thumbnailUrl": "sticker-assets/diamond-v1.png"
   },
   {
     "id": "wall-street-bull-v1",
     "label": "Toro de Wall Street",
     "category": "memes",
     "source": "https://twemoji.twitter.com/",
-    "credit": "Twemoji by Twitter and contributors, CC BY 4.0"
+    "credit": "Twemoji by Twitter and contributors, CC BY 4.0",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/wall-street-bull-v1.png",
+    "thumbnailUrl": "sticker-assets/wall-street-bull-v1.png"
   },
   {
     "id": "ronnie-coleman-v1",
     "label": "Ronnie Coleman",
     "category": "memes",
     "source": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_3.png",
-    "credit": "Photo by https://www.localfitness.com.au/ · CC BY-SA 3.0 · circular crop"
+    "credit": "Photo by https://www.localfitness.com.au/ · CC BY-SA 3.0 · circular crop",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/ronnie-coleman-v1.png",
+    "thumbnailUrl": "sticker-assets/ronnie-coleman-v1.png"
   },
   {
     "id": "luka-doncic-v1",
     "label": "Luka Dončić",
     "category": "memes",
     "source": "https://commons.wikimedia.org/wiki/File:Luka_Don%C4%8Di%C4%87_and_Marines%2C_2026_%28cropped%29.jpg",
-    "credit": "U.S. Embassy Ljubljana · public domain · circular crop"
+    "credit": "U.S. Embassy Ljubljana · public domain · circular crop",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/luka-doncic-v1.png",
+    "thumbnailUrl": "sticker-assets/luka-doncic-v1.png"
   },
   {
     "id": "jensen-huang-v1",
     "label": "Jensen Huang",
     "category": "memes",
     "source": "https://commons.wikimedia.org/wiki/File:Jensen_Huang_%28cropped%29_%282024%29.jpg",
-    "credit": "Peter Dasilva / European Commission · CC BY 4.0 · circular crop"
+    "credit": "Peter Dasilva / European Commission · CC BY 4.0 · circular crop",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/jensen-huang-v1.png",
+    "thumbnailUrl": "sticker-assets/jensen-huang-v1.png"
   },
   {
     "id": "trump-v1",
     "label": "Donald Trump",
     "category": "memes",
     "source": "https://commons.wikimedia.org/wiki/File:Donald_Trump_official_portrait%2C_2025_%28headshot%29.jpg",
-    "credit": "Daniel Torok · public domain · circular crop"
+    "credit": "Daniel Torok · public domain · circular crop",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/trump-v1.png",
+    "thumbnailUrl": "sticker-assets/trump-v1.png"
   },
   {
     "id": "pepe-wojak-v1",
     "label": "Pepe Wojak",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/345790450"
+    "source": "https://imgflip.com/memetemplate/345790450",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/pepe-wojak-v1.png",
+    "thumbnailUrl": "sticker-assets/pepe-wojak-v1.png"
   },
   {
     "id": "stonks-v1",
     "label": "Stonks",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/368512624"
+    "source": "https://imgflip.com/memetemplate/368512624",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/stonks-v1.png",
+    "thumbnailUrl": "sticker-assets/stonks-v1.png"
   },
   {
     "id": "wojak-v1",
     "label": "Wojak",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/413074952"
+    "source": "https://imgflip.com/memetemplate/413074952",
+    "moods": [
+      "bearish"
+    ],
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/wojak-v1.png",
+    "thumbnailUrl": "sticker-assets/wojak-v1.png"
   },
   {
     "id": "this-is-fine-v1",
     "label": "This Is Fine",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/55311130"
+    "source": "https://imgflip.com/memetemplate/55311130",
+    "moods": [
+      "bearish"
+    ],
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/this-is-fine-v1.png",
+    "thumbnailUrl": "sticker-assets/this-is-fine-v1.png"
   },
   {
     "id": "doge-cheems-v1",
     "label": "Buff Doge vs. Cheems",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/247375501"
+    "source": "https://imgflip.com/memetemplate/247375501",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/doge-cheems-v1.png",
+    "thumbnailUrl": "sticker-assets/doge-cheems-v1.png"
   },
   {
     "id": "do-something-v1",
     "label": "c'mon do something",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/20007896"
+    "source": "https://imgflip.com/memetemplate/20007896",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/do-something-v1.png",
+    "thumbnailUrl": "sticker-assets/do-something-v1.png"
   },
   {
     "id": "pump-fun-v1",
     "label": "Pump.fun",
     "category": "crypto",
-    "source": "https://www.coingecko.com/en/coins/pump-fun"
+    "source": "https://www.coingecko.com/en/coins/pump-fun",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/pump-fun-v1.png",
+    "thumbnailUrl": "sticker-assets/pump-fun-v1.png"
   },
   {
     "id": "light-weight-baby-v1",
     "label": "Light Weight Baby",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/316783798"
+    "source": "https://imgflip.com/memetemplate/316783798",
+    "moods": [
+      "bullish"
+    ],
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/light-weight-baby-v1.png",
+    "thumbnailUrl": "sticker-assets/light-weight-baby-v1.png"
   },
   {
     "id": "pepe-v1",
     "label": "Pepe",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/498490404"
+    "source": "https://imgflip.com/memetemplate/498490404",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/pepe-v1.png",
+    "thumbnailUrl": "sticker-assets/pepe-v1.png"
   },
   {
     "id": "luka-meme-v1",
     "label": "Luka Dončić (meme)",
     "category": "memes",
-    "source": "https://imgflip.com/memetemplate/524371451"
+    "source": "https://imgflip.com/memetemplate/524371451",
+    "moods": [
+      "neutral"
+    ],
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/luka-meme-v1.png",
+    "thumbnailUrl": "sticker-assets/luka-meme-v1.png"
+  },
+  {
+    "id": "radioactive-v1",
+    "label": "Radioactivo",
+    "labelEn": "Radioactive",
+    "category": "effects",
+    "moods": [
+      "bullish",
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/2622.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/radioactive-v1.png",
+    "thumbnailUrl": "sticker-assets/radioactive-v1.png"
+  },
+  {
+    "id": "lightning-v1",
+    "label": "Rayo",
+    "labelEn": "Lightning",
+    "category": "effects",
+    "moods": [
+      "bullish",
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/26a1.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/lightning-v1.png",
+    "thumbnailUrl": "sticker-assets/lightning-v1.png"
+  },
+  {
+    "id": "explosion-v1",
+    "label": "Explosión",
+    "labelEn": "Explosion",
+    "category": "effects",
+    "moods": [
+      "bullish",
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f4a5.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/explosion-v1.png",
+    "thumbnailUrl": "sticker-assets/explosion-v1.png"
+  },
+  {
+    "id": "ice-v1",
+    "label": "Hielo",
+    "labelEn": "Ice",
+    "category": "bearish",
+    "moods": [
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f9ca.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/ice-v1.png",
+    "thumbnailUrl": "sticker-assets/ice-v1.png"
+  },
+  {
+    "id": "skull-v1",
+    "label": "Liquidado",
+    "labelEn": "Wrecked",
+    "category": "bearish",
+    "moods": [
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f480.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/skull-v1.png",
+    "thumbnailUrl": "sticker-assets/skull-v1.png"
+  },
+  {
+    "id": "crying-v1",
+    "label": "Pérdidas",
+    "labelEn": "Losses",
+    "category": "bearish",
+    "moods": [
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f62d.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/crying-v1.png",
+    "thumbnailUrl": "sticker-assets/crying-v1.png"
+  },
+  {
+    "id": "melting-v1",
+    "label": "Calor extremo",
+    "labelEn": "Overheated",
+    "category": "bearish",
+    "moods": [
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f975.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/melting-v1.png",
+    "thumbnailUrl": "sticker-assets/melting-v1.png"
+  },
+  {
+    "id": "bear-v1",
+    "label": "Mercado bajista",
+    "labelEn": "Bear market",
+    "category": "bearish",
+    "moods": [
+      "bearish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f43b.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "low",
+    "assetUrl": "sticker-assets/bear-v1.png",
+    "thumbnailUrl": "sticker-assets/bear-v1.png"
+  },
+  {
+    "id": "muscle-v1",
+    "label": "Fuerza",
+    "labelEn": "Strength",
+    "category": "bullish",
+    "moods": [
+      "bullish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f4aa.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/muscle-v1.png",
+    "thumbnailUrl": "sticker-assets/muscle-v1.png"
+  },
+  {
+    "id": "trophy-v1",
+    "label": "Nuevo máximo",
+    "labelEn": "New high",
+    "category": "bullish",
+    "moods": [
+      "bullish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f3c6.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/trophy-v1.png",
+    "thumbnailUrl": "sticker-assets/trophy-v1.png"
+  },
+  {
+    "id": "moon-v1",
+    "label": "A la luna",
+    "labelEn": "To the moon",
+    "category": "bullish",
+    "moods": [
+      "bullish"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f315.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "high",
+    "assetUrl": "sticker-assets/moon-v1.png",
+    "thumbnailUrl": "sticker-assets/moon-v1.png"
+  },
+  {
+    "id": "eyes-v1",
+    "label": "En vigilancia",
+    "labelEn": "Watching",
+    "category": "neutral",
+    "moods": [
+      "neutral"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/1f440.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/eyes-v1.png",
+    "thumbnailUrl": "sticker-assets/eyes-v1.png"
+  },
+  {
+    "id": "hourglass-v1",
+    "label": "Esperando",
+    "labelEn": "Waiting",
+    "category": "neutral",
+    "moods": [
+      "neutral"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/23f3.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/hourglass-v1.png",
+    "thumbnailUrl": "sticker-assets/hourglass-v1.png"
+  },
+  {
+    "id": "warning-v1",
+    "label": "Precaución",
+    "labelEn": "Caution",
+    "category": "neutral",
+    "moods": [
+      "neutral"
+    ],
+    "source": "https://raw.githubusercontent.com/twitter/twemoji/master/assets/72x72/26a0.png",
+    "credit": "Twemoji contributors · CC BY 4.0",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/warning-v1.png",
+    "thumbnailUrl": "sticker-assets/warning-v1.png"
+  },
+  {
+    "id": "biden-v1",
+    "label": "Joe Biden",
+    "labelEn": "Joe Biden",
+    "category": "people",
+    "moods": [
+      "neutral"
+    ],
+    "source": "https://upload.wikimedia.org/wikipedia/commons/0/06/Joe_Biden_Official_portrait_2021_2.png",
+    "credit": "V11012 · Wikimedia Commons · CC BY-SA 4.0",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "sticker-assets/biden-v1.png",
+    "thumbnailUrl": "sticker-assets/biden-v1.png"
   }
 ]

@@ -195,8 +195,15 @@ test('public challenge API with PostgreSQL', { timeout: 60_000 }, async t => {
       await db.query("UPDATE goal_challenge SET ends_at=now()-interval '1 minute' WHERE id=$1", [expired.body.id]);
       assert.equal((await request('GET', `challenges/${expired.body.id}`)).body.status, 'closed');
       assert.equal((await request('PUT', `challenges/${expired.body.id}/participation`, join, creator)).status, 409);
-      await db.undoLastMigration();
-      await db.undoLastMigration();
+      // Roll back through the challenge schema even when later features add migrations.
+      const migrations = await db.showMigrations();
+      assert.equal(migrations, false);
+      let rolledBack;
+      do {
+        const executed = await db.query('SELECT name FROM migrations ORDER BY id DESC LIMIT 1');
+        rolledBack = executed[0].name;
+        await db.undoLastMigration();
+      } while (!rolledBack.startsWith('PublicChallenges'));
       const [row] = await db.query("SELECT to_regclass($1) AS name", [schema + '.goal_challenge']);
       assert.equal(row.name, null);
       await db.runMigrations();

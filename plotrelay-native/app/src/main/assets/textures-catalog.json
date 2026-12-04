@@ -1,0 +1,130 @@
+[
+  {
+    "id": "leaf-v1",
+    "label": "Hojas",
+    "mode": "stamp",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/leaf-v1.png",
+    "thumbnailUrl": "texture-assets/leaf-v1.png"
+  },
+  {
+    "id": "lava-v1",
+    "label": "Lava",
+    "mode": "tile",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/lava-v1.png",
+    "thumbnailUrl": "texture-assets/lava-v1.png"
+  },
+  {
+    "id": "wood-v1",
+    "label": "Madera",
+    "mode": "tile",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/wood-v1.png",
+    "thumbnailUrl": "texture-assets/wood-v1.png"
+  },
+  {
+    "id": "carbon-v1",
+    "label": "Fibra de carbono",
+    "labelEn": "Carbon fiber",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/carbon_fibre.png",
+    "credit": "Subtle Patterns / Toptal · carbon_fibre · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/carbon-v1.png",
+    "thumbnailUrl": "texture-assets/carbon-v1.png"
+  },
+  {
+    "id": "scales-v1",
+    "label": "Escamas",
+    "labelEn": "Scales",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/black_scales.png",
+    "credit": "Subtle Patterns / Toptal · black_scales · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/scales-v1.png",
+    "thumbnailUrl": "texture-assets/scales-v1.png"
+  },
+  {
+    "id": "hex-v1",
+    "label": "Panel hexagonal",
+    "labelEn": "Hex panels",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/hexellence.png",
+    "credit": "Subtle Patterns / Toptal · hexellence · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/hex-v1.png",
+    "thumbnailUrl": "texture-assets/hex-v1.png"
+  },
+  {
+    "id": "fabric-v1",
+    "label": "Tejido diagonal",
+    "labelEn": "Diagonal fabric",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/45degreee_fabric.png",
+    "credit": "Subtle Patterns / Toptal · 45degreee_fabric · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/fabric-v1.png",
+    "thumbnailUrl": "texture-assets/fabric-v1.png"
+  },
+  {
+    "id": "diamonds-v1",
+    "label": "Diamantes",
+    "labelEn": "Diamonds",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/diamond_upholstery.png",
+    "credit": "Subtle Patterns / Toptal · diamond_upholstery · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/diamonds-v1.png",
+    "thumbnailUrl": "texture-assets/diamonds-v1.png"
+  },
+  {
+    "id": "bricks-v1",
+    "label": "Ladrillos",
+    "labelEn": "Bricks",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/brickwall.png",
+    "credit": "Subtle Patterns / Toptal · brickwall · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/bricks-v1.png",
+    "thumbnailUrl": "texture-assets/bricks-v1.png"
+  },
+  {
+    "id": "noise-v1",
+    "label": "Grano",
+    "labelEn": "Grain",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/black_paper.png",
+    "credit": "Subtle Patterns / Toptal · black_paper · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/noise-v1.png",
+    "thumbnailUrl": "texture-assets/noise-v1.png"
+  },
+  {
+    "id": "metal-v1",
+    "label": "Metal cepillado",
+    "labelEn": "Brushed metal",
+    "mode": "tile",
+    "category": "materials",
+    "source": "https://raw.githubusercontent.com/atlemo/SubtlePatterns/gh-pages/brushed_alu.png",
+    "credit": "Subtle Patterns / Toptal · brushed_alu · CC BY-SA 3.0",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "suggestedAnchor": "free",
+    "assetUrl": "texture-assets/metal-v1.png",
+    "thumbnailUrl": "texture-assets/metal-v1.png"
+  }
+]

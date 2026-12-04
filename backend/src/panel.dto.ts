@@ -6,6 +6,13 @@ class Sticker {
   @Matches(/^[a-z0-9-]{1,64}$/) assetId!: string;
   @IsNumber() @Min(0) @Max(1) x!: number;
   @IsNumber() @Min(0) @Max(1) y!: number;
+  @IsOptional() @IsIn(['free', 'high', 'low', 'latest']) anchor?: string;
+  @IsOptional() @IsNumber() @Min(0.5) @Max(3) scale?: number;
+}
+
+class ChartEffect {
+  @IsIn(['fire', 'radioactive', 'electric']) kind!: string;
+  @IsIn(['high', 'low', 'latest']) anchor!: string;
 }
 
 class MoodStickers {
@@ -15,6 +22,8 @@ class MoodStickers {
 }
 
 export class Chart {
+  @IsOptional() @IsArray() @ArrayMaxSize(3) @ValidateNested({ each: true }) @Type(() => ChartEffect)
+  effects?: ChartEffect[];
   @IsOptional() @IsIn(['line', 'area', 'bars']) chartType?: string;
   @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) textureId?: string;
   @IsOptional() @IsIn(['stamp', 'tile']) textureMode?: string;

@@ -5,6 +5,13 @@ import { mosaicTemplates, presets } from './styles';
 
 @Controller()
 export class CatalogController {
+  @Get('chart-effects') effects() {
+    return [
+      { id: 'fire', label: 'Fuego en máximos', labelEn: 'Fire at highs', category: 'effects', suggestedAnchor: 'high', assetUrl: 'sticker-assets/flame-v1.png', thumbnailUrl: 'sticker-assets/flame-v1.png' },
+      { id: 'radioactive', label: 'Zona radioactiva', labelEn: 'Radioactive zone', category: 'effects', suggestedAnchor: 'high', assetUrl: 'sticker-assets/radioactive-v1.png', thumbnailUrl: 'sticker-assets/radioactive-v1.png' },
+      { id: 'electric', label: 'Último punto eléctrico', labelEn: 'Electric latest point', category: 'effects', suggestedAnchor: 'latest', assetUrl: 'sticker-assets/lightning-v1.png', thumbnailUrl: 'sticker-assets/lightning-v1.png' },
+    ];
+  }
   @Get('style-presets') styles() { return presets; }
 
   @Get('stickers') async assets() {
