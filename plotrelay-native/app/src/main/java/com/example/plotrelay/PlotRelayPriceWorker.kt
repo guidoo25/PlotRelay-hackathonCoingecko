@@ -1,7 +1,6 @@
 package com.example.plotrelay
 
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,8 +17,37 @@ import org.json.JSONObject
 
 class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
+    private val responses = mutableMapOf<String, JSONObject?>()
+
     override fun doWork(): Result {
-        val prefs = applicationContext.getSharedPreferences("PlotRelayWidget", Context.MODE_PRIVATE)
+        WidgetPanels.migrate(applicationContext)
+        val requestedId = inputData.getInt(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val ids = WidgetPanels.ids(applicationContext)
+        var retry = false
+        for (id in ids) {
+            if (isStopped) break
+            if (requestedId != AppWidgetManager.INVALID_APPWIDGET_ID && requestedId != id) continue
+            val result =
+                synchronized(refreshLocks[id % refreshLocks.size]) {
+                    if (isStopped) Result.success()
+                    else
+                        runCatching { refreshWidget(id) }
+                            .getOrElse {
+                                android.util.Log.w(
+                                    "PlotRelayPriceWorker",
+                                    "Widget refresh failed for $id",
+                                    it,
+                                )
+                                Result.retry()
+                            }
+                }
+            if (result == Result.retry()) retry = true
+        }
+        return if (retry) Result.retry() else Result.success()
+    }
+
+    private fun refreshWidget(id: Int): Result {
+        val prefs = WidgetPanels.preferences(applicationContext, id)
         val apiBase =
             prefs.getString("panel_api_base", null)?.trimEnd('/') ?: return Result.success()
         val cachedOnly = inputData.getBoolean("render_cached", false)
@@ -32,7 +60,6 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 val freshSpec = panelJson.optJSONObject("spec")
                 if (freshSpec != null && freshSpec.has("blocks")) {
                     specRaw = freshSpec.toString()
-                    prefs.edit().putString("panel_spec", specRaw).commit()
                 }
             }
         }
@@ -116,19 +143,19 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
             }
 
         val compareByPool = mutableMapOf<String, JSONObject>()
-        if (!cachedOnly && comparePools.isNotEmpty()) {
-            val addresses = comparePools.joinToString(",")
-            val json = fetchJson("$apiBase/market/compare?addresses=$addresses")
-            val data = json?.optJSONArray("data")
-            if (data != null) {
-                anyNetworkSuccess = true
+        if (!cachedOnly) {
+            for (batch in comparePools.sorted().chunked(12)) {
+                val addresses = batch.joinToString(",")
+                val data =
+                    fetchJson("$apiBase/market/compare?addresses=$addresses")?.optJSONArray("data")
+                        ?: continue
                 for (i in 0 until data.length()) {
-                    val item = data.optJSONObject(i) ?: continue
-                    val attrs = item.optJSONObject("attributes") ?: continue
-                    val addr = attrs.optString("address", "")
-                    if (addr.isNotEmpty()) compareByPool[addr] = attrs
-                    if (i == 0 && comparePools.size == 1) {
-                        compareByPool[comparePools.first()] = attrs
+                    val attrs = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+                    val address =
+                        attrs.optString("address").ifBlank { batch.singleOrNull().orEmpty() }
+                    if (address in batch) {
+                        compareByPool[address] = attrs
+                        anyNetworkSuccess = true
                     }
                 }
             }
@@ -139,9 +166,10 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 runCatching { JSONObject(prefs.getString("panel_market_data", null) ?: "{}") }
                     .getOrNull()
             else null
-        if (!anyNetworkSuccess && cached != null) {
+        if (cached != null) {
             cached.optJSONObject("candles")?.let { stored ->
                 stored.keys().forEach { pool ->
+                    if (pool !in ohlcvPools || pool in ohlcvByPool) return@forEach
                     val rows = stored.getJSONArray(pool)
                     ohlcvByPool[pool] =
                         (0 until rows.length()).map { index ->
@@ -151,10 +179,19 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 }
             }
             cached.optJSONObject("comparisons")?.let { stored ->
-                stored.keys().forEach { pool -> compareByPool[pool] = stored.getJSONObject(pool) }
+                stored.keys().forEach { pool ->
+                    if (pool in comparePools && pool !in compareByPool) {
+                        compareByPool[pool] = stored.getJSONObject(pool)
+                    }
+                }
             }
         }
-        if (!anyNetworkSuccess && ohlcvByPool.isEmpty() && compareByPool.isEmpty())
+        if (
+            !anyNetworkSuccess &&
+                ohlcvByPool.isEmpty() &&
+                compareByPool.isEmpty() &&
+                !charts.all { WidgetVisualizations.isSelfContained(it.optString("visualization")) }
+        )
             return Result.success()
 
         val defaultMoodStickers = mutableMapOf<String, String>()
@@ -222,6 +259,8 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
             }
         }
 
+        BalanceFrames.load(applicationContext, charts, compareByPool, bitmapsByKey)
+        WidgetVisualizations.load(applicationContext, charts, bitmapsByKey)
         val renderLocale = LanguageSettings.current(applicationContext).locale
         val rendered =
             PlotRelayMosaicRenderer(
@@ -233,47 +272,45 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 )
                 .render(blocks, width = 900) ?: return Result.success()
 
-        if (renderLocale.language != LanguageSettings.current(applicationContext).tag)
-            return Result.retry()
-        if (panelId != prefs.getString("panel_id", null)) return Result.success()
-        val candleJson = JSONObject()
-        ohlcvByPool.forEach { (pool, rows) ->
-            candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))
-        }
-        val compareJson = JSONObject()
-        compareByPool.forEach { (pool, attrs) -> compareJson.put(pool, attrs) }
-        prefs
-            .edit()
-            .putString("panel_cache_id", panelId)
-            .putString(
-                "panel_market_data",
+        val directory = checkNotNull(WidgetPanels.image(applicationContext, id).parentFile)
+        directory.mkdirs()
+        val temporaryImage = File.createTempFile("panel_${id}_", ".png", directory)
+        try {
+            if (isStopped) return Result.success()
+            if (renderLocale.language != LanguageSettings.current(applicationContext).tag)
+                return Result.retry()
+
+            val candleJson = JSONObject()
+            ohlcvByPool.forEach { (pool, rows) ->
+                candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))
+            }
+            val compareJson = JSONObject()
+            compareByPool.forEach { (pool, attrs) -> compareJson.put(pool, attrs) }
+            val marketData =
                 JSONObject()
                     .put("candles", candleJson)
                     .put("comparisons", compareJson)
                     .put("moods", JSONObject(defaultMoodStickers as Map<*, *>))
-                    .toString(),
-            )
-            .commit()
-        val existingPath = prefs.getString("panel_image", null)
-        val outFile =
-            if (!existingPath.isNullOrEmpty()) {
-                File(existingPath).apply { parentFile?.mkdirs() }
-            } else {
-                File(
-                    File(applicationContext.filesDir, "home_widget").apply { mkdirs() },
-                    "panel_image.png",
-                )
+            FileOutputStream(temporaryImage).use { stream ->
+                check(rendered.compress(Bitmap.CompressFormat.PNG, 100, stream))
             }
-        val tmpFile = File(outFile.parentFile, "panel_image.tmp.png")
-        FileOutputStream(tmpFile).use { stream ->
-            rendered.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            if (
+                WidgetPanels.saveRefresh(
+                    applicationContext,
+                    id,
+                    panelId,
+                    spec.toString(),
+                    marketData.toString(),
+                    temporaryImage,
+                )
+            ) {
+                triggerWidgetRedraw(applicationContext, intArrayOf(id))
+            }
+            return Result.success()
+        } finally {
+            rendered.recycle()
+            temporaryImage.delete()
         }
-        rendered.recycle()
-        tmpFile.renameTo(outFile)
-
-        prefs.edit().putString("panel_image", outFile.absolutePath).commit()
-        triggerWidgetRedraw(applicationContext)
-        return Result.success()
     }
 
     private fun collectCharts(blocks: JSONArray): List<JSONObject> {
@@ -289,7 +326,12 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         return list
     }
 
-    private fun fetchJson(urlString: String): JSONObject? =
+    private fun fetchJson(urlString: String): JSONObject? {
+        if (!responses.containsKey(urlString)) responses[urlString] = requestJson(urlString)
+        return responses[urlString]
+    }
+
+    private fun requestJson(urlString: String): JSONObject? =
         runCatching {
                 val conn =
                     (URL(urlString).openConnection() as HttpURLConnection).apply {
@@ -319,7 +361,11 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 }
                 .getOrNull()
         if (bundled != null) return bundled
-        val cached = File(cacheDir, fileName)
+        val digest =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(url.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        val cached = File(cacheDir, "$digest.png")
         if (cached.exists() && cached.length() > 0) {
             return BitmapFactory.decodeFile(cached.absolutePath)
         }
@@ -332,8 +378,17 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 try {
                     if (conn.responseCode in 200..299) {
                         val bytes = conn.inputStream.readBytes()
-                        FileOutputStream(cached).use { it.write(bytes) }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bitmap != null) {
+                            val temporary = File.createTempFile("asset_", ".png", cacheDir)
+                            try {
+                                temporary.writeBytes(bytes)
+                                temporary.renameTo(cached)
+                            } finally {
+                                temporary.delete()
+                            }
+                        }
+                        bitmap
                     } else {
                         null
                     }
@@ -345,10 +400,9 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
     }
 
     companion object {
-        fun triggerWidgetRedraw(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, PlotRelayWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
+        private val refreshLocks = Array(16) { Any() }
+
+        fun triggerWidgetRedraw(context: Context, ids: IntArray = WidgetPanels.ids(context)) {
             if (ids.isNotEmpty()) {
                 val intent =
                     Intent(context, PlotRelayWidgetProvider::class.java).apply {

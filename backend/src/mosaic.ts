@@ -36,17 +36,37 @@ export function mosaicSpec(blocks: MosaicBlock[]): PanelSpec {
     if (!id.trim() || ids.has(id)) throw new BadRequestException('Each mosaic element needs a unique id');
     ids.add(id);
   }
+  if (blocks.some(block => block.mode === 'grid') && blocks.length !== 1) {
+    throw new BadRequestException('A custom grid must contain the whole mosaic');
+  }
   for (const block of blocks) {
+    const occupied = new Set<number>();
     reserve(block.id);
     for (const cell of block.cells) {
       reserve(cell.id);
       if (!cell.chart || (cell.split !== 'none') !== Boolean(cell.miniChart))
         throw new BadRequestException('A split cell needs exactly two charts');
+      if (block.mode === 'grid') {
+        const placement = cell.placement;
+        if (!placement || placement.x + placement.width > 4 || placement.y + placement.height > 4) {
+          throw new BadRequestException('Each piece must fit within the four-column, four-row grid');
+        }
+        for (let y = placement.y; y < placement.y + placement.height; y++) {
+          for (let x = placement.x; x < placement.x + placement.width; x++) {
+            const position = y * 4 + x;
+            if (occupied.has(position)) throw new BadRequestException('Mosaic pieces cannot overlap');
+            occupied.add(position);
+          }
+        }
+      } else if (cell.placement != null) {
+        throw new BadRequestException('Custom placement requires a grid mosaic');
+      }
       charts.push(cell.chart);
       if (cell.miniChart) charts.push(cell.miniChart);
     }
     const count = block.cells.length;
     const validCount =
+      block.mode === 'grid' ||
       (block.mode === 'full1' && count === 1) ||
       (['row2', 'asymLeft2', 'asymRight2'].includes(block.mode) && count === 2) ||
       (['row3', 'bentoLeft3', 'bentoRight3', 'heroTop3'].includes(block.mode) && count === 3) ||

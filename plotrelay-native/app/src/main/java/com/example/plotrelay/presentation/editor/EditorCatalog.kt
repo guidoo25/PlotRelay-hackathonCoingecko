@@ -1,0 +1,191 @@
+package com.example.plotrelay
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CatalogSheet(
+    kind: String,
+    repository: PanelRepository,
+    onDismiss: () -> Unit,
+    onSelect: (JSONObject) -> Unit,
+) {
+    var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var category by remember { mutableStateOf("all") }
+    LaunchedEffect(kind) {
+        runCatching { rows = repository.catalog(kind) }.onFailure { error = it.message }
+        loading = false
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
+        Column(
+            Modifier.padding(20.dp)
+                .heightIn(max = 500.dp)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+        ) {
+            Text(
+                when (kind) {
+                    "textures" -> tr(R.string.textures)
+                    "chart-effects" -> tr(R.string.chart_effects)
+                    "visualizations" -> tr(R.string.visualizations_catalog)
+                    else -> tr(R.string.stickers)
+                },
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (kind == "visualizations")
+                Text(
+                    tr(R.string.visualizations_hint),
+                    color = Color(0xFF6A607E),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            error?.let { Text(it) }
+            if (kind == "stickers")
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf("all", "bullish", "bearish", "people", "effects").forEach { key ->
+                        FilterChip(
+                            selected = category == key,
+                            onClick = { category = key },
+                            label = { Text(categoryLabel(key)) },
+                        )
+                    }
+                }
+            val filtered =
+                rows.filter { item ->
+                    category == "all" ||
+                        item.optString("category") == category ||
+                        item.optJSONArray("moods")?.let { moods ->
+                            (0 until moods.length()).any { moods.optString(it) == category }
+                        } == true ||
+                        (category == "people" &&
+                            item.optString("id") in
+                                listOf(
+                                    "ronnie-coleman-v1",
+                                    "trump-v1",
+                                    "jensen-huang-v1",
+                                    "luka-doncic-v1",
+                                    "biden-v1",
+                                ))
+                }
+            if (loading) Text(tr(R.string.catalog_loading), Modifier.padding(vertical = 16.dp))
+            else if (filtered.isEmpty() && error == null) Text(tr(R.string.catalog_empty))
+            filtered.chunked(3).forEach { group ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    group.forEach { item ->
+                        Surface(
+                            onClick = { onSelect(item) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF4F0FC),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                Modifier.padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                CatalogImage(item, repository, kind)
+                                Text(catalogLabel(item), fontSize = 10.sp, maxLines = 2)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val bitmap by
+        produceState<android.graphics.Bitmap?>(null, item.optString("id")) {
+            value =
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                            val assetName =
+                                item
+                                    .optString(
+                                        if (kind == "visualizations") "thumbnailUrl" else "assetUrl"
+                                    )
+                                    .substringAfterLast('/')
+                                    .ifBlank { item.getString("id") + ".png" }
+                            val bundled =
+                                runCatching {
+                                        context.assets
+                                            .open(assetName)
+                                            .use(android.graphics.BitmapFactory::decodeStream)
+                                    }
+                                    .getOrNull()
+                            bundled
+                                ?: java.net
+                                    .URL(repository.base + "/" + item.getString("thumbnailUrl"))
+                                    .openConnection()
+                                    .apply {
+                                        connectTimeout = 8000
+                                        readTimeout = 8000
+                                    }
+                                    .getInputStream()
+                                    .use(android.graphics.BitmapFactory::decodeStream)
+                        }
+                        .getOrNull()
+                }
+        }
+    bitmap?.let { Image(it.asImageBitmap(), item.optString("label"), Modifier.size(70.dp)) }
+}
+
+@Composable
+internal fun catalogLabel(item: JSONObject): String {
+    val resource =
+        when (item.optString("id")) {
+            "flame-v1" -> R.string.asset_fire
+            "orbit-v1" -> R.string.asset_orbit
+            "cobweb-v1" -> R.string.asset_cobweb
+            "rocket-v1" -> R.string.asset_rocket
+            "money-bag-v1" -> R.string.asset_money
+            "chart-up-v1" -> R.string.asset_bullish
+            "chart-down-v1" -> R.string.asset_bearish
+            "diamond-v1" -> R.string.asset_diamond
+            "wall-street-bull-v1" -> R.string.asset_bull
+            "wood-v1" -> R.string.asset_wood
+            "leaf-v1" -> R.string.texture_leaf
+            "lava-v1" -> R.string.palette_lava
+            else -> null
+        }
+    return resource?.let { tr(it) }
+        ?: if (LocalAppLanguage.current == AppLanguage.English)
+            item.optString("labelEn", item.optString("label", item.optString("id")))
+        else item.optString("label", item.optString("id"))
+}
+
+@Composable
+internal fun categoryLabel(key: String) =
+    tr(
+        when (key) {
+            "bullish" -> R.string.catalog_bullish
+            "bearish" -> R.string.catalog_bearish
+            "people" -> R.string.catalog_people
+            "effects" -> R.string.catalog_effects
+            else -> R.string.catalog_all
+        }
+    )

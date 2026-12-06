@@ -5,7 +5,7 @@ plugins {
 }
 android {
  namespace = "com.example.plotrelay"
- compileSdk = 35
+ compileSdk = 36
  defaultConfig {
   applicationId = "xyz.plotrelay.nativeapp"
   minSdk = 26
@@ -27,6 +27,7 @@ dependencies {
  implementation("androidx.compose.ui:ui-tooling-preview")
  implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
  implementation("androidx.work:work-runtime-ktx:2.9.1")
+ implementation("app.rive:rive-android:11.17.1")
  implementation("com.solanamobile:mobile-wallet-adapter-clientlib-ktx:2.0.7")
  implementation("io.github.funkatronics:multimult:0.2.0")
  androidTestImplementation("androidx.test.ext:junit:1.2.1")

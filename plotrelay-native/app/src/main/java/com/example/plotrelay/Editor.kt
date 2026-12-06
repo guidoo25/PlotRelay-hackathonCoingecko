@@ -1,7 +1,6 @@
 package com.example.plotrelay
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,18 +10,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val metrics =
+internal val metrics =
     linkedMapOf(
         "base_token_price_usd" to R.string.metric_price,
         "reserve_in_usd" to R.string.metric_liquidity,
@@ -32,7 +27,7 @@ private val metrics =
         "pool_delta_summary" to R.string.metric_delta,
     )
 
-private val linePalettes =
+internal val linePalettes =
     linkedMapOf(
         "forest" to listOf("#BCEB83", "#408756"),
         "autumn" to listOf("#F0C477", "#AE6342"),
@@ -46,12 +41,21 @@ private val linePalettes =
 @Composable
 fun Editor(state: PanelState, bloc: PanelBloc) {
     val spec = state.draft
-    val blocks = PanelRepository.layout(spec)
+    val blocks = remember(spec) { PanelRepository.layout(spec) }
+    val grid = blocks.optJSONObject(0)?.takeIf { it.optString("mode") == MosaicGrid.MODE }
+    var adjusting by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
+    var gridSelection by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickAction by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var wheel by remember { mutableStateOf("actions") }
+    var removing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val editableGrid = remember(blocks, grid, adjusting) {
+        grid ?: if (adjusting && blocks.length() > 0) MosaicGrid.fromBlocks(blocks) else null
+    }
     var selected by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var editField by remember { mutableStateOf("chart") }
     var distribution by remember { mutableIntStateOf(-1) }
     var splitChoice by remember { mutableStateOf<String?>(null) }
-    var showStickerPosition by remember { mutableStateOf(false) }
     var catalog by remember { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var pools by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -69,12 +73,41 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         if (charts.length() in 1..12)
             bloc.dispatch(PanelEvent.Draft(next.put("charts", charts), state.draftTitle))
     }
+    fun addRow() {
+        val chart = PanelRepository.starter().getJSONArray("charts").getJSONObject(0)
+        val row = PanelRepository.layout(JSONObject().put("charts", JSONArray().put(chart)))
+        update(JSONArray(blocks.toString()).put(row.getJSONObject(0)))
+    }
+    fun changeCellAt(address: Pair<Int, Int>, edit: (JSONObject) -> Unit) {
+        val layout = JSONArray(blocks.toString())
+        edit(layout.getJSONObject(address.first).getJSONArray("cells").getJSONObject(address.second))
+        update(layout)
+    }
     fun changeCell(edit: (JSONObject) -> Unit) {
         val address = selected ?: return
+        changeCellAt(address, edit)
+    }
+    fun openActions(blockIndex: Int, cellIndex: Int, field: String = "chart") {
+        wheel = "actions"
+        quickAction = Triple(blockIndex, cellIndex, field)
+    }
+    fun removePiece(address: Pair<Int, Int>) {
         val layout = JSONArray(blocks.toString())
-        edit(
-            layout.getJSONObject(address.first).getJSONArray("cells").getJSONObject(address.second)
-        )
+        val block = layout.optJSONObject(address.first) ?: return
+        val cells = block.getJSONArray("cells")
+        if (layout.length() == 1 && cells.length() == 1) return
+        cells.remove(address.second)
+        if (cells.length() == 0) {
+            layout.remove(address.first)
+        } else if (block.optString("mode") != MosaicGrid.MODE) {
+            block.put("mode", when (cells.length()) {
+                1 -> "full1"
+                2 -> "row2"
+                3 -> "heroTop3"
+                else -> "mosaic4"
+            })
+            cells.objects().forEach { it.put("span", if (cells.length() == 1) 2 else 1) }
+        }
         update(layout)
     }
     fun count(value: Int) {
@@ -195,7 +228,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 }
             }
         }
-        Row(
+        if (editableGrid == null && blocks.length() <= 1) Row(
             Modifier.padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -221,417 +254,208 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 }
             }
         }
-        blocks.objects().forEachIndexed { blockIndex, block ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                listOf(
-                        Icons.Outlined.DragHandle,
-                        Icons.Outlined.ArrowUpward,
-                        Icons.Outlined.ArrowDownward,
-                        Icons.Outlined.DashboardCustomize,
-                        Icons.Outlined.ContentCut,
-                    )
-                    .forEachIndexed { action, icon ->
-                        IconButton(
-                            onClick = {
-                                when (action) {
-                                    0,
-                                    3 -> distribution = blockIndex
-                                    1,
-                                    2 -> {
-                                        val target =
-                                            if (action == 1) blockIndex - 1 else blockIndex + 1
-                                        if (target in 0 until blocks.length()) {
-                                            val list = blocks.objects().toMutableList()
-                                            java.util.Collections.swap(list, blockIndex, target)
-                                            update(JSONArray(list))
-                                        }
-                                    }
-                                    4 -> {
-                                        selected = blockIndex to 0
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                icon,
-                                tr(R.string.organize_block),
-                                tint = if (action == 0) Ink else Color(0xFF9295A3),
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
-                    }
-            }
-            EditorBlock(
-                block,
-                bloc.repository,
-                onEdit = { index, field ->
-                    selected = blockIndex to index
-                    editField = field
-                },
-                onMove = { from, to ->
-                    val layout = JSONArray(blocks.toString())
-                    val list =
-                        layout
-                            .getJSONObject(blockIndex)
-                            .getJSONArray("cells")
-                            .objects()
-                            .toMutableList()
-                    if (to in list.indices) {
-                        java.util.Collections.swap(list, from, to)
-                        layout.getJSONObject(blockIndex).put("cells", JSONArray(list))
-                        update(layout)
-                    }
-                },
-                onLayout = { distribution = blockIndex },
+        if (blocks.length() > 0) {
+            FilterChip(
+                selected = adjusting,
+                onClick = { adjusting = !adjusting; moving = false },
+                label = { Text(tr(R.string.mosaic_adjust_size)) },
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-    }
-    if (selected != null) {
-        val position = selected!!
-        val cell =
-            blocks
-                .optJSONObject(position.first)
-                ?.optJSONArray("cells")
-                ?.optJSONObject(position.second)
-        if (cell != null)
-            ModalBottomSheet(
-                onDismissRequest = { selected = null },
-                containerColor = Color.White,
-                dragHandle = null,
+        if (editableGrid != null) {
+            val cells = editableGrid.getJSONArray("cells").objects()
+            val index = cells.indexOfFirst { it.optString("id") == gridSelection }.coerceAtLeast(0)
+            val cellId = cells[index].optString("id")
+            val address = blocks.objects().mapIndexedNotNull { blockIndex, block ->
+                val cellIndex = block.getJSONArray("cells").objects()
+                    .indexOfFirst { it.optString("id") == cellId }
+                if (cellIndex >= 0) blockIndex to cellIndex else null
+            }.first()
+            val vacancy = grid?.let(MosaicGrid::firstVacancy)
+            val canAdd = (spec.optJSONArray("charts")?.length() ?: 0) < 12
+            fun addPiece() {
+                val current = grid ?: return addRow()
+                val space = vacancy ?: return
+                val cell = PanelRepository.layout(PanelRepository.starter())
+                    .getJSONObject(0).getJSONArray("cells").getJSONObject(0)
+                cell.put("placement", space.json())
+                gridSelection = cell.getString("id")
+                val updated = current.copyJson()
+                updated.getJSONArray("cells").put(cell)
+                update(JSONArray().put(updated))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 20.dp)
-                        .navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(tr(R.string.edit_chart), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    val chart = cell.getJSONObject(editField)
-                    Picker(
-                        metrics.keys.toList(),
-                        chart.optString("metric"),
-                        { metrics[it]?.let { id -> tr(id) } ?: it },
-                        Modifier.fillMaxWidth(),
-                    ) { value ->
-                        changeCell {
-                            it.getJSONObject(editField).put("metric", value)
-                            if (value == "volume_interval_usd")
-                                it.getJSONObject(editField).put("chartType", "bars")
-                        }
+                OutlinedIconButton(onClick = { openActions(address.first, address.second) }) {
+                    Icon(Icons.Outlined.Tune, tr(R.string.mosaic_quick_actions))
+                }
+                if (moving) {
+                    TextButton(onClick = { moving = false }) { Text(tr(R.string.apply)) }
+                }
+                TextButton(onClick = {
+                    selected = address
+                    editField = "chart"
+                }) { Text(tr(R.string.edit_chart)) }
+                if (cells.size > 1) {
+                    IconButton(onClick = { removing = address }) {
+                        Icon(Icons.Outlined.DeleteOutline, tr(R.string.mosaic_remove_piece))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Picker(
-                            listOf("plain", "leaf", "crystal", "pearl", "stitch"),
-                            chart.optString("texture", "plain"),
-                            {
-                                when (it) {
-                                    "plain" -> tr(R.string.texture_plain)
-                                    "leaf" -> tr(R.string.texture_leaf)
-                                    "crystal" -> tr(R.string.texture_crystal)
-                                    "pearl" -> tr(R.string.texture_pearl)
-                                    else -> tr(R.string.texture_stitch)
-                                }
-                            },
-                            Modifier.weight(1f),
-                        ) { value ->
-                            changeCell { it.getJSONObject(editField).put("texture", value) }
-                        }
-                        Picker(
-                            linePalettes.keys.toList(),
-                            linePalettes.entries
-                                .firstOrNull {
-                                    JSONArray(it.value).toString() ==
-                                        chart.optJSONArray("colors")?.toString()
-                                }
-                                ?.key ?: "palette",
-                            { paletteName(it) },
-                            Modifier.weight(1f),
-                        ) { name ->
-                            changeCell {
-                                it.getJSONObject(editField)
-                                    .put("colors", JSONArray(linePalettes.getValue(name)))
-                            }
-                        }
-                        Picker(
-                            listOf("2", "4", "6", "8"),
-                            "width",
-                            { if (it == "width") tr(R.string.line_width) else "$it px" },
-                            Modifier.weight(1f),
-                        ) { value ->
-                            changeCell {
-                                it.getJSONObject(editField).put("lineWidth", value.toInt())
-                            }
-                        }
+                }
+                if (canAdd && (vacancy != null || grid == null && blocks.length() < 12)) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = ::addPiece) {
+                        Icon(Icons.Outlined.Add, tr(
+                            if (grid == null) R.string.add_mosaic_row else R.string.mosaic_add_piece
+                        ))
                     }
-                    TextButton(
-                        onClick = { catalog = "textures" },
-                        modifier = Modifier.align(Alignment.CenterHorizontally).height(40.dp),
-                    ) {
-                        Icon(Icons.Outlined.Texture, null, Modifier.size(17.dp), tint = Ink)
-                        Text(tr(R.string.textures_catalog), color = Ink, fontSize = 14.sp)
-                    }
-                    TextButton(
-                        onClick = { catalog = "stickers" },
-                        modifier = Modifier.align(Alignment.CenterHorizontally).height(40.dp),
-                    ) {
-                        Icon(Icons.Outlined.StickyNote2, null, Modifier.size(17.dp), tint = Ink)
-                        Text(tr(R.string.stickers_catalog), color = Ink, fontSize = 14.sp)
-                    }
-                    TextButton(
-                        onClick = { catalog = "chart-effects" },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    ) {
-                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(17.dp), tint = Ink)
-                        Text(tr(R.string.chart_effects), color = Ink, fontSize = 14.sp)
-                    }
-                    if (chart.has("effects"))
-                        TextButton(
-                            onClick = {
-                                changeCell { it.getJSONObject(editField).remove("effects") }
-                            }
-                        ) {
-                            Text(tr(R.string.remove_effects))
-                        }
-                    if (!cell.has("miniChart"))
-                        listOf(
-                                "vertical" to tr(R.string.split_vertical),
-                                "horizontal" to tr(R.string.split_horizontal),
-                            )
-                            .forEach { (axis, label) ->
-                                TextButton(
-                                    onClick = { splitChoice = axis },
-                                    modifier =
-                                        Modifier.align(Alignment.CenterHorizontally)
-                                            .height(40.dp)
-                                            .height(40.dp),
-                                ) {
-                                    Text(label, color = Ink, fontSize = 14.sp)
-                                }
-                            }
-                    if (cell.has("miniChart")) {
-                        Text(tr(R.string.split_orientation), fontSize = 12.sp)
-                        Row {
-                            listOf(
-                                    "vertical" to tr(R.string.vertical),
-                                    "horizontal" to tr(R.string.horizontal),
-                                )
-                                .forEach { (axis, label) ->
-                                    TextButton(onClick = { changeCell { it.put("split", axis) } }) {
-                                        Text(label)
+                }
+            }
+            if (adjusting) {
+                Text(
+                    tr(if (moving) R.string.mosaic_move_hint else R.string.mosaic_resize_hint),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    color = Ink,
+                    fontSize = 12.sp,
+                )
+            }
+            MosaicGridEditor(
+                spec = spec,
+                grid = editableGrid,
+                repository = bloc.repository,
+                adjusting = adjusting,
+                onEdit = { index, field ->
+                    selected = 0 to index
+                    editField = field
+                },
+                onResize = { update(JSONArray().put(it)); moving = false },
+                selectedIndex = index,
+                onSelect = { gridSelection = cells[it].optString("id") },
+                moving = moving,
+            )
+        } else {
+            blocks.objects().forEachIndexed { blockIndex, block ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    listOf(
+                            Icons.Outlined.DragHandle,
+                            Icons.Outlined.ArrowUpward,
+                            Icons.Outlined.ArrowDownward,
+                            Icons.Outlined.DashboardCustomize,
+                            Icons.Outlined.ContentCut,
+                        )
+                        .forEachIndexed { action, icon ->
+                            IconButton(
+                                onClick = {
+                                    when (action) {
+                                        0,
+                                        3 -> distribution = blockIndex
+                                        1,
+                                        2 -> {
+                                            val target =
+                                                if (action == 1) blockIndex - 1 else blockIndex + 1
+                                            if (target in 0 until blocks.length()) {
+                                                val list = blocks.objects().toMutableList()
+                                                java.util.Collections.swap(list, blockIndex, target)
+                                                update(JSONArray(list))
+                                            }
+                                        }
+                                        4 -> {
+                                            selected = blockIndex to 0
+                                        }
                                     }
                                 }
-                        }
-                        Slider(
-                            cell.optInt("splitRatio", 50).toFloat(),
-                            { ratio -> changeCell { it.put("splitRatio", ratio.toInt()) } },
-                            valueRange = 25f..75f,
-                        )
-                    }
-                    if (cell.has("miniChart"))
-                        TextButton(
-                            onClick = {
-                                changeCell {
-                                    it.remove("miniChart")
-                                    it.put("split", "none")
-                                }
-                                selected = null
-                            }
-                        ) {
-                            Text(tr(R.string.remove_split))
-                        }
-                    TextButton(
-                        onClick = { changeCell { it.getJSONObject(editField).remove("stickers") } }
-                    ) {
-                        Text(tr(R.string.random_stickers))
-                    }
-                    if ((chart.optJSONArray("stickers")?.length() ?: 0) > 0)
-                        TextButton(
-                            onClick = {
-                                changeCell {
-                                    it.getJSONObject(editField).put("stickers", JSONArray())
-                                }
-                            }
-                        ) {
-                            Text(tr(R.string.remove_stickers))
-                        }
-                    if (chart.has("textureId"))
-                        TextButton(
-                            onClick = {
-                                changeCell {
-                                    it.getJSONObject(editField).remove("textureId")
-                                    it.getJSONObject(editField).remove("textureMode")
-                                }
-                            }
-                        ) {
-                            Text(tr(R.string.remove_texture))
-                        }
-                    if ((chart.optJSONArray("stickers")?.length() ?: 0) > 0)
-                        TextButton(onClick = { showStickerPosition = !showStickerPosition }) {
-                            Text(tr(R.string.sticker_position))
-                        }
-                    if (
-                        showStickerPosition && (chart.optJSONArray("stickers")?.length() ?: 0) > 0
-                    ) {
-                        val stickerIndex = chart.getJSONArray("stickers").length() - 1
-                        val sticker = chart.getJSONArray("stickers").getJSONObject(stickerIndex)
-                        Text(tr(R.string.sticker_position), fontSize = 12.sp)
-                        Picker(
-                            listOf("free", "high", "low", "latest"),
-                            sticker.optString("anchor", "free"),
-                            { anchorLabel(it) },
-                        ) { anchor ->
-                            changeCell {
-                                it.getJSONObject(editField)
-                                    .getJSONArray("stickers")
-                                    .getJSONObject(stickerIndex)
-                                    .put("anchor", anchor)
+                            ) {
+                                Icon(
+                                    icon,
+                                    tr(R.string.organize_block),
+                                    tint = if (action == 0) Ink else Color(0xFF9295A3),
+                                    modifier = Modifier.size(23.dp),
+                                )
                             }
                         }
-                        Text(tr(R.string.sticker_size), fontSize = 12.sp)
-                        Slider(
-                            sticker.optDouble("scale", 1.0).toFloat(),
-                            { size ->
-                                changeCell {
-                                    it.getJSONObject(editField)
-                                        .getJSONArray("stickers")
-                                        .getJSONObject(stickerIndex)
-                                        .put("scale", size.toDouble())
-                                }
-                            },
-                            valueRange = .5f..3f,
-                        )
-                        Slider(
-                            sticker.optDouble("x", .8).toFloat(),
-                            { value ->
-                                changeCell {
-                                    it.getJSONObject(editField)
-                                        .getJSONArray("stickers")
-                                        .getJSONObject(stickerIndex)
-                                        .put("anchor", "free")
-                                        .put("x", value.toDouble())
-                                }
-                            },
-                            valueRange = 0f..1f,
-                        )
-                        Slider(
-                            sticker.optDouble("y", .25).toFloat(),
-                            { value ->
-                                changeCell {
-                                    it.getJSONObject(editField)
-                                        .getJSONArray("stickers")
-                                        .getJSONObject(stickerIndex)
-                                        .put("anchor", "free")
-                                        .put("y", value.toDouble())
-                                }
-                            },
-                            valueRange = 0f..1f,
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().height(52.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { selected = null }) {
-                            Icon(Icons.Outlined.ChevronLeft, tr(R.string.close))
-                        }
-                        Text(tr(R.string.reuse_panel), Modifier.weight(1f), fontSize = 14.sp)
-                        FilledIconButton(
-                            onClick = { selected = null },
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
-                        ) {
-                            Icon(Icons.Outlined.Check, tr(R.string.apply), tint = Color.White)
-                        }
-                    }
                 }
+                EditorBlock(
+                    block,
+                    bloc.repository,
+                    onEdit = { index, field ->
+                        selected = blockIndex to index
+                        editField = field
+                    },
+                    onMove = { from, to ->
+                        val layout = JSONArray(blocks.toString())
+                        val list =
+                            layout
+                                .getJSONObject(blockIndex)
+                                .getJSONArray("cells")
+                                .objects()
+                                .toMutableList()
+                        if (to in list.indices) {
+                            java.util.Collections.swap(list, from, to)
+                            layout.getJSONObject(blockIndex).put("cells", JSONArray(list))
+                            update(layout)
+                        }
+                    },
+                    onLayout = { distribution = blockIndex },
+                    onActions = { index -> openActions(blockIndex, index) },
+                )
             }
+        }
+        if (editableGrid == null) {
+            OutlinedButton(
+                onClick = ::addRow,
+                enabled = (spec.optJSONArray("charts")?.length() ?: 0) < 12 && blocks.length() < 12,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(tr(R.string.add_mosaic_row))
+            }
+        }
     }
-    if (splitChoice != null)
+    removing?.let { address ->
         AlertDialog(
-            onDismissRequest = { splitChoice = null },
-            title = { Text(tr(R.string.second_chart)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    spec.getJSONArray("charts").objects().forEach { chart ->
-                        TextButton(
-                            onClick = {
-                                val axis = splitChoice!!
-                                changeCell {
-                                    it.put("miniChart", chart.copyJson())
-                                        .put("split", axis)
-                                        .put("splitRatio", 50)
-                                }
-                                splitChoice = null
-                                selected = null
-                            }
-                        ) {
-                            Text(
-                                tr(metrics[chart.optString("metric")] ?: R.string.chart) +
-                                    " · " +
-                                    chart.optString("pool").take(8)
-                            )
-                        }
-                    }
-                }
-            },
+            onDismissRequest = { removing = null },
+            title = { Text(tr(R.string.mosaic_remove_piece)) },
+            text = { Text(tr(R.string.mosaic_remove_confirmation)) },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr(R.string.cancel)) } },
             confirmButton = {
-                TextButton(onClick = { splitChoice = null }) { Text(tr(R.string.cancel)) }
+                TextButton(onClick = { removePiece(address); removing = null }) {
+                    Text(tr(R.string.mosaic_remove_action), color = MaterialTheme.colorScheme.error)
+                }
             },
         )
-    if (distribution >= 0) {
-        val block = blocks.optJSONObject(distribution)
-        if (block != null)
-            ModalBottomSheet(
-                onDismissRequest = { distribution = -1 },
-                containerColor = Color.White,
-            ) {
-                Column(Modifier.padding(20.dp).navigationBarsPadding()) {
-                    Text(
-                        plural(R.plurals.block_charts, block.getJSONArray("cells").length()),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    val modes =
-                        when (block.getJSONArray("cells").length()) {
-                            1 -> listOf("full1")
-                            2 -> listOf("row2", "asymLeft2", "asymRight2")
-                            3 -> listOf("bentoLeft3", "bentoRight3", "row3", "heroTop3")
-                            else -> listOf("mosaic4", "bento4")
-                        }
-                    Row(
-                        Modifier.padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        modes.forEach { mode ->
-                            Surface(
-                                onClick = {
-                                    val layout = JSONArray(blocks.toString())
-                                    layout.getJSONObject(distribution).put("mode", mode)
-                                    update(layout)
-                                    distribution = -1
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                border =
-                                    BorderStroke(
-                                        2.dp,
-                                        if (mode == block.getString("mode")) Violet
-                                        else Color(0xFFE2E4EC),
-                                    ),
-                                modifier = Modifier.weight(1f).height(90.dp),
-                            ) {
-                                LayoutGlyph(mode)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(24.dp))
-                }
-            }
     }
+    val actionTarget = quickAction
+    EditorPieceActions(actionTarget, wheel, blocks, spec.optJSONArray("charts")?.length() ?: 0,
+        grid != null, ::changeCellAt,
+        { address, field -> selected = address; editField = field },
+        { id -> gridSelection = id; adjusting = true; moving = true },
+        { menu -> wheel = menu; quickAction = actionTarget },
+        { distribution = it }, { removing = it }, { quickAction = null })
+    selected?.let { (blockIndex, cellIndex) ->
+        blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let {
+            EditChartSheet(it, editField, ::changeCell, { selected = null }, { kind -> catalog = kind }, { axis -> splitChoice = axis })
+        }
+    }
+    EditorLayoutDialogs(spec, blocks, splitChoice, distribution, ::changeCell, ::update,
+        { splitChoice = null }, { selected = null }, { distribution = -1 })
     if (catalog.isNotEmpty())
         CatalogSheet(catalog, bloc.repository, onDismiss = { catalog = "" }) { choice ->
             val id = choice.getString("id")
             changeCell { cell ->
                 val chart = cell.getJSONObject(editField)
-                if (catalog == "textures")
+                if (catalog == "visualizations") {
+                    chart.put("visualization", id)
+                    if (id == "balance-v1" || id == "prism-yield-v1")
+                        chart.put("metric", "transactions.h24")
+                    if (id == "prism-yield-v1")
+                        chart
+                            .put("stakingProgress", 64)
+                            .put("stakingDays", 21)
+                            .put("stakingRewardsSol", 0.84)
+                            .put("isUnstaking", false)
+                } else if (catalog == "textures")
                     chart.put("textureId", id).put("textureMode", choice.optString("mode", "stamp"))
                 else if (catalog == "chart-effects")
                     chart.put(
@@ -660,443 +484,3 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         }
     if (agent) AgentChatSheet(bloc) { agent = false }
 }
-
-@Composable
-private fun fieldColors() =
-    OutlinedTextFieldDefaults.colors(
-        unfocusedContainerColor = Color(0xFFF0F2F6),
-        focusedContainerColor = Color(0xFFF0F2F6),
-        unfocusedBorderColor = Color.Transparent,
-        focusedBorderColor = Violet,
-    )
-
-@Composable
-private fun Picker(
-    values: List<String>,
-    selected: String,
-    label: @Composable (String) -> String,
-    modifier: Modifier = Modifier,
-    onSelect: (String) -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Row(
-            Modifier.fillMaxWidth().clickable { open = true }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label(selected), Modifier.weight(1f), fontSize = 14.sp)
-            Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(18.dp), tint = Color.Gray)
-        }
-        HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = Color(0xFFF0F0F0))
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            values.forEach { value ->
-                DropdownMenuItem(
-                    text = { Text(label(value)) },
-                    onClick = {
-                        onSelect(value)
-                        open = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LayoutGlyph(mode: String) {
-    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (mode == "bento4")
-            Box(Modifier.fillMaxWidth().weight(1f).background(Violet, RoundedCornerShape(3.dp)))
-        repeat(if (mode == "bento4") 1 else 2) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(if (mode == "bento4") 3 else 2) {
-                    Box(
-                        Modifier.weight(1f)
-                            .fillMaxHeight()
-                            .background(Violet, RoundedCornerShape(3.dp))
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EditorBlock(
-    block: JSONObject,
-    repository: PanelRepository,
-    onEdit: (Int, String) -> Unit,
-    onMove: (Int, Int) -> Unit,
-    onLayout: () -> Unit,
-) {
-    val cells = block.getJSONArray("cells").objects()
-    val mode = block.optString("mode")
-    @Composable
-    fun Cell(index: Int, modifier: Modifier) {
-        if (index >= cells.size) return
-        val cell = cells[index]
-        val spec = JSONObject().put("charts", JSONArray().put(cell.getJSONObject("chart")))
-        Box(
-            modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF161616)).pointerInput(
-                block.toString(),
-                index,
-            ) {
-                var distance = Offset.Zero
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { distance = Offset.Zero },
-                    onDragEnd = {
-                        val step =
-                            if (kotlin.math.abs(distance.x) > kotlin.math.abs(distance.y)) {
-                                if (distance.x > 0) 1 else -1
-                            } else {
-                                if (distance.y > 0) 2 else -2
-                            }
-                        onMove(index, (index + step).coerceIn(0, cells.lastIndex))
-                    },
-                ) { change, delta ->
-                    change.consume()
-                    distance += delta
-                }
-            }
-        ) {
-            if (cell.has("miniChart")) {
-                if (cell.optString("split") == "horizontal")
-                    Row(
-                        Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Board(
-                            spec,
-                            repository,
-                            Modifier.weight(cell.optInt("splitRatio", 50).coerceIn(25, 75) / 100f)
-                                .fillMaxHeight(),
-                            true,
-                        )
-                        Board(
-                            JSONObject()
-                                .put("charts", JSONArray().put(cell.getJSONObject("miniChart"))),
-                            repository,
-                            Modifier.weight(
-                                    1f - cell.optInt("splitRatio", 50).coerceIn(25, 75) / 100f
-                                )
-                                .fillMaxHeight(),
-                            true,
-                        )
-                    }
-                else
-                    Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Board(
-                            spec,
-                            repository,
-                            Modifier.weight(cell.optInt("splitRatio", 50).coerceIn(25, 75) / 100f)
-                                .fillMaxWidth(),
-                            true,
-                        )
-                        Board(
-                            JSONObject()
-                                .put("charts", JSONArray().put(cell.getJSONObject("miniChart"))),
-                            repository,
-                            Modifier.weight(
-                                    1f - cell.optInt("splitRatio", 50).coerceIn(25, 75) / 100f
-                                )
-                                .fillMaxWidth(),
-                            true,
-                        )
-                    }
-            } else Board(spec, repository, Modifier.fillMaxSize(), true)
-            if (cell.has("miniChart"))
-                IconButton(
-                    onClick = { onEdit(index, "miniChart") },
-                    modifier =
-                        Modifier.align(Alignment.CenterEnd)
-                            .size(28.dp)
-                            .background(Color.Black, RoundedCornerShape(6.dp)),
-                ) {
-                    Icon(
-                        Icons.Outlined.Tune,
-                        tr(R.string.edit_second_chart),
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            IconButton(
-                onClick = onLayout,
-                modifier =
-                    Modifier.align(Alignment.TopEnd)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, RoundedCornerShape(6.dp)),
-            ) {
-                Icon(
-                    Icons.Outlined.ViewAgenda,
-                    tr(R.string.layout),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            IconButton(
-                onClick = { onEdit(index, "chart") },
-                modifier =
-                    Modifier.align(Alignment.BottomEnd)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, RoundedCornerShape(6.dp)),
-            ) {
-                Icon(
-                    Icons.Outlined.Tune,
-                    tr(R.string.edit_chart),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            IconButton(
-                onClick = { onEdit(index, "chart") },
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, RoundedCornerShape(6.dp)),
-            ) {
-                Icon(
-                    Icons.Outlined.DragIndicator,
-                    tr(R.string.move_chart),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        when {
-            cells.size == 1 -> Cell(0, Modifier.fillMaxWidth().height(220.dp))
-            cells.size == 2 ->
-                Row(Modifier.height(190.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Cell(0, Modifier.weight(if (mode == "asymLeft2") 2f else 1f).fillMaxHeight())
-                    Cell(1, Modifier.weight(if (mode == "asymRight2") 2f else 1f).fillMaxHeight())
-                }
-            cells.size == 3 && mode in listOf("bentoLeft3", "bentoRight3") ->
-                Row(Modifier.height(350.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (mode == "bentoLeft3") Cell(0, Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Cell(if (mode == "bentoLeft3") 1 else 0, Modifier.weight(1f).fillMaxWidth())
-                        Cell(if (mode == "bentoLeft3") 2 else 1, Modifier.weight(1f).fillMaxWidth())
-                    }
-                    if (mode == "bentoRight3") Cell(2, Modifier.weight(1f).fillMaxHeight())
-                }
-            cells.size == 3 && mode == "row3" ->
-                Row(Modifier.height(190.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    cells.indices.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-                }
-            mode in listOf("heroTop3", "bento4") -> {
-                Cell(0, Modifier.fillMaxWidth().height(180.dp))
-                Row(Modifier.height(170.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (1 until cells.size).forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-                }
-            }
-            else ->
-                cells.indices.chunked(2).forEach { row ->
-                    Row(
-                        Modifier.height(176.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        row.forEach { Cell(it, Modifier.weight(1f).fillMaxHeight()) }
-                    }
-                }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CatalogSheet(
-    kind: String,
-    repository: PanelRepository,
-    onDismiss: () -> Unit,
-    onSelect: (JSONObject) -> Unit,
-) {
-    var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var category by remember { mutableStateOf("all") }
-    LaunchedEffect(kind) {
-        runCatching { rows = repository.catalog(kind) }.onFailure { error = it.message }
-        loading = false
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
-        Column(
-            Modifier.padding(20.dp)
-                .heightIn(max = 500.dp)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-        ) {
-            Text(
-                when (kind) {
-                    "textures" -> tr(R.string.textures)
-                    "chart-effects" -> tr(R.string.chart_effects)
-                    else -> tr(R.string.stickers)
-                },
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            error?.let { Text(it) }
-            if (kind == "stickers")
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("all", "bullish", "bearish", "people", "effects").forEach { key ->
-                        FilterChip(
-                            selected = category == key,
-                            onClick = { category = key },
-                            label = { Text(categoryLabel(key)) },
-                        )
-                    }
-                }
-            val filtered =
-                rows.filter { item ->
-                    category == "all" ||
-                        item.optString("category") == category ||
-                        item.optJSONArray("moods")?.let { moods ->
-                            (0 until moods.length()).any { moods.optString(it) == category }
-                        } == true ||
-                        (category == "people" &&
-                            item.optString("id") in
-                                listOf(
-                                    "ronnie-coleman-v1",
-                                    "trump-v1",
-                                    "jensen-huang-v1",
-                                    "luka-doncic-v1",
-                                    "biden-v1",
-                                ))
-                }
-            if (loading) Text(tr(R.string.catalog_loading), Modifier.padding(vertical = 16.dp))
-            else if (filtered.isEmpty() && error == null) Text(tr(R.string.catalog_empty))
-            filtered.chunked(3).forEach { group ->
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    group.forEach { item ->
-                        Surface(
-                            onClick = { onSelect(item) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF4F0FC),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Column(
-                                Modifier.padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                CatalogImage(item, repository, kind)
-                                Text(catalogLabel(item), fontSize = 10.sp, maxLines = 2)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: String) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val bitmap by
-        produceState<android.graphics.Bitmap?>(null, item.optString("id")) {
-            value =
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                            val assetName =
-                                item.optString("assetUrl").substringAfterLast('/').ifBlank {
-                                    item.getString("id") + ".png"
-                                }
-                            val bundled =
-                                runCatching {
-                                        context.assets
-                                            .open(assetName)
-                                            .use(android.graphics.BitmapFactory::decodeStream)
-                                    }
-                                    .getOrNull()
-                            bundled
-                                ?: java.net
-                                    .URL(repository.base + "/" + item.getString("thumbnailUrl"))
-                                    .openConnection()
-                                    .apply {
-                                        connectTimeout = 8000
-                                        readTimeout = 8000
-                                    }
-                                    .getInputStream()
-                                    .use(android.graphics.BitmapFactory::decodeStream)
-                        }
-                        .getOrNull()
-                }
-        }
-    bitmap?.let { Image(it.asImageBitmap(), item.optString("label"), Modifier.size(70.dp)) }
-}
-
-@Composable
-private fun paletteName(key: String): String =
-    tr(
-        when (key) {
-            "forest" -> R.string.palette_forest
-            "autumn" -> R.string.palette_autumn
-            "lava" -> R.string.palette_lava
-            "ice" -> R.string.palette_ice
-            "orchid" -> R.string.palette_orchid
-            "coral" -> R.string.palette_coral
-            else -> R.string.palette
-        }
-    )
-
-@Composable
-private fun catalogLabel(item: JSONObject): String {
-    val resource =
-        when (item.optString("id")) {
-            "flame-v1" -> R.string.asset_fire
-            "orbit-v1" -> R.string.asset_orbit
-            "cobweb-v1" -> R.string.asset_cobweb
-            "rocket-v1" -> R.string.asset_rocket
-            "money-bag-v1" -> R.string.asset_money
-            "chart-up-v1" -> R.string.asset_bullish
-            "chart-down-v1" -> R.string.asset_bearish
-            "diamond-v1" -> R.string.asset_diamond
-            "wall-street-bull-v1" -> R.string.asset_bull
-            "wood-v1" -> R.string.asset_wood
-            "leaf-v1" -> R.string.texture_leaf
-            "lava-v1" -> R.string.palette_lava
-            else -> null
-        }
-    return resource?.let { tr(it) }
-        ?: if (LocalAppLanguage.current == AppLanguage.English)
-            item.optString("labelEn", item.optString("label", item.optString("id")))
-        else item.optString("label", item.optString("id"))
-}
-
-@Composable
-private fun anchorLabel(key: String) =
-    tr(
-        when (key) {
-            "high" -> R.string.anchor_high
-            "low" -> R.string.anchor_low
-            "latest" -> R.string.anchor_latest
-            else -> R.string.anchor_free
-        }
-    )
-
-@Composable
-private fun categoryLabel(key: String) =
-    tr(
-        when (key) {
-            "bullish" -> R.string.catalog_bullish
-            "bearish" -> R.string.catalog_bearish
-            "people" -> R.string.catalog_people
-            "effects" -> R.string.catalog_effects
-            else -> R.string.catalog_all
-        }
-    )

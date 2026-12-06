@@ -4,7 +4,7 @@ Migración de la aplicación Flutter a Kotlin y Jetpack Compose. La interfaz tom
 
 ## Compilar
 
-Requiere JDK 17 y Android SDK con plataforma 35.
+Requiere JDK 17 y Android SDK con plataforma 36.
 
 ```sh
 ./gradlew :app:assembleDebug
@@ -58,3 +58,15 @@ El catálogo incluye 40 stickers y 11 texturas descargadas, disponibles dentro d
 El editor añade efectos de fuego, radioactividad y electricidad. La vista nativa anima datos y bitmaps ya cargados, sin peticiones de mercado por fotograma. Respeta las animaciones desactivadas en Android. El widget de inicio muestra una imagen estática del efecto.
 
 Las texturas conservan su color original y se aplican al área o las barras, con un borde de color para distinguir la serie. Los archivos y las atribuciones están documentados en `../backend/CHART-ASSETS.md`. `ChartMaterialsTest` comprueba catálogos offline, fotogramas de animación, anclajes y separación del compositor del chat.
+
+## Visualizaciones Rive
+
+En el editor, «Visualizaciones» ofrece «Balanza animada» y «Clásica». La balanza selecciona la métrica de operaciones en 24 horas y representa el porcentaje de compras frente a ventas del pool elegido. Un pool sin operaciones o con datos ausentes muestra un estado sin datos. Cambiar a otra métrica restaura la vista clásica. El backend conserva `visualization` dentro del spec y expone el catálogo en `/api/visualizations`.
+
+`PlotRelayApplication` inicializa el runtime oficial `app.rive:rive-android:11.17.1`. `BalancePanel` carga el archivo exportado por Rive y actualiza `BalanceData.buyShare`. La cuenta de exportación incluye una breve pantalla de marca de Rive. En la app, cada celda del mosaico usa su tamaño real y un componente independiente; el renderer y las vistas comparten el cálculo de posiciones, divisiones y proporciones. Se evita estirar la imagen del widget para rellenar las tarjetas de la app.
+
+El widget conserva el renderizado estático y carga la posición de la balanza correspondiente al porcentaje redondeado. Los fotogramas proceden del mismo diseño Rive. `BalanceIntegrationTest` verifica datos, carga del runtime, persistencia del layout, las diez distribuciones y sus divisiones, y una captura de mosaicos de dos y cuatro celdas.
+
+### Visualizaciones en el launcher
+
+La balanza usa los conteos de compra y venta disponibles. El prisma redibuja los datos de staking guardados en el panel. Órbita, Constelación, Halo, Radar y Panal usan capturas de demo incluidas en la app. Si una de estas seis visualizaciones ocupa todo el widget, el renderer crea una imagen cuadrada. El launcher muestra imágenes que se actualizan al refrescar. Al tocar el widget, se abre el panel en la app.

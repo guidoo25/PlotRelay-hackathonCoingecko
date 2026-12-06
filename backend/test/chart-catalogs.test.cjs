@@ -25,13 +25,14 @@ test('catalogs expose decodable PNG files and gain/loss metadata', async () => {
 });
 
 test('panel schema preserves anchors/effects and rejects invalid configuration', async () => {
-  const input = { pool: '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2', metric: 'base_token_price_usd', preset: 'lava-v1',
+  const input = { pool: '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2', metric: 'transactions.h24', preset: 'lava-v1', visualization: 'balance-v1',
     effects: [{ kind: 'radioactive', anchor: 'high' }],
     stickers: [{ assetId: 'ronnie-coleman-v1', x: .8, y: .25, anchor: 'high', scale: 1.5 }] };
   const options = { whitelist: true, forbidNonWhitelisted: true };
   const good = plainToInstance(Chart, input);
   assert.deepEqual(await validate(good, options), []);
   assert.equal(good.stickers[0].anchor, 'high');
+  assert.equal(good.visualization, 'balance-v1');
   const bad = plainToInstance(Chart, { ...input, effects: [{ kind: 'unknown', anchor: 'high' }], stickers: [{ ...input.stickers[0], scale: 99 }] });
   assert.equal((await validate(bad, options)).length, 2);
 });

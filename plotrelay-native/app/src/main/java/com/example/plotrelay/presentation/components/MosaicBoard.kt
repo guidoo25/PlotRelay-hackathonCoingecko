@@ -1,0 +1,115 @@
+package com.example.plotrelay
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Composable
+internal fun Board(
+    spec: JSONObject,
+    repository: PanelRepository,
+    modifier: Modifier = Modifier,
+    single: Boolean = false,
+    layoutOverride: JSONArray? = null,
+) {
+    val savedLayout = remember(spec) { PanelRepository.layout(spec) }
+    val chartContent = remember(savedLayout) {
+        savedLayout.objects().flatMap { block ->
+            block.optJSONArray("cells")?.objects().orEmpty().flatMap { cell ->
+                listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart"))
+                    .map { it.toString() }
+            }
+        }
+    }
+    BoxWithConstraints(modifier) {
+        val width = (maxWidth.value * 2).toInt().coerceIn(120, 1600)
+        val height =
+            if (maxHeight.value.isFinite()) (maxHeight.value * 2).toInt().coerceIn(120, 1600)
+            else 520
+        val renderer by
+            produceState<PlotRelayMosaicRenderer?>(
+                null,
+                chartContent,
+                repository.base,
+                LocalAppLanguage.current,
+            ) {
+                value = repository.prepareRenderer(spec, single = true)
+            }
+        val description = tr(R.string.market_panel)
+        val ready = renderer
+        if (ready == null) {
+            Box(
+                Modifier.fillMaxSize().background(Color(0xFF252525)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = Violet, modifier = Modifier.size(24.dp))
+            }
+        } else {
+            val slots =
+                if (single)
+                    listOf(
+                        PlotRelayMosaicRenderer.ChartSlot(
+                            spec.optJSONArray("charts")?.optJSONObject(0) ?: JSONObject(),
+                            android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()),
+                        )
+                    )
+                else ready.chartSlots(layoutOverride ?: savedLayout, width, height)
+            val scaleX = maxWidth.value / width
+            val scaleY = (if (maxHeight.value.isFinite()) maxHeight.value else height / 2f) / height
+            slots.forEachIndexed { index, slot ->
+                key(index, slot.chart.optString("pool"), slot.chart.optString("visualization")) {
+                    val visualization = slot.chart.optString("visualization")
+                    val isRive = visualization == "balance-v1" || visualization == "prism-yield-v1" ||
+                        visualization in portfolioRiveScenes
+                    var visible by remember { mutableStateOf(false) }
+                    Box(
+                        Modifier.offset(
+                                (slot.bounds.left * scaleX).dp,
+                                (slot.bounds.top * scaleY).dp,
+                            )
+                            .size(
+                                (slot.bounds.width() * scaleX).dp,
+                                (slot.bounds.height() * scaleY).dp,
+                            )
+                            .clip(RoundedCornerShape(12.dp))
+                            .then(if (isRive) Modifier.onGloballyPositioned {
+                                val bounds = it.boundsInWindow()
+                                visible = bounds.width > 0f && bounds.height > 0f
+                            } else Modifier)
+                    ) {
+                        if (slot.chart.optString("visualization") == "balance-v1") {
+                            BalancePanel(ready.balanceData(slot.chart), Modifier.fillMaxSize(), visible)
+                        } else if (slot.chart.optString("visualization") == "prism-yield-v1") {
+                            YieldPrismPanel(slot.chart, Modifier.fillMaxSize(), visible)
+                        } else if (slot.chart.optString("visualization") in portfolioRiveScenes) {
+                            PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible)
+                        } else {
+                            androidx.compose.ui.viewinterop.AndroidView(
+                                factory = { AnimatedChartView(it) },
+                                modifier = Modifier.fillMaxSize(),
+                                update = { view ->
+                                    view.renderer = ready
+                                    view.chart = slot.chart
+                                    view.description = description
+                                    view.invalidate()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

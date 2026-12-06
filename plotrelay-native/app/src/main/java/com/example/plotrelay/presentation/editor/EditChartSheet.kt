@@ -1,0 +1,288 @@
+package com.example.plotrelay
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditChartSheet(
+    cell: JSONObject,
+    editField: String,
+    changeCell: ((JSONObject) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    onCatalog: (String) -> Unit,
+    onSplit: (String) -> Unit,
+) {
+    var showStickerPosition by remember { mutableStateOf(false) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 20.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(tr(R.string.edit_chart), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            val chart = cell.getJSONObject(editField)
+            Picker(
+                metrics.keys.toList(),
+                chart.optString("metric"),
+                { metrics[it]?.let { id -> tr(id) } ?: it },
+                Modifier.fillMaxWidth(),
+            ) { value ->
+                changeCell {
+                    it.getJSONObject(editField).put("metric", value)
+                    if (value != "transactions.h24")
+                        it.getJSONObject(editField).remove("visualization")
+                    if (value == "volume_interval_usd")
+                        it.getJSONObject(editField).put("chartType", "bars")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Picker(
+                    listOf("plain", "leaf", "crystal", "pearl", "stitch"),
+                    chart.optString("texture", "plain"),
+                    {
+                        when (it) {
+                            "plain" -> tr(R.string.texture_plain)
+                            "leaf" -> tr(R.string.texture_leaf)
+                            "crystal" -> tr(R.string.texture_crystal)
+                            "pearl" -> tr(R.string.texture_pearl)
+                            else -> tr(R.string.texture_stitch)
+                        }
+                    },
+                    Modifier.weight(1f),
+                ) { value ->
+                    changeCell { it.getJSONObject(editField).put("texture", value) }
+                }
+                Picker(
+                    linePalettes.keys.toList(),
+                    linePalettes.entries
+                        .firstOrNull {
+                            JSONArray(it.value).toString() ==
+                                chart.optJSONArray("colors")?.toString()
+                        }
+                        ?.key ?: "palette",
+                    { paletteName(it) },
+                    Modifier.weight(1f),
+                ) { name ->
+                    changeCell {
+                        it.getJSONObject(editField)
+                            .put("colors", JSONArray(linePalettes.getValue(name)))
+                    }
+                }
+                Picker(
+                    listOf("2", "4", "6", "8"),
+                    "width",
+                    { if (it == "width") tr(R.string.line_width) else "$it px" },
+                    Modifier.weight(1f),
+                ) { value ->
+                    changeCell {
+                        it.getJSONObject(editField).put("lineWidth", value.toInt())
+                    }
+                }
+            }
+            TextButton(
+                onClick = { onCatalog("visualizations") },
+                modifier = Modifier.align(Alignment.CenterHorizontally).height(48.dp),
+            ) {
+                Icon(Icons.Outlined.AutoGraph, null, Modifier.size(17.dp), tint = Ink)
+                Text(tr(R.string.visualizations_catalog), color = Ink, fontSize = 14.sp)
+            }
+            TextButton(
+                onClick = { onCatalog("textures") },
+                modifier = Modifier.align(Alignment.CenterHorizontally).height(40.dp),
+            ) {
+                Icon(Icons.Outlined.Texture, null, Modifier.size(17.dp), tint = Ink)
+                Text(tr(R.string.textures_catalog), color = Ink, fontSize = 14.sp)
+            }
+            TextButton(
+                onClick = { onCatalog("stickers") },
+                modifier = Modifier.align(Alignment.CenterHorizontally).height(40.dp),
+            ) {
+                Icon(Icons.Outlined.StickyNote2, null, Modifier.size(17.dp), tint = Ink)
+                Text(tr(R.string.stickers_catalog), color = Ink, fontSize = 14.sp)
+            }
+            TextButton(
+                onClick = { onCatalog("chart-effects") },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(17.dp), tint = Ink)
+                Text(tr(R.string.chart_effects), color = Ink, fontSize = 14.sp)
+            }
+            if (chart.has("effects"))
+                TextButton(
+                    onClick = {
+                        changeCell { it.getJSONObject(editField).remove("effects") }
+                    }
+                ) {
+                    Text(tr(R.string.remove_effects))
+                }
+            if (!cell.has("miniChart"))
+                listOf(
+                        "vertical" to tr(R.string.split_vertical),
+                        "horizontal" to tr(R.string.split_horizontal),
+                    )
+                    .forEach { (axis, label) ->
+                        TextButton(
+                            onClick = { onSplit(axis) },
+                            modifier =
+                                Modifier.align(Alignment.CenterHorizontally)
+                                    .height(40.dp)
+                                    .height(40.dp),
+                        ) {
+                            Text(label, color = Ink, fontSize = 14.sp)
+                        }
+                    }
+            if (cell.has("miniChart")) {
+                Text(tr(R.string.split_orientation), fontSize = 12.sp)
+                Row {
+                    listOf(
+                            "vertical" to tr(R.string.vertical),
+                            "horizontal" to tr(R.string.horizontal),
+                        )
+                        .forEach { (axis, label) ->
+                            TextButton(onClick = { changeCell { it.put("split", axis) } }) {
+                                Text(label)
+                            }
+                        }
+                }
+                Slider(
+                    cell.optInt("splitRatio", 50).toFloat(),
+                    { ratio -> changeCell { it.put("splitRatio", ratio.toInt()) } },
+                    valueRange = 25f..75f,
+                )
+            }
+            if (cell.has("miniChart"))
+                TextButton(
+                    onClick = {
+                        changeCell {
+                            it.remove("miniChart")
+                            it.put("split", "none")
+                        }
+                        onDismiss()
+                    }
+                ) {
+                    Text(tr(R.string.remove_split))
+                }
+            TextButton(
+                onClick = { changeCell { it.getJSONObject(editField).remove("stickers") } }
+            ) {
+                Text(tr(R.string.random_stickers))
+            }
+            if ((chart.optJSONArray("stickers")?.length() ?: 0) > 0)
+                TextButton(
+                    onClick = {
+                        changeCell {
+                            it.getJSONObject(editField).put("stickers", JSONArray())
+                        }
+                    }
+                ) {
+                    Text(tr(R.string.remove_stickers))
+                }
+            if (chart.has("textureId"))
+                TextButton(
+                    onClick = {
+                        changeCell {
+                            it.getJSONObject(editField).remove("textureId")
+                            it.getJSONObject(editField).remove("textureMode")
+                        }
+                    }
+                ) {
+                    Text(tr(R.string.remove_texture))
+                }
+            if ((chart.optJSONArray("stickers")?.length() ?: 0) > 0)
+                TextButton(onClick = { showStickerPosition = !showStickerPosition }) {
+                    Text(tr(R.string.sticker_position))
+                }
+            if (
+                showStickerPosition && (chart.optJSONArray("stickers")?.length() ?: 0) > 0
+            ) {
+                val stickerIndex = chart.getJSONArray("stickers").length() - 1
+                val sticker = chart.getJSONArray("stickers").getJSONObject(stickerIndex)
+                Text(tr(R.string.sticker_position), fontSize = 12.sp)
+                Picker(
+                    listOf("free", "high", "low", "latest"),
+                    sticker.optString("anchor", "free"),
+                    { anchorLabel(it) },
+                ) { anchor ->
+                    changeCell {
+                        it.getJSONObject(editField)
+                            .getJSONArray("stickers")
+                            .getJSONObject(stickerIndex)
+                            .put("anchor", anchor)
+                    }
+                }
+                Text(tr(R.string.sticker_size), fontSize = 12.sp)
+                Slider(
+                    sticker.optDouble("scale", 1.0).toFloat(),
+                    { size ->
+                        changeCell {
+                            it.getJSONObject(editField)
+                                .getJSONArray("stickers")
+                                .getJSONObject(stickerIndex)
+                                .put("scale", size.toDouble())
+                        }
+                    },
+                    valueRange = .5f..3f,
+                )
+                Slider(
+                    sticker.optDouble("x", .8).toFloat(),
+                    { value ->
+                        changeCell {
+                            it.getJSONObject(editField)
+                                .getJSONArray("stickers")
+                                .getJSONObject(stickerIndex)
+                                .put("anchor", "free")
+                                .put("x", value.toDouble())
+                        }
+                    },
+                    valueRange = 0f..1f,
+                )
+                Slider(
+                    sticker.optDouble("y", .25).toFloat(),
+                    { value ->
+                        changeCell {
+                            it.getJSONObject(editField)
+                                .getJSONArray("stickers")
+                                .getJSONObject(stickerIndex)
+                                .put("anchor", "free")
+                                .put("y", value.toDouble())
+                        }
+                    },
+                    valueRange = 0f..1f,
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().height(52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Outlined.ChevronLeft, tr(R.string.close))
+                }
+                Text(tr(R.string.reuse_panel), Modifier.weight(1f), fontSize = 14.sp)
+                FilledIconButton(
+                    onClick = onDismiss,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
+                ) {
+                    Icon(Icons.Outlined.Check, tr(R.string.apply), tint = Color.White)
+                }
+            }
+        }
+    }
+}

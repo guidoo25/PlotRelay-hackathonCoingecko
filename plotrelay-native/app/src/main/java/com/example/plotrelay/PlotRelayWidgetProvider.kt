@@ -5,20 +5,26 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.net.Uri
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import java.io.File
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
+import org.json.JSONObject
 
 class PlotRelayWidgetProvider : AppWidgetProvider() {
 
@@ -30,8 +36,8 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) {
-            val oneTime = OneTimeWorkRequestBuilder<PlotRelayPriceWorker>().build()
-            WorkManager.getInstance(context).enqueue(oneTime)
+            val id = intent.getIntExtra(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            if (id in WidgetPanels.ids(context)) refresh(context, id)
         }
     }
 
@@ -42,13 +48,30 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
     ) {
         schedulePeriodicRefresh(context)
         val localized = LanguageSettings.context(context)
-        val widgetData = context.getSharedPreferences("PlotRelayWidget", Context.MODE_PRIVATE)
-
-        val panelId = widgetData.getString("panel_id", null)
-        val imagePath = widgetData.getString("panel_image", null)
-        val bitmap = imagePath?.let { decodeScaledBitmap(it, maxDim = 960) }
+        WidgetPanels.migrate(context)
 
         for (appWidgetId in appWidgetIds) {
+            val widgetData = WidgetPanels.preferences(context, appWidgetId)
+            val panelId = widgetData.getString("panel_id", null)
+            val imagePath = widgetData.getString("panel_image", null)
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val landscape =
+                context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val width =
+                options.getInt(
+                    if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                    else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+                )
+            val height =
+                options.getInt(
+                    if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                    else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                )
+            val spec =
+                widgetData.getString("panel_spec", null)?.let {
+                    runCatching { JSONObject(it) }.getOrNull()
+                }
+            val bitmap = imagePath?.let { decodeWidgetImage(it, spec, width, height) }
             val views =
                 RemoteViews(context.packageName, R.layout.plotrelay_widget).apply {
                     setTextViewText(R.id.widget_empty, localized.getString(R.string.widget_empty))
@@ -89,6 +112,7 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
                     val refreshIntent =
                         Intent(context, PlotRelayWidgetProvider::class.java).apply {
                             action = ACTION_REFRESH
+                            putExtra(WidgetPanels.ID, appWidgetId)
                         }
                     val refreshPending =
                         PendingIntent.getBroadcast(
@@ -103,6 +127,26 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        onUpdate(context, appWidgetManager, intArrayOf(appWidgetId))
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        for (id in appWidgetIds) {
+            WorkManager.getInstance(context).cancelUniqueWork(refreshWorkName(id))
+            WidgetPanels.remove(context, id)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
     private fun schedulePeriodicRefresh(context: Context) {
         val constraints =
             Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -114,21 +158,88 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
             .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
     }
 
-    private fun decodeScaledBitmap(path: String, maxDim: Int): Bitmap? {
-        val file = File(path)
-        if (!file.exists()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val largest = max(bounds.outWidth, bounds.outHeight)
-        var sampleSize = 1
-        while (largest / sampleSize > maxDim) {
-            sampleSize *= 2
-        }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        return BitmapFactory.decodeFile(file.absolutePath, opts)
-    }
-
     companion object {
+        internal fun visibleMosaicHeight(spec: JSONObject?, widthDp: Int, heightDp: Int): Int? {
+            val blocks = spec?.optJSONArray("blocks") ?: return null
+            val grid = blocks.optJSONObject(0)?.takeIf { it.optString("mode") == MosaicGrid.MODE }
+            val bottoms = when {
+                grid != null -> MosaicGrid.visibleBottoms(grid)
+                blocks.length() > 1 -> PlotRelayMosaicRenderer.blockBottoms(blocks)
+                else -> return null
+            }
+            if (bottoms.isEmpty()) return null
+            val space =
+                if (widthDp > 0 && heightDp > 0) {
+                    PlotRelayMosaicRenderer.MOSAIC_WIDTH.toFloat() * heightDp / widthDp
+                } else 0f
+            return bottoms.lastOrNull { it <= space } ?: bottoms.first()
+        }
+
+        internal fun decodeWidgetImage(
+            path: String,
+            spec: JSONObject?,
+            widthDp: Int = 0,
+            heightDp: Int = 0,
+        ): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) return null
+            val visibleHeight =
+                visibleMosaicHeight(spec, widthDp, heightDp)?.coerceAtMost(height) ?: height
+            val options = BitmapFactory.Options()
+            while (max(width, visibleHeight) / options.inSampleSize.coerceAtLeast(1) > 1920) {
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+            val bitmap =
+                if (visibleHeight < height) {
+                    decodeTopRegion(path, width, visibleHeight, options)
+                } else BitmapFactory.decodeFile(path, options)
+            if (bitmap == null) return null
+            val largest = max(bitmap.width, bitmap.height)
+            if (largest <= 960) return bitmap
+            val scale = 960f / largest
+            return Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+                .also { if (it !== bitmap) bitmap.recycle() }
+        }
+
+        @Suppress("DEPRECATION")
+        private fun decodeTopRegion(
+            path: String,
+            width: Int,
+            height: Int,
+            options: BitmapFactory.Options,
+        ): Bitmap? =
+            runCatching {
+                    val decoder = BitmapRegionDecoder.newInstance(path, false) ?: return null
+                    try {
+                        decoder.decodeRegion(Rect(0, 0, width, height), options)
+                    } finally {
+                        decoder.recycle()
+                    }
+                }
+                .getOrNull()
+
+        private fun refreshWorkName(id: Int) = "plotrelay_widget_refresh_$id"
+
+        internal fun refresh(context: Context, id: Int) {
+            val work =
+                OneTimeWorkRequestBuilder<PlotRelayPriceWorker>()
+                    .setInputData(workDataOf(WidgetPanels.ID to id))
+                    .setConstraints(
+                        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                    )
+                    .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(refreshWorkName(id), ExistingWorkPolicy.KEEP, work)
+        }
+
         private const val ACTION_REFRESH = "com.example.plotrelay.ACTION_REFRESH_WIDGET"
         private const val WORK_NAME = "plotrelay_widget_price_sync"
     }

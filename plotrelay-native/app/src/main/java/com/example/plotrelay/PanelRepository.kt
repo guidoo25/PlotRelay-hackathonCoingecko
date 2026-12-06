@@ -70,9 +70,9 @@ class PanelRepository(private val context: Context) {
         single: Boolean = false,
         width: Int = 640,
         height: Int = 520,
-        cacheForWidget: Boolean = false,
+        onWidgetMarketData: ((JSONObject) -> Unit)? = null,
     ): Bitmap? {
-        val renderer = prepareRenderer(spec, single, cacheForWidget)
+        val renderer = prepareRenderer(spec, single, onWidgetMarketData)
         val charts = spec.optJSONArray("charts")?.objects().orEmpty()
         return withContext(Dispatchers.Default) {
             if (single && charts.isNotEmpty())
@@ -83,21 +83,30 @@ class PanelRepository(private val context: Context) {
 
     suspend fun catalog(kind: String): List<JSONObject> =
         withContext(Dispatchers.IO) {
-            runCatching { rows(kind) }
-                .getOrElse {
-                    context.assets.open("$kind-catalog.json").bufferedReader().use {
-                        JSONArray(it.readText()).objects()
-                    }
-                }
+            if (kind == "visualizations") {
+                // Each visualization needs a matching renderer or asset in this APK.
+                bundledCatalog(kind)
+            } else {
+                runCatching { rows(kind) }.getOrElse { bundledCatalog(kind) }
+            }
+        }
+
+    private fun bundledCatalog(kind: String): List<JSONObject> =
+        context.assets.open("$kind-catalog.json").bufferedReader().use {
+            JSONArray(it.readText()).objects()
         }
 
     suspend fun prepareRenderer(
         spec: JSONObject,
         single: Boolean = false,
-        cacheForWidget: Boolean = false,
+        onWidgetMarketData: ((JSONObject) -> Unit)? = null,
     ): PlotRelayMosaicRenderer =
         withContext(Dispatchers.IO) {
-            val charts = spec.optJSONArray("charts")?.objects().orEmpty()
+            val charts = layout(spec).objects().flatMap { block ->
+                block.optJSONArray("cells")?.objects().orEmpty().flatMap { cell ->
+                    listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart"))
+                }
+            }
             val candles = mutableMapOf<String, List<DoubleArray>>()
             val comparisons = mutableMapOf<String, JSONObject>()
             if (!preview)
@@ -141,6 +150,11 @@ class PanelRepository(private val context: Context) {
                 for (pool in charts.map { it.optString("pool") }.distinct()) comparisons[pool] =
                     JSONObject()
                         .put("reserve_in_usd", "48920410")
+                        .put(
+                            "transactions",
+                            JSONObject()
+                                .put("h24", JSONObject().put("buys", 1240).put("sells", 760)),
+                        )
                         .put("volume_usd", JSONObject().put("h24", "192450800"))
             val stickerCatalog =
                 context.assets.open("stickers-catalog.json").bufferedReader().use {
@@ -197,25 +211,18 @@ class PanelRepository(private val context: Context) {
                             .getOrNull()
                 image?.let { images["tex:$texture"] = it }
             }
-            if (cacheForWidget) {
+            BalanceFrames.load(context, charts, comparisons, images)
+            WidgetVisualizations.load(context, charts, images)
+            if (onWidgetMarketData != null) {
                 val candleJson = JSONObject()
                 candles.forEach { (pool, rows) ->
                     candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))
                 }
                 val compareJson = JSONObject()
                 comparisons.forEach { (pool, attrs) -> compareJson.put(pool, attrs) }
-                val prefs = context.getSharedPreferences("PlotRelayWidget", Context.MODE_PRIVATE)
-                prefs
-                    .edit()
-                    .putString(
-                        "panel_market_data",
-                        JSONObject()
-                            .put("candles", candleJson)
-                            .put("comparisons", compareJson)
-                            .toString(),
-                    )
-                    .putString("panel_cache_id", prefs.getString("panel_id", null))
-                    .commit()
+                onWidgetMarketData(
+                    JSONObject().put("candles", candleJson).put("comparisons", compareJson)
+                )
             }
             val renderer =
                 PlotRelayMosaicRenderer(

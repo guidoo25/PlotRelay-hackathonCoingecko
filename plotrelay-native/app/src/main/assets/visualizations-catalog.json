@@ -1,0 +1,75 @@
+[
+  {
+    "id": "balance-v1",
+    "label": "Balanza animada",
+    "labelEn": "Animated balance",
+    "assetUrl": "visualization-assets/balance-v1.riv",
+    "thumbnailUrl": "visualization-assets/balance-v1.png",
+    "metric": "transactions.h24",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "prism-yield-v1",
+    "label": "Prisma de yield",
+    "labelEn": "Yield prism",
+    "assetUrl": "visualization-assets/prism-yield-v1.riv",
+    "thumbnailUrl": "visualization-assets/prism-yield-v1.png",
+    "metric": "transactions.h24",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "orbit-assets-v1",
+    "label": "Órbita de activos",
+    "labelEn": "Asset orbit",
+    "assetUrl": "visualization-assets/orbit-assets-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-assets-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "orbit-multi-v1",
+    "label": "Constelación",
+    "labelEn": "Constellation",
+    "assetUrl": "visualization-assets/orbit-multi-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-multi-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "orbit-halo-v1",
+    "label": "Halo",
+    "labelEn": "Halo",
+    "assetUrl": "visualization-assets/orbit-halo-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-halo-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "orbit-radar-v1",
+    "label": "Radar de cartera",
+    "labelEn": "Portfolio radar",
+    "assetUrl": "visualization-assets/orbit-radar-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-radar-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "portfolio-honeycomb-v2",
+    "label": "Panal de cartera",
+    "labelEn": "Portfolio honeycomb",
+    "assetUrl": "visualization-assets/portfolio-honeycomb-v2.riv",
+    "thumbnailUrl": "visualization-assets/portfolio-honeycomb-v2.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "classic",
+    "label": "Clásica",
+    "labelEn": "Classic",
+    "assetUrl": "sticker-assets/chart-up-v1.png",
+    "thumbnailUrl": "sticker-assets/chart-up-v1.png",
+    "engine": "native"
+  }
+]

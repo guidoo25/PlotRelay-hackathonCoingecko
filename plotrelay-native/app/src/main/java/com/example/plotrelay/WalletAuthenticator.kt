@@ -1,0 +1,60 @@
+package com.example.plotrelay
+
+import android.net.Uri
+import android.content.Context
+import android.util.Base64
+import com.funkatronics.encoders.Base58
+import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
+import com.solana.mobilewalletadapter.clientlib.ConnectionIdentity
+import com.solana.mobilewalletadapter.clientlib.MobileWalletAdapter
+import com.solana.mobilewalletadapter.clientlib.TransactionResult
+import org.json.JSONObject
+
+internal class WalletAuthenticator {
+    private val wallet =
+        MobileWalletAdapter(
+            connectionIdentity =
+                ConnectionIdentity(
+                    identityUri = Uri.parse("https://plotrelay.app"),
+                    iconUri = Uri.parse("favicon.ico"),
+                    identityName = "PlotRelay",
+                )
+        )
+    suspend fun authenticate(
+        context: Context,
+        sender: ActivityResultSender,
+        repository: PanelRepository,
+    ): JSONObject {
+        var session: JSONObject? = null
+        val result =
+            wallet.transact(sender) { auth ->
+                val account = auth.accounts.first().publicKey
+                val challenge =
+                    repository.request(
+                        "auth/challenge",
+                        "POST",
+                        JSONObject().put("wallet", Base58.encodeToString(account)),
+                    ) as JSONObject
+                val signed =
+                    signMessagesDetached(
+                        arrayOf(challenge.getString("message").toByteArray()),
+                        arrayOf(account),
+                    )
+                val signature = signed.messages.first().signatures.first()
+                session =
+                    repository.request(
+                        "auth/verify",
+                        "POST",
+                        JSONObject()
+                            .put("challengeId", challenge.getString("challengeId"))
+                            .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP)),
+                    ) as JSONObject
+            }
+        return when (result) {
+            is TransactionResult.Success -> checkNotNull(session)
+            is TransactionResult.NoWalletFound ->
+                error(Intl.text(context, R.string.wallet_missing))
+            is TransactionResult.Failure -> throw result.e
+        }
+    }
+}

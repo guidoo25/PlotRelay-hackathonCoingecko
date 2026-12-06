@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets } from './styles';
 
 class Sticker {
@@ -22,6 +22,11 @@ class MoodStickers {
 }
 
 export class Chart {
+  @IsOptional() @IsIn(['classic', 'balance-v1', 'prism-yield-v1', 'orbit-assets-v1', 'orbit-multi-v1', 'orbit-halo-v1', 'orbit-radar-v1', 'portfolio-honeycomb-v2']) visualization?: string;
+  @IsOptional() @IsNumber() @Min(0) @Max(100) stakingProgress?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(100000) stakingDays?: number;
+  @IsOptional() @IsNumber() @Min(0) @Max(1000000000) stakingRewardsSol?: number;
+  @IsOptional() @IsBoolean() isUnstaking?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(3) @ValidateNested({ each: true }) @Type(() => ChartEffect)
   effects?: ChartEffect[];
   @IsOptional() @IsIn(['line', 'area', 'bars']) chartType?: string;
@@ -51,11 +56,20 @@ export const MOSAIC_MODES = [
   'asymLeft2',
   'asymRight2',
   'full1',
+  'grid',
 ] as const;
+
+export class MosaicPlacement {
+  @IsInt() @Min(0) @Max(3) x!: number;
+  @IsInt() @Min(0) @Max(3) y!: number;
+  @IsInt() @Min(1) @Max(4) width!: number;
+  @IsInt() @Min(1) @Max(4) height!: number;
+}
 
 export class MosaicCell {
   @IsString() @MaxLength(64) id!: string;
   @IsInt() @Min(1) @Max(2) span!: number;
+  @IsOptional() @ValidateNested() @Type(() => MosaicPlacement) placement?: MosaicPlacement;
   @IsIn(['none', 'horizontal', 'vertical']) split!: string;
   @IsOptional() @IsInt() @Min(25) @Max(75) splitRatio?: number;
   @IsDefined() @ValidateNested() @Type(() => Chart) chart!: Chart;
@@ -65,7 +79,7 @@ export class MosaicCell {
 export class MosaicBlock {
   @IsString() @MaxLength(64) id!: string;
   @IsIn(MOSAIC_MODES) mode!: string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(4) @ValidateNested({ each: true }) @Type(() => MosaicCell)
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => MosaicCell)
   cells!: MosaicCell[];
 }
 

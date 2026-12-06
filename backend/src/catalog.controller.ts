@@ -5,6 +5,9 @@ import { mosaicTemplates, presets } from './styles';
 
 @Controller()
 export class CatalogController {
+  @Get('visualizations') async visualizations() {
+    return JSON.parse(await readFile(join(__dirname, '../visualizations/catalog.json'), 'utf8'));
+  }
   @Get('chart-effects') effects() {
     return [
       { id: 'fire', label: 'Fuego en máximos', labelEn: 'Fire at highs', category: 'effects', suggestedAnchor: 'high', assetUrl: 'sticker-assets/flame-v1.png', thumbnailUrl: 'sticker-assets/flame-v1.png' },
