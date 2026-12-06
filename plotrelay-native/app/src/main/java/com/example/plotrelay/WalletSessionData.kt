@@ -1,0 +1,85 @@
+package com.example.plotrelay
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+internal class WalletSessionData(private val repository: PanelRepository) {
+    private val wallets = LruCache<String, JSONObject>(12)
+    private val candles = LruCache<String, List<DoubleArray>>(72)
+    private val icons = LruCache<String, ByteArray>(120)
+    private val walletLock = Mutex()
+    private val candleLock = Mutex()
+    private val iconLock = Mutex()
+
+    suspend fun wallet(address: String): JSONObject = walletLock.withLock {
+        val key = "${repository.base}:$address"
+        wallets[key] ?: repository.json("market/wallets/${PanelRepository.encode(address)}")
+            .getJSONObject("data").getJSONObject("attributes")
+            .put("wallet_address", address).also { wallets.put(key, it) }
+    }
+
+    suspend fun tokenCandles(mint: String): List<DoubleArray> = candleLock.withLock {
+        val key = "${repository.base}:$mint"
+        candles[key] ?: repository.marketCandles("market/tokens/${PanelRepository.encode(mint)}/ohlcv")
+            .also { if (it.isNotEmpty()) candles.put(key, it) }
+    }
+
+    suspend fun icon(asset: JSONObject): ByteArray? {
+        val url = runCatching { URL(asset.optString("image_url")) }.getOrNull() ?: return null
+        if (url.protocol != "https" || url.host !in setOf("coin-images.coingecko.com", "assets.coingecko.com")) return null
+        val key = url.toExternalForm()
+        return iconLock.withLock {
+            val bytes = icons[key] ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = url.openConnection() as HttpURLConnection
+                    connection.instanceFollowRedirects = false
+                    connection.connectTimeout = 4500
+                    connection.readTimeout = 4500
+                    try {
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(256 * 1024 + 1)
+                            var size = 0
+                            while (size < buffer.size) {
+                                val read = input.read(buffer, size, buffer.size - size)
+                                if (read < 0) break
+                                size += read
+                            }
+                            if (size < buffer.size) buffer.copyOf(size) else ByteArray(0)
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                }.getOrElse { ByteArray(0) }
+            }.also { icons.put(key, it) }
+            bytes.takeIf { it.isNotEmpty() }
+        }
+    }
+}
+
+@Composable
+internal fun WalletTokenIcon(data: WalletSessionData, asset: JSONObject) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, asset.optString("image_url"), data) {
+        value = data.icon(asset)?.let { bytes ->
+            withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+        }
+    }
+    val modifier = Modifier.size(28.dp).clip(CircleShape)
+    val image = bitmap
+    if (image != null) Image(image.asImageBitmap(), null, modifier)
+    else androidx.compose.foundation.layout.Box(modifier)
+}

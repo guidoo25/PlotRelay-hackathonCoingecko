@@ -5,9 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,11 +35,13 @@ internal fun MosaicGridEditor(
     grid: JSONObject,
     repository: PanelRepository,
     adjusting: Boolean,
-    onEdit: (Int, String) -> Unit,
+    pieceTools: @Composable BoxScope.(Int, JSONObject) -> Unit,
     onResize: (JSONObject) -> Unit,
     selectedIndex: Int = 0,
-    onSelect: (Int) -> Unit = {},
+    onSelect: (Int, String) -> Unit = { _, _ -> },
     moving: Boolean = false,
+    vacancy: MosaicPlacement?,
+    onAdd: () -> Unit,
 ) {
     val cells = grid.getJSONArray("cells").objects()
     val placements = cells.map { checkNotNull(MosaicGrid.placement(it)) }
@@ -44,6 +50,7 @@ internal fun MosaicGridEditor(
         mutableStateOf<MosaicPlacement?>(null)
     }
     val finishChange by rememberUpdatedState(onResize)
+    val selectChart by rememberUpdatedState(onSelect)
     fun save(index: Int, position: MosaicPlacement) {
         finishChange(grid.copyJson().apply {
             getJSONArray("cells").getJSONObject(index).put("placement", position.json())
@@ -68,7 +75,7 @@ internal fun MosaicGridEditor(
         val rowHeight =
             maxWidth * (MosaicGrid.ROW_HEIGHT.toFloat() / PlotRelayMosaicRenderer.MOSAIC_WIDTH)
         val rows = MosaicGrid.rowCount(boxes)
-        val height = rowHeight * if (adjusting) 4 else rows
+        val height = rowHeight * if (adjusting) 4 else maxOf(rows, vacancy?.bottom ?: 0)
         val density = LocalDensity.current
         val stepX = with(density) { columnWidth.toPx() }
         val stepY = with(density) { rowHeight.toPx() }
@@ -127,44 +134,14 @@ internal fun MosaicGridEditor(
                     Modifier.offset(columnWidth * box.x, rowHeight * box.y)
                         .size(columnWidth * box.width, rowHeight * box.height)
                         .then(moveModifier)
-                        .then(if (adjusting) Modifier.clickable { onSelect(index) } else Modifier)
                         .then(
                             if (active) Modifier.border(2.dp, Violet, RoundedCornerShape(10.dp))
                             else Modifier
                         )
                 ) {
-                    if (!adjusting) {
-                        val cell = cells[index]
-                        val ratio = cell.optInt("splitRatio", 50).coerceIn(25, 75) / 100f
-                        if (!cell.has("miniChart")) {
-                            Box(Modifier.fillMaxSize().clickable { onEdit(index, "chart") })
-                        } else if (cell.optString("split") == "horizontal") {
-                            Row(Modifier.fillMaxSize()) {
-                                Box(
-                                    Modifier.weight(ratio).fillMaxHeight().clickable {
-                                        onEdit(index, "chart")
-                                    }
-                                )
-                                Box(
-                                    Modifier.weight(1 - ratio).fillMaxHeight().clickable {
-                                        onEdit(index, "miniChart")
-                                    }
-                                )
-                            }
-                        } else {
-                            Column(Modifier.fillMaxSize()) {
-                                Box(
-                                    Modifier.weight(ratio).fillMaxWidth().clickable {
-                                        onEdit(index, "chart")
-                                    }
-                                )
-                                Box(
-                                    Modifier.weight(1 - ratio).fillMaxWidth().clickable {
-                                        onEdit(index, "miniChart")
-                                    }
-                                )
-                            }
-                        }
+                    if (!adjusting) pieceTools(index, cells[index])
+                    else if (!active || !moving) {
+                        PieceTapAreas(cells[index]) { field -> onSelect(index, field) }
                     }
                     if (active && !moving) {
                         val resizeLabel = tr(R.string.mosaic_resize_handle)
@@ -206,6 +183,14 @@ internal fun MosaicGridEditor(
                                                                 true
                                                             }
                                                     }
+                                        }
+                                        .pointerInput(index, left, top, cells[index].toString()) {
+                                            detectTapGestures {
+                                                val cell = cells[index]
+                                                val second = cell.has("miniChart") &&
+                                                    if (cell.optString("split") == "horizontal") !left else !top
+                                                selectChart(index, if (second) "miniChart" else "chart")
+                                            }
                                         }
                                         .pointerInput(
                                             grid.toString(),
@@ -249,6 +234,15 @@ internal fun MosaicGridEditor(
                             }
                         }
                     }
+                }
+            }
+            vacancy?.let { space ->
+                Box(Modifier.offset(columnWidth * space.x, rowHeight * space.y)
+                    .size(columnWidth * space.width, rowHeight * space.height)
+                    .clickable(onClick = onAdd), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Outlined.Add, tr(R.string.mosaic_add_piece), tint = Ink,
+                    )
                 }
             }
         }

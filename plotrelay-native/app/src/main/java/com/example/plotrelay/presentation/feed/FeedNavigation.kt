@@ -1,7 +1,9 @@
 package com.example.plotrelay
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,60 +23,63 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun FloatingNavigation(state: PanelState, bloc: PanelBloc, modifier: Modifier) {
     Surface(
-        modifier.padding(horizontal = 14.dp, vertical = 12.dp).animateContentSize()
-            .fillMaxWidth().height(64.dp),
+        modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .widthIn(max = 520.dp).fillMaxWidth().height(64.dp),
         shape = RoundedCornerShape(36.dp),
-        color = Color.White,
-        shadowElevation = 12.dp,
+        color = Color.White.copy(alpha = .97f),
+        border = BorderStroke(1.dp, Ink.copy(alpha = .06f)),
+        shadowElevation = 8.dp,
     ) {
-        if (state.route == "editor")
-            Row(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { bloc.dispatch(PanelEvent.Load("home")) }) {
-                    Icon(Icons.Outlined.ChevronLeft, tr(R.string.back))
-                }
-                Text(
-                    if (state.selected != null) tr(R.string.reuse_panel)
-                    else tr(R.string.create_panel),
-                    Modifier.weight(1f),
-                    fontSize = 14.sp,
-                )
-                FilledIconButton(
-                    onClick = { bloc.dispatch(PanelEvent.Publish) },
-                    enabled = !state.busy,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
+        Crossfade(state.route == "editor", animationSpec = tween(220), label = "navigation actions") { editing ->
+            if (editing)
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Check, tr(R.string.publish), tint = Color.White)
+                    IconButton(onClick = { bloc.dispatch(PanelEvent.Load("home")) }) {
+                        Icon(Icons.Outlined.ChevronLeft, tr(R.string.back))
+                    }
+                    Text(
+                        if (state.selected != null) tr(R.string.reuse_panel)
+                        else tr(R.string.create_panel),
+                        Modifier.weight(1f),
+                        fontSize = 14.sp,
+                    )
+                    FilledIconButton(
+                        onClick = { bloc.dispatch(PanelEvent.Publish) },
+                        enabled = !state.busy,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
+                    ) {
+                        Icon(Icons.Outlined.Check, tr(R.string.publish), tint = Color.White)
+                    }
                 }
-            }
-        else
-            Row(
-                Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("home" to Icons.Outlined.Home, "saved" to Icons.Outlined.BookmarkBorder)
-                    .forEach { (tab, icon) -> NavItem(tab, icon, state, bloc) }
-                FilledIconButton(
-                    onClick = {
-                        bloc.dispatch(PanelEvent.Draft(PanelRepository.starter(), ""))
-                        bloc.dispatch(PanelEvent.Navigate("editor"))
-                    },
-                    modifier = Modifier.size(46.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
+            else
+                Row(
+                    Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Outlined.Add, tr(R.string.create_panel), tint = Color.White)
+                    listOf("home" to Icons.Outlined.Home, "saved" to Icons.Outlined.BookmarkBorder)
+                        .forEach { (tab, icon) -> NavItem(tab, icon, state, bloc) }
+                    FilledIconButton(
+                        onClick = {
+                            bloc.dispatch(PanelEvent.Draft(PanelRepository.starter(), ""))
+                            bloc.dispatch(PanelEvent.Navigate("editor"))
+                        },
+                        modifier = Modifier.size(46.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Ink),
+                    ) {
+                        Icon(Icons.Outlined.Add, tr(R.string.create_panel), tint = Color.White)
+                    }
+                    NavItem("explore", Icons.Outlined.Hexagon, state, bloc)
+                    Box(
+                        Modifier.size(48.dp).clickable { bloc.dispatch(PanelEvent.Load("profile")) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Avatar(state.profile?.optString("name") ?: "PH", 30)
+                    }
                 }
-                NavItem("explore", Icons.Outlined.Hexagon, state, bloc)
-                Box(
-                    Modifier.size(48.dp).clickable { bloc.dispatch(PanelEvent.Load("profile")) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Avatar(state.profile?.optString("name") ?: "PH", 30)
-                }
-            }
+        }
     }
 }
 

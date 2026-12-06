@@ -13,6 +13,7 @@ import app.rive.ViewModelInstance
 import app.rive.ViewModelSource
 import app.rive.core.CommandQueue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -24,7 +25,8 @@ class RiveMotionAuditTest {
     @Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
     @Test
     fun publishedFilesHaveTheExpectedMotion(): Unit = runBlocking {
-        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val assets = instrumentation.context.assets
         val scenes =
             listOf(
                 listOf("orbit-assets-v1", "AssetOrbit", "Orbit", "true"),
@@ -33,12 +35,15 @@ class RiveMotionAuditTest {
                 listOf("orbit-radar-v1", "Sonar Radar", "Radar", "true"),
                 listOf("prism-yield-v1", "PrismaYield", "Prism motion", "true"),
                 listOf("portfolio-honeycomb-v2", "Voronoi Modular", "Mosaic", "true"),
+                listOf("pnl-two-layer-tide-v1", "Two Layer Tide", "Tide motion", "true"),
             )
         val worker = CommandQueue()
         try {
             for ((id, artboardName, machineName, expected) in scenes) {
                 withTimeout(20_000) {
-                    val bytes = assets.open("$id.riv").use { it.readBytes() }
+                    val isPnlTide = id == "pnl-two-layer-tide-v1"
+                    val source = if (isPnlTide) instrumentation.targetContext.assets else assets
+                    val bytes = source.open("$id.riv").use { it.readBytes() }
                     RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
                         Artboard.create(file, artboardName).use { artboard ->
                             StateMachine.create(artboard, machineName).use { machine ->
@@ -49,6 +54,17 @@ class RiveMotionAuditTest {
                                     )
                                     .use { model ->
                                         machine.bindViewModels(model, emptyMap())
+                                        if (isPnlTide) {
+                                            val values = mapOf(
+                                                "netAmount" to "+\$42.50",
+                                                "realizedAmount" to "+\$100.00",
+                                                "unrealizedAmount" to "−\$57.50",
+                                            )
+                                            values.forEach { (property, value) ->
+                                                model.setString(property, value)
+                                                assertEquals(value, model.getStringFlow(property).first())
+                                            }
+                                        }
                                         SoftwareRenderBuffer(480, 480, worker).use { buffer ->
                                             val first =
                                                 Bitmap.createBitmap(

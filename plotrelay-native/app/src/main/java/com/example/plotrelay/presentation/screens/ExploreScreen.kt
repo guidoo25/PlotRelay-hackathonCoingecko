@@ -26,6 +26,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
     var posts by remember { mutableStateOf(state.posts) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(query, category) {
+        if (category == 5) return@LaunchedEffect
         kotlinx.coroutines.delay(300)
         if (category == 4) bloc.dispatch(PanelEvent.Load("explore", query))
         else if (state.demo)
@@ -42,7 +43,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        if (category != 5) item {
             OutlinedTextField(
                 query,
                 { query = it.take(100) },
@@ -63,7 +64,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
             androidx.compose.foundation.lazy.LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(5) { index ->
+                items(listOf(0, 5, 1, 2, 3, 4)) { index ->
                     val label =
                         listOf(
                             tr(R.string.filter_all),
@@ -71,6 +72,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
                             tr(R.string.metric_volume),
                             tr(R.string.filter_liquidity),
                             tr(R.string.filter_pools),
+                            tr(R.string.explore_wallet),
                         )[index]
                     Surface(
                         onClick = { category = index },
@@ -89,7 +91,8 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        if (category == 4)
+        if (category == 5) walletExplorer(bloc)
+        else if (category == 4)
             items(state.pools) { pool ->
                 val attrs = pool.optJSONObject("attributes") ?: pool
                 Surface(

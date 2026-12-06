@@ -33,7 +33,9 @@ internal fun PlotRelayMosaicRenderer.drawChartCard(canvas: Canvas, chart: JSONOb
     val pool = chart.optString("pool", "")
     val colors = resolveColors(chart)
     val label = metricLabel(metric)
-    val shortPool = if (pool.length > 10) "${pool.take(4)}…${pool.takeLast(4)}" else pool
+    val shortPool = chart.optString("tokenSymbol").ifBlank {
+        if (pool.length > 10) "${pool.take(4)}…${pool.takeLast(4)}" else pool
+    }
 
     // Header badge
     val badgePaint =

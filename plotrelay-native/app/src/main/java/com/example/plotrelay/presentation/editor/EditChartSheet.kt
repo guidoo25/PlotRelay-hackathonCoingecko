@@ -24,6 +24,7 @@ internal fun EditChartSheet(
     onDismiss: () -> Unit,
     onCatalog: (String) -> Unit,
     onSplit: (String) -> Unit,
+    onWallet: (() -> Unit)? = null,
 ) {
     var showStickerPosition by remember { mutableStateOf(false) }
     ModalBottomSheet(
@@ -39,8 +40,16 @@ internal fun EditChartSheet(
         ) {
             Text(tr(R.string.edit_chart), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             val chart = cell.getJSONObject(editField)
+            if (onWallet != null) TextButton(onClick = onWallet) {
+                val isPortfolio = chart.optString("visualization") in portfolioRiveScenes
+                val source = if (isPortfolio) chart.optString("portfolioWallet").takeIf(String::isNotEmpty)
+                    ?.let { it.take(6) + "…" + it.takeLast(6) }.orEmpty()
+                else chart.optString("tokenSymbol")
+                val walletLabel = if (isPortfolio) R.string.wallet_use_portfolio else R.string.wallet_choose_asset
+                Text(listOf(tr(walletLabel), source).filter { it.isNotBlank() }.joinToString(" · "))
+            }
             Picker(
-                metrics.keys.toList(),
+                if (chart.has("tokenMint")) listOf("base_token_price_usd") else metrics.keys.toList(),
                 chart.optString("metric"),
                 { metrics[it]?.let { id -> tr(id) } ?: it },
                 Modifier.fillMaxWidth(),
@@ -51,6 +60,24 @@ internal fun EditChartSheet(
                         it.getJSONObject(editField).remove("visualization")
                     if (value == "volume_interval_usd")
                         it.getJSONObject(editField).put("chartType", "bars")
+                }
+            }
+            if (chart.optString("visualization", "classic") == "classic") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    for ((type, label, icon) in listOf(
+                        Triple("line", R.string.mosaic_type_line, Icons.Outlined.ShowChart),
+                        Triple("area", R.string.mosaic_type_area, Icons.Outlined.AreaChart),
+                        Triple("bars", R.string.mosaic_type_bars, Icons.Outlined.BarChart),
+                    )) {
+                        FilledTonalIconToggleButton(
+                            checked = chart.optString("chartType", "area") == type,
+                            onCheckedChange = {
+                                changeCell { cell -> cell.getJSONObject(editField).put("chartType", type) }
+                            },
+                        ) {
+                            Icon(icon, tr(label))
+                        }
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

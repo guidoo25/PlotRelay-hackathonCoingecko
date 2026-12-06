@@ -205,4 +205,17 @@
     <string name="mosaic_type_area">Área</string>
     <string name="mosaic_type_bars">Barras</string>
     <string name="mosaic_split_piece">Dividir</string>
+    <string name="mosaic_select_piece">Seleccionar gráfico</string>
+    <string name="explore_wallet">Wallet</string>
+    <string name="wallet_address_hint">Dirección de Solana</string>
+    <string name="wallet_lookup">Ver cartera</string>
+    <string name="wallet_invalid">Ingresa una dirección válida de Solana</string>
+    <string name="wallet_unavailable">No se pudo consultar la cartera. Intenta de nuevo.</string>
+    <string name="wallet_empty">No se encontraron activos</string>
+    <string name="wallet_no_chart">Historial de precio no disponible</string>
+    <string name="wallet_prices">Precio en USD · Últimos 7 días</string>
+    <string name="wallet_try_longtail">Probar wallet de Longtail</string>
+    <string name="wallet_create_panel">Usar en un panel</string>
+    <string name="wallet_choose_asset">Elegir activo de la cartera</string>
+    <string name="wallet_use_portfolio">Usar distribución de la cartera</string>
 </resources>

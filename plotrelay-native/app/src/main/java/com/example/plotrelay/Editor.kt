@@ -1,5 +1,4 @@
 package com.example.plotrelay
-
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,13 +9,13 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
-
 internal val metrics =
     linkedMapOf(
         "base_token_price_usd" to R.string.metric_price,
@@ -26,7 +25,6 @@ internal val metrics =
         "volume_interval_usd" to R.string.metric_hour_volume,
         "pool_delta_summary" to R.string.metric_delta,
     )
-
 internal val linePalettes =
     linkedMapOf(
         "forest" to listOf("#BCEB83", "#408756"),
@@ -36,17 +34,18 @@ internal val linePalettes =
         "orchid" to listOf("#DEAEFF", "#8965CC"),
         "coral" to listOf("#FFB6A3", "#F37689"),
     )
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Editor(state: PanelState, bloc: PanelBloc) {
     val spec = state.draft
     val blocks = remember(spec) { PanelRepository.layout(spec) }
     val grid = blocks.optJSONObject(0)?.takeIf { it.optString("mode") == MosaicGrid.MODE }
-    var adjusting by rememberSaveable { mutableStateOf(false) }
+    var adjusting by rememberSaveable { mutableStateOf(true) }
     var moving by rememberSaveable { mutableStateOf(false) }
     var gridSelection by rememberSaveable { mutableStateOf<String?>(null) }
     var quickAction by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var pieceSelection by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var wheelAnchor by remember { mutableStateOf(Offset.Zero) }
     var wheel by remember { mutableStateOf("actions") }
     var removing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val editableGrid = remember(blocks, grid, adjusting) {
@@ -57,6 +56,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
     var distribution by remember { mutableIntStateOf(-1) }
     var splitChoice by remember { mutableStateOf<String?>(null) }
     var catalog by remember { mutableStateOf("") }
+    var walletPicker by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var pools by remember { mutableStateOf(emptyList<JSONObject>()) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -87,7 +87,8 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         val address = selected ?: return
         changeCellAt(address, edit)
     }
-    fun openActions(blockIndex: Int, cellIndex: Int, field: String = "chart") {
+    fun openActions(blockIndex: Int, cellIndex: Int, field: String, anchor: Offset) {
+        wheelAnchor = anchor
         wheel = "actions"
         quickAction = Triple(blockIndex, cellIndex, field)
     }
@@ -141,7 +142,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         } else pools = emptyList()
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 110.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Surface(
@@ -208,7 +209,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                     TextButton(
                         onClick = {
                             changeCell {
-                                it.getJSONObject("chart").put("pool", attrs.getString("address"))
+                                it.getJSONObject("chart").useMarketPool(attrs.getString("address"))
                             }
                             if (selected == null) {
                                 val layout = JSONArray(blocks.toString())
@@ -217,7 +218,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                                     .getJSONArray("cells")
                                     .getJSONObject(0)
                                     .getJSONObject("chart")
-                                    .put("pool", attrs.getString("address"))
+                                    .useMarketPool(attrs.getString("address"))
                                 update(layout)
                             }
                             query = ""
@@ -254,65 +255,53 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 }
             }
         }
-        if (blocks.length() > 0) {
-            FilterChip(
-                selected = adjusting,
-                onClick = { adjusting = !adjusting; moving = false },
-                label = { Text(tr(R.string.mosaic_adjust_size)) },
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-        }
         if (editableGrid != null) {
             val cells = editableGrid.getJSONArray("cells").objects()
             val index = cells.indexOfFirst { it.optString("id") == gridSelection }.coerceAtLeast(0)
             val cellId = cells[index].optString("id")
-            val address = blocks.objects().mapIndexedNotNull { blockIndex, block ->
+            fun addressOf(cellId: String) = blocks.objects().mapIndexedNotNull { blockIndex, block ->
                 val cellIndex = block.getJSONArray("cells").objects()
                     .indexOfFirst { it.optString("id") == cellId }
                 if (cellIndex >= 0) blockIndex to cellIndex else null
             }.first()
-            val vacancy = grid?.let(MosaicGrid::firstVacancy)
+            val address = addressOf(cellId)
+            val vacancy = MosaicGrid.firstVacancy(editableGrid)
             val canAdd = (spec.optJSONArray("charts")?.length() ?: 0) < 12
             fun addPiece() {
-                val current = grid ?: return addRow()
                 val space = vacancy ?: return
                 val cell = PanelRepository.layout(PanelRepository.starter())
                     .getJSONObject(0).getJSONArray("cells").getJSONObject(0)
                 cell.put("placement", space.json())
                 gridSelection = cell.getString("id")
-                val updated = current.copyJson()
+                moving = false
+                pieceSelection = null
+                val updated = editableGrid.copyJson()
                 updated.getJSONArray("cells").put(cell)
                 update(JSONArray().put(updated))
             }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedIconButton(onClick = { openActions(address.first, address.second) }) {
-                    Icon(Icons.Outlined.Tune, tr(R.string.mosaic_quick_actions))
-                }
-                if (moving) {
-                    TextButton(onClick = { moving = false }) { Text(tr(R.string.apply)) }
-                }
-                TextButton(onClick = {
-                    selected = address
-                    editField = "chart"
-                }) { Text(tr(R.string.edit_chart)) }
-                if (cells.size > 1) {
-                    IconButton(onClick = { removing = address }) {
-                        Icon(Icons.Outlined.DeleteOutline, tr(R.string.mosaic_remove_piece))
-                    }
-                }
-                if (canAdd && (vacancy != null || grid == null && blocks.length() < 12)) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = ::addPiece) {
-                        Icon(Icons.Outlined.Add, tr(
-                            if (grid == null) R.string.add_mosaic_row else R.string.mosaic_add_piece
-                        ))
-                    }
-                }
-            }
             if (adjusting) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.End) {
+                    val field = pieceSelection?.takeIf { it.first to it.second == address }?.third
+                        ?: "chart"
+                    PieceTool(Icons.Outlined.Tune, R.string.mosaic_quick_actions) { anchor ->
+                        openActions(address.first, address.second, field, anchor)
+                    }
+                    if (canAdd && vacancy != null) {
+                        PieceTool(Icons.Outlined.Add, R.string.mosaic_add_piece, background = Violet) {
+                            addPiece()
+                        }
+                    }
+                    if (cells.size > 1) {
+                        PieceTool(Icons.Outlined.DeleteOutline, R.string.mosaic_remove_piece) {
+                            removing = address
+                        }
+                    }
+                    PieceTool(Icons.Outlined.Check, R.string.apply) {
+                        adjusting = false
+                        moving = false
+                    }
+                }
                 Text(
                     tr(if (moving) R.string.mosaic_move_hint else R.string.mosaic_resize_hint),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -325,31 +314,46 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 grid = editableGrid,
                 repository = bloc.repository,
                 adjusting = adjusting,
-                onEdit = { index, field ->
-                    selected = 0 to index
-                    editField = field
+                pieceTools = { index, cell ->
+                    val target = Triple(0, index, "chart")
+                    EditablePieceTools(cell, pieceSelection?.takeIf { it.second == index }?.third,
+                        onSelect = { pieceSelection = target.copy(third = it); selected = 0 to index; editField = it },
+                        onTools = { field, anchor -> openActions(0, index, field, anchor) },
+                        onRemove = { removing = 0 to index }.takeIf { cells.size > 1 },
+                    )
                 },
-                onResize = { update(JSONArray().put(it)); moving = false },
+                onResize = {
+                    update(JSONArray().put(it))
+                    pieceSelection = Triple(0, index, "chart")
+                    moving = false
+                },
                 selectedIndex = index,
-                onSelect = { gridSelection = cells[it].optString("id") },
+                onSelect = { cellIndex, field ->
+                    val id = cells[cellIndex].getString("id")
+                    val (block, cell) = addressOf(id)
+                    gridSelection = id
+                    pieceSelection = Triple(block, cell, field)
+                    selected = block to cell
+                    editField = field
+                    moving = false
+                },
+                vacancy = vacancy.takeIf { canAdd && !adjusting },
+                onAdd = ::addPiece,
                 moving = moving,
             )
         } else {
             blocks.objects().forEachIndexed { blockIndex, block ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     listOf(
-                            Icons.Outlined.DragHandle,
+                            Icons.Outlined.DashboardCustomize,
                             Icons.Outlined.ArrowUpward,
                             Icons.Outlined.ArrowDownward,
-                            Icons.Outlined.DashboardCustomize,
-                            Icons.Outlined.ContentCut,
                         )
                         .forEachIndexed { action, icon ->
                             IconButton(
                                 onClick = {
                                     when (action) {
-                                        0,
-                                        3 -> distribution = blockIndex
+                                        0 -> distribution = blockIndex
                                         1,
                                         2 -> {
                                             val target =
@@ -359,9 +363,6 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                                                 java.util.Collections.swap(list, blockIndex, target)
                                                 update(JSONArray(list))
                                             }
-                                        }
-                                        4 -> {
-                                            selected = blockIndex to 0
                                         }
                                     }
                                 }
@@ -378,9 +379,16 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 EditorBlock(
                     block,
                     bloc.repository,
-                    onEdit = { index, field ->
-                        selected = blockIndex to index
-                        editField = field
+                    pieceTools = { index, cell ->
+                        val address = blockIndex to index
+                        EditablePieceTools(cell,
+                            pieceSelection?.takeIf { it.first to it.second == address }?.third,
+                            onSelect = { pieceSelection = Triple(blockIndex, index, it); selected = address; editField = it },
+                            onTools = { field, anchor -> openActions(blockIndex, index, field, anchor) },
+                            onRemove = { removing = address }.takeIf {
+                                blocks.length() > 1 || block.getJSONArray("cells").length() > 1
+                            },
+                        )
                     },
                     onMove = { from, to ->
                         val layout = JSONArray(blocks.toString())
@@ -396,20 +404,17 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                             update(layout)
                         }
                     },
-                    onLayout = { distribution = blockIndex },
-                    onActions = { index -> openActions(blockIndex, index) },
                 )
             }
         }
         if (editableGrid == null) {
-            OutlinedButton(
-                onClick = ::addRow,
-                enabled = (spec.optJSONArray("charts")?.length() ?: 0) < 12 && blocks.length() < 12,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(tr(R.string.add_mosaic_row))
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                OutlinedIconButton(
+                    onClick = ::addRow,
+                    enabled = (spec.optJSONArray("charts")?.length() ?: 0) < 12 && blocks.length() < 12,
+                ) {
+                    Icon(Icons.Outlined.Add, tr(R.string.add_mosaic_row))
+                }
             }
         }
     }
@@ -420,41 +425,45 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
             text = { Text(tr(R.string.mosaic_remove_confirmation)) },
             dismissButton = { TextButton(onClick = { removing = null }) { Text(tr(R.string.cancel)) } },
             confirmButton = {
-                TextButton(onClick = { removePiece(address); removing = null }) {
+                TextButton(onClick = { removePiece(address); removing = null; pieceSelection = null }) {
                     Text(tr(R.string.mosaic_remove_action), color = MaterialTheme.colorScheme.error)
                 }
             },
         )
     }
     val actionTarget = quickAction
-    EditorPieceActions(actionTarget, wheel, blocks, spec.optJSONArray("charts")?.length() ?: 0,
-        grid != null, ::changeCellAt,
+    EditorPieceActions(actionTarget, wheel, wheelAnchor, blocks, spec.optJSONArray("charts")?.length() ?: 0,
+        ::changeCellAt,
         { address, field -> selected = address; editField = field },
         { id -> gridSelection = id; adjusting = true; moving = true },
+        { id -> gridSelection = id; adjusting = true; moving = false },
         { menu -> wheel = menu; quickAction = actionTarget },
-        { distribution = it }, { removing = it }, { quickAction = null })
+        { quickAction = null })
     selected?.let { (blockIndex, cellIndex) ->
         blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let {
-            EditChartSheet(it, editField, ::changeCell, { selected = null }, { kind -> catalog = kind }, { axis -> splitChoice = axis })
+            EditChartSheet(it, editField, ::changeCell, { selected = null }, { kind -> catalog = kind },
+                { axis -> splitChoice = axis }, {
+                    if (it.getJSONObject(editField).optString("visualization") in portfolioRiveScenes)
+                        changeCell { cell -> cell.getJSONObject(editField).useWalletPortfolio(state.publicWallet?.optString("wallet_address")) }
+                    else walletPicker = true
+                }.takeIf { state.publicWallet != null })
         }
     }
     EditorLayoutDialogs(spec, blocks, splitChoice, distribution, ::changeCell, ::update,
         { splitChoice = null }, { selected = null }, { distribution = -1 })
+    if (walletPicker) state.publicWallet?.let { wallet ->
+        WalletAssetPicker(wallet, bloc.repository.walletData, { walletPicker = false }) { asset ->
+            changeCell { it.getJSONObject(editField).useWalletAsset(asset) }
+            walletPicker = false
+        }
+    }
     if (catalog.isNotEmpty())
         CatalogSheet(catalog, bloc.repository, onDismiss = { catalog = "" }) { choice ->
             val id = choice.getString("id")
             changeCell { cell ->
                 val chart = cell.getJSONObject(editField)
                 if (catalog == "visualizations") {
-                    chart.put("visualization", id)
-                    if (id == "balance-v1" || id == "prism-yield-v1")
-                        chart.put("metric", "transactions.h24")
-                    if (id == "prism-yield-v1")
-                        chart
-                            .put("stakingProgress", 64)
-                            .put("stakingDays", 21)
-                            .put("stakingRewardsSol", 0.84)
-                            .put("isUnstaking", false)
+                    chart.selectVisualization(id, state.publicWallet?.optString("wallet_address"))
                 } else if (catalog == "textures")
                     chart.put("textureId", id).put("textureMode", choice.optString("mode", "stamp"))
                 else if (catalog == "chart-effects")

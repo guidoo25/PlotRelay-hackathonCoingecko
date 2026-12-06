@@ -94,7 +94,8 @@ internal fun Board(
                         } else if (slot.chart.optString("visualization") == "prism-yield-v1") {
                             YieldPrismPanel(slot.chart, Modifier.fillMaxSize(), visible)
                         } else if (slot.chart.optString("visualization") in portfolioRiveScenes) {
-                            PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible)
+                            PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible,
+                                slot.chart.optString("portfolioWallet"), repository.walletData)
                         } else {
                             androidx.compose.ui.viewinterop.AndroidView(
                                 factory = { AnimatedChartView(it) },

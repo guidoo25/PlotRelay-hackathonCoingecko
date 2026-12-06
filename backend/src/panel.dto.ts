@@ -35,6 +35,9 @@ export class Chart {
   @IsOptional() @IsIn(['plain', 'leaf', 'crystal', 'pearl', 'stitch']) texture?: string;
   @IsOptional() @IsNumber() @Min(1) @Max(8) lineWidth?: number;
   @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) pool!: string;
+  @IsOptional() @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) tokenMint?: string;
+  @IsOptional() @IsString() @MaxLength(24) tokenSymbol?: string;
+  @IsOptional() @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) portfolioWallet?: string;
   @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24', 'volume_interval_usd', 'pool_delta_summary']) metric!: string;
   @IsIn(presets.map(item => item.id)) preset!: string;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)

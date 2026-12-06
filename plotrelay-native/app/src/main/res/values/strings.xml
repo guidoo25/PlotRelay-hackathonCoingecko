@@ -205,4 +205,17 @@
     <string name="mosaic_type_area">Area</string>
     <string name="mosaic_type_bars">Bars</string>
     <string name="mosaic_split_piece">Split</string>
+    <string name="mosaic_select_piece">Select chart</string>
+    <string name="explore_wallet">Wallet</string>
+    <string name="wallet_address_hint">Solana address</string>
+    <string name="wallet_lookup">View wallet</string>
+    <string name="wallet_invalid">Enter a valid Solana address</string>
+    <string name="wallet_unavailable">Wallet data unavailable. Try again.</string>
+    <string name="wallet_empty">No assets found</string>
+    <string name="wallet_no_chart">No price history available</string>
+    <string name="wallet_prices">Price in USD · Last 7 days</string>
+    <string name="wallet_try_longtail">Try Longtail wallet</string>
+    <string name="wallet_create_panel">Use in a panel</string>
+    <string name="wallet_choose_asset">Choose wallet asset</string>
+    <string name="wallet_use_portfolio">Use wallet allocation</string>
 </resources>

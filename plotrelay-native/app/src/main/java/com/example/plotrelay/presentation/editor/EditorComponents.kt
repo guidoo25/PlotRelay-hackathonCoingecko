@@ -83,10 +83,8 @@ internal fun LayoutGlyph(mode: String) {
 internal fun EditorBlock(
     block: JSONObject,
     repository: PanelRepository,
-    onEdit: (Int, String) -> Unit,
+    pieceTools: @Composable BoxScope.(Int, JSONObject) -> Unit,
     onMove: (Int, Int) -> Unit,
-    onLayout: () -> Unit,
-    onActions: (Int) -> Unit,
 ) {
     val cells = block.getJSONArray("cells").objects()
     val mode = block.optString("mode")
@@ -166,66 +164,7 @@ internal fun EditorBlock(
                         )
                     }
             } else Board(spec, repository, Modifier.fillMaxSize(), true)
-            if (cell.has("miniChart"))
-                IconButton(
-                    onClick = { onEdit(index, "miniChart") },
-                    modifier =
-                        Modifier.align(Alignment.CenterEnd)
-                            .size(28.dp)
-                            .background(Color.Black, RoundedCornerShape(6.dp)),
-                ) {
-                    Icon(
-                        Icons.Outlined.Tune,
-                        tr(R.string.edit_second_chart),
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            IconButton(
-                onClick = onLayout,
-                modifier =
-                    Modifier.align(Alignment.TopEnd)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, RoundedCornerShape(6.dp)),
-            ) {
-                Icon(
-                    Icons.Outlined.ViewAgenda,
-                    tr(R.string.layout),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            IconButton(
-                onClick = { onEdit(index, "chart") },
-                modifier =
-                    Modifier.align(Alignment.BottomEnd)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, RoundedCornerShape(6.dp)),
-            ) {
-                Icon(
-                    Icons.Outlined.Tune,
-                    tr(R.string.edit_chart),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-            IconButton(
-                onClick = { onActions(index) },
-                modifier =
-                    Modifier.align(Alignment.BottomStart)
-                        .size(28.dp)
-                        .padding(2.dp)
-                        .background(Color.Black, androidx.compose.foundation.shape.CircleShape),
-            ) {
-                Icon(
-                    Icons.Outlined.MoreHoriz,
-                    tr(R.string.mosaic_quick_actions),
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            pieceTools(index, cell)
         }
     }
     Column(

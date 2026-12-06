@@ -5,11 +5,6 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,7 +20,7 @@ class EditorActionsTest {
     private val automation = instrumentation.uiAutomation
 
     @Test
-    fun quickActionsAndChartEditorStayAvailableInSizeMode() {
+    fun chartsCanBeEditedAddedAndRemovedInSizeMode() {
         val context = instrumentation.targetContext
         lateinit var bloc: PanelBloc
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -33,35 +28,37 @@ class EditorActionsTest {
                 bloc = PanelBloc(activity.application)
                 bloc.repository.preview = true
                 bloc.dispatch(PanelEvent.Draft(PanelRepository.starter(), "Mosaic actions"))
+                bloc.dispatch(PanelEvent.Navigate("editor"))
                 activity.setContent {
                     LanguageProvider(LanguageBloc(activity.application)) {
-                        Box(Modifier.padding(top = 42.dp)) {
-                            Editor(bloc.state.collectAsState().value, bloc)
-                        }
+                        PlotRelayApp(bloc, connect = {})
                     }
                 }
             }
 
-            tap(R.string.mosaic_adjust_size)
             assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
             tap(R.string.mosaic_quick_actions)
-            awaitLabel(R.string.mosaic_chart_type)
-            SystemClock.sleep(250)
-            capture(File(context.cacheDir, "editor-wheel.png"))
-            tap(R.string.mosaic_chart_type)
+            assertNotNull(awaitLabel(R.string.mosaic_adjust_size))
+            input("input keyevent KEYCODE_BACK")
+            tap(R.string.mosaic_select_piece)
+            assertNotNull(awaitLabel(R.string.texture_plain))
             tap(R.string.mosaic_type_bars)
-            awaitLabel(R.string.mosaic_quick_actions)
             assertEquals("bars", bloc.state.value.draft.getJSONArray("charts")
                 .getJSONObject(0).getString("chartType"))
-
-            tap(R.string.edit_chart)
-            assertNotNull(awaitLabel(R.string.texture_plain))
             input("input keyevent KEYCODE_BACK")
+            tap(R.string.mosaic_add_piece)
+            assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
+            assertNotNull(awaitLabel(R.string.publish))
+            val grid = PanelRepository.layout(bloc.state.value.draft).getJSONObject(0)
+            assertEquals(MosaicGrid.MODE, grid.getString("mode"))
+            assertEquals(3, grid.getJSONArray("cells").length())
+            assertEquals(MosaicPlacement(0, 1, 1, 1),
+                MosaicGrid.placement(grid.getJSONArray("cells").getJSONObject(2)))
+            capture(File(context.cacheDir, "editor-size-with-shell.png"))
             tap(R.string.mosaic_remove_piece)
             tap(R.string.mosaic_remove_action)
             assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
-            assertEquals(1, bloc.state.value.draft.getJSONArray("charts").length())
-            capture(File(context.cacheDir, "editor-size-mode.png"))
+            assertEquals(2, bloc.state.value.draft.getJSONArray("charts").length())
         }
     }
 

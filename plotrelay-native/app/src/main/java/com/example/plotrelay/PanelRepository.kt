@@ -18,6 +18,7 @@ fun JSONObject.copyJson() = JSONObject(toString())
 
 class PanelRepository(private val context: Context) {
     var preview = false
+    internal val walletData = WalletSessionData(this)
     private val prefs = context.getSharedPreferences("PlotRelaySession", Context.MODE_PRIVATE)
     var base: String
         get() = prefs.getString("base", BuildConfig.API_URL)!!
@@ -60,6 +61,14 @@ class PanelRepository(private val context: Context) {
                 connection.disconnect()
             }
         }
+
+    internal suspend fun marketCandles(path: String): List<DoubleArray> {
+        val raw = json(path).getJSONObject("data").getJSONObject("attributes").getJSONArray("ohlcv_list")
+        return (0 until raw.length()).map { index ->
+            val row = raw.getJSONArray(index)
+            DoubleArray(row.length()) { row.getDouble(it) }
+        }.sortedBy { it[0] }
+    }
 
     suspend fun rows(path: String) = (request(path) as? JSONArray)?.objects().orEmpty()
 
@@ -109,21 +118,23 @@ class PanelRepository(private val context: Context) {
             }
             val candles = mutableMapOf<String, List<DoubleArray>>()
             val comparisons = mutableMapOf<String, JSONObject>()
+            val tokenMints = charts.mapNotNull { it.optString("tokenMint").takeIf(String::isNotEmpty) }.toSet()
+            val pools = charts.filter { it.optString("tokenMint").isEmpty() }
+                .map { it.optString("pool") }.distinct()
+            for (mint in tokenMints) {
+                try {
+                    candles[mint] = walletData.tokenCandles(mint)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Leave the chart empty when the price history is unavailable.
+                }
+            }
             if (!preview)
-                for (pool in charts.map { it.optString("pool") }.distinct()) {
+                for (pool in pools) {
                     runCatching {
-                        val raw =
-                            json("market/pools/$pool/ohlcv?timeframe=hour&aggregate=1&limit=48")
-                                .getJSONObject("data")
-                                .getJSONObject("attributes")
-                                .getJSONArray("ohlcv_list")
                         candles[pool] =
-                            (0 until raw.length())
-                                .map { i ->
-                                    val row = raw.getJSONArray(i)
-                                    DoubleArray(row.length()) { row.getDouble(it) }
-                                }
-                                .sortedBy { it[0] }
+                            marketCandles("market/pools/$pool/ohlcv?timeframe=hour&aggregate=1&limit=48")
                     }
                     runCatching {
                         val entries = json("market/compare?addresses=$pool").getJSONArray("data")
@@ -131,7 +142,7 @@ class PanelRepository(private val context: Context) {
                     }
                 }
             if (preview)
-                for (pool in charts.map { it.optString("pool") }.distinct()) {
+                for (pool in pools) {
                     val now = System.currentTimeMillis() / 1000.0 - 3600
                     candles[pool] =
                         (0..47).map { i ->
@@ -147,7 +158,7 @@ class PanelRepository(private val context: Context) {
                         }
                 }
             if (preview)
-                for (pool in charts.map { it.optString("pool") }.distinct()) comparisons[pool] =
+                for (pool in pools) comparisons[pool] =
                     JSONObject()
                         .put("reserve_in_usd", "48920410")
                         .put(

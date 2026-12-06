@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Controller, Get, Module, Param, Query } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { canonicalWallet } from '../auth/signatures';
 import { CoinGeckoClient } from './coingecko.client';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
@@ -36,6 +37,33 @@ class MarketController {
   @Get('pools/:address/ohlcv') candles(@Param() pool: Pool,@Query() query: Period) {
     return this.client.get('networks/solana/pools/'+pool.address+'/ohlcv/'+(query.timeframe || 'hour'),
       { aggregate:'1', limit:'168', currency:'usd', token:'base' });
+  }
+  @Get('wallets/:address')
+  async wallet(@Param() wallet: Pool) {
+    const result = await this.client.get('wallets/' + canonicalWallet(wallet.address) + '/balances', { networks: 'solana' });
+    const balances: { address: string; token_type?: string; image_url?: string }[] =
+      result?.data?.attributes?.balances ?? [];
+    const mintOf = (asset: typeof balances[number]) => asset.token_type === 'native'
+      ? 'So11111111111111111111111111111111111111112' : asset.address;
+    const validMint = new RegExp('^' + poolPattern + '$');
+    const mints = [...new Set(balances.map(mintOf).filter(mint => validMint.test(mint)))].slice(0, 60);
+    const logos = new Map<string, string>();
+    for (let start = 0; start < mints.length; start += 30) {
+      const metadata = await this.client.get('networks/solana/tokens/multi/' + mints.slice(start, start + 30).join(','))
+        .catch(() => null);
+      for (const { attributes } of metadata?.data ?? []) {
+        if (typeof attributes?.image_url === 'string') logos.set(attributes.address, attributes.image_url);
+      }
+    }
+    for (const asset of balances) asset.image_url = logos.get(mintOf(asset));
+    return result;
+  }
+  @Get('tokens/:address/ohlcv')
+  tokenCandles(@Param() token: Pool) {
+    const mint = canonicalWallet(token.address);
+    return this.client.get('networks/solana/tokens/' + mint + '/ohlcv/hour', {
+      aggregate: '4', limit: '42', currency: 'usd',
+    });
   }
   @Get('mood-sticker')
   async moodSticker(@Query() query: MoodQuery) {

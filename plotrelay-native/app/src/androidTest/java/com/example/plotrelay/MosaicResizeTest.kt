@@ -41,7 +41,10 @@ class MosaicResizeTest {
                 val repository = PanelRepository(context).apply { preview = true }
                 activity.setContent {
                     Box(Modifier.padding(top = 56.dp)) {
-                        MosaicGridEditor(spec, grid, repository, true, { _, _ -> }, result::set)
+                        MosaicGridEditor(
+                            spec, grid, repository, true, { _, _ -> }, result::set,
+                            vacancy = null, onAdd = {},
+                        )
                     }
                 }
             }

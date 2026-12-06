@@ -6,15 +6,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.Offset
 import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
 internal fun EditorPieceActions(
-    target: Triple<Int, Int, String>?, wheel: String, blocks: JSONArray, chartCount: Int,
-    customGrid: Boolean, changeCellAt: (Pair<Int, Int>, (JSONObject) -> Unit) -> Unit,
+    target: Triple<Int, Int, String>?, wheel: String, anchor: Offset, blocks: JSONArray, chartCount: Int,
+    changeCellAt: (Pair<Int, Int>, (JSONObject) -> Unit) -> Unit,
     onEdit: (Pair<Int, Int>, String) -> Unit, onMove: (String) -> Unit,
-    onOpen: (String) -> Unit, onLayout: (Int) -> Unit, onRemove: (Pair<Int, Int>) -> Unit,
+    onResize: (String) -> Unit, onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     target?.let { target ->
@@ -22,17 +23,8 @@ internal fun EditorPieceActions(
         val address = blockIndex to cellIndex
         val cell = blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)
         if (cell != null) {
-            val chart = cell.getJSONObject(field)
+            if (!cell.has(field)) return
             val actions = when (wheel) {
-                "type" -> listOf(
-                    Triple("line", R.string.mosaic_type_line, Icons.Outlined.ShowChart),
-                    Triple("area", R.string.mosaic_type_area, Icons.Outlined.AreaChart),
-                    Triple("bars", R.string.mosaic_type_bars, Icons.Outlined.BarChart),
-                ).map { (type, label, icon) ->
-                    WheelAction(tr(label), icon) {
-                        changeCellAt(address) { it.getJSONObject(field).put("chartType", type) }
-                    }
-                }
                 "split" -> buildList {
                     for ((axis, label, icon) in listOf(
                         Triple("vertical", R.string.vertical, Icons.Outlined.ViewAgenda),
@@ -60,33 +52,23 @@ internal fun EditorPieceActions(
                     })
                 }
                 else -> buildList {
+                    val id = cell.optString("id")
+                    add(WheelAction(tr(R.string.mosaic_adjust_size), Icons.Outlined.CropFree) {
+                        onResize(id)
+                    })
                     add(WheelAction(tr(R.string.edit_chart), Icons.Outlined.Edit) {
                         onEdit(address, field)
                     })
+                    add(WheelAction(tr(R.string.mosaic_split_piece), Icons.Outlined.CallSplit,
+                        enabled = cell.has("miniChart") || chartCount < 12) {
+                        onOpen("split")
+                    })
                     add(WheelAction(tr(R.string.move_chart), Icons.Outlined.OpenWith) {
-                        onMove(cell.optString("id"))
+                        onMove(id)
                     })
-                    if (chart.optString("visualization", "classic") == "classic") {
-                        add(WheelAction(tr(R.string.mosaic_chart_type), Icons.Outlined.BarChart) {
-                            onOpen("type")
-                        })
-                    }
-                    if (cell.has("miniChart") || (chartCount) < 12) {
-                        add(WheelAction(tr(R.string.mosaic_split_piece), Icons.Outlined.CallSplit) {
-                            onOpen("split")
-                        })
-                    }
-                    if (!customGrid) add(WheelAction(tr(R.string.layout), Icons.Outlined.ViewAgenda) {
-                        onLayout(blockIndex)
-                    })
-                    if (blocks.length() > 1 || blocks.getJSONObject(blockIndex).getJSONArray("cells").length() > 1) {
-                        add(WheelAction(tr(R.string.mosaic_remove_action), Icons.Outlined.DeleteOutline) {
-                            onRemove(address)
-                        })
-                    }
                 }
             }
-            key(wheel) { EditorActionWheel(actions, onDismiss = onDismiss) }
+            key(wheel) { EditorActionWheel(actions, anchor, onDismiss = onDismiss) }
         }
     }
 }

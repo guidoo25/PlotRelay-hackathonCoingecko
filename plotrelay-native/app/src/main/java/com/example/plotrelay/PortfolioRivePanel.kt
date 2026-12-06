@@ -3,6 +3,10 @@ package com.example.plotrelay
 import android.animation.ValueAnimator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.CancellationException
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -24,7 +28,10 @@ internal val portfolioRiveScenes =
     )
 
 @Composable
-fun PortfolioRivePanel(id: String, modifier: Modifier = Modifier, playing: Boolean = true) {
+internal fun PortfolioRivePanel(
+    id: String, modifier: Modifier = Modifier, playing: Boolean = true,
+    wallet: String = "", data: WalletSessionData? = null,
+) {
     val context = LocalContext.current
     val scene = portfolioRiveScenes.getValue(id)
     var failure by remember(id) { mutableStateOf(false) }
@@ -37,31 +44,61 @@ fun PortfolioRivePanel(id: String, modifier: Modifier = Modifier, playing: Boole
                 }
             failure = value == null
         }
-    if (failure) {
+    var walletError by remember(wallet, id) { mutableStateOf(false) }
+    val planets by produceState<List<WalletPlanet>?>(null, wallet, id, data) {
+        if (wallet.isEmpty() || data == null) return@produceState
+        value = null
+        walletError = false
+        try {
+            value = data.portfolio(wallet, id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            walletError = true
+        }
+    }
+    if (walletError) {
+        Text(tr(R.string.wallet_unavailable), modifier)
+    } else if (wallet.isNotEmpty() && planets == null) {
+        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else if (wallet.isNotEmpty() && planets?.isEmpty() == true) {
+        Text(tr(R.string.wallet_empty), modifier)
+    } else if (failure) {
         Text(tr(R.string.balance_load_error), modifier)
     } else if (bytes != null) {
-        AndroidView(
-            factory = { ctx ->
-                RiveAnimationView(ctx).apply {
-                    setRiveBytes(
-                        bytes!!,
-                        artboardName = scene.first,
-                        stateMachineName = scene.second,
-                        autoBind = true,
-                        fit = Fit.CONTAIN,
-                    )
-                }
-            },
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .background(
-                        if (id == "orbit-halo-v1") Color(0xFFFBF8FF) else Color(0xFF12101E)
-                    ),
-            onRelease = { it.stop() },
-            update = { view ->
-                if (playing && ValueAnimator.areAnimatorsEnabled()) view.play() else view.pause()
-            },
-        )
+        key(id, wallet, planets) {
+            AndroidView(
+                factory = { ctx ->
+                    RiveAnimationView(ctx).apply {
+                        setRiveBytes(
+                            bytes!!,
+                            artboardName = scene.first,
+                            stateMachineName = scene.second,
+                            autoBind = true,
+                            autoplay = false,
+                            fit = Fit.CONTAIN,
+                        )
+                        planets?.let { holdings ->
+                            try {
+                                bindWalletPortfolio(id, holdings)
+                                contentDescription = holdings.joinToString { it.symbol }
+                            } catch (_: Exception) {
+                                if (wallet.isNotEmpty()) walletError = true
+                            }
+                        }
+                    }
+                },
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .background(
+                            if (id == "orbit-halo-v1") Color(0xFFFBF8FF) else Color(0xFF12101E)
+                        ),
+                onRelease = { it.stop() },
+                update = { view ->
+                    if (playing && ValueAnimator.areAnimatorsEnabled()) view.play() else view.pause()
+                },
+            )
+        }
     }
 }

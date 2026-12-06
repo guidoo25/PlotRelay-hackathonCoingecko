@@ -27,6 +27,7 @@ data class PanelState(
     val draft: JSONObject = PanelRepository.starter(),
     val draftTitle: String = "",
     val demo: Boolean = false,
+    val publicWallet: JSONObject? = null,
 )
 
 sealed interface PanelEvent {
@@ -129,6 +130,18 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 else repository.rows(path)
             mutable.update { it.copy(posts = posts) }
         }
+    }
+
+    fun usePublicWallet(wallet: JSONObject) {
+        mutable.update { it.copy(publicWallet = wallet) }
+    }
+
+    fun createPanelFromWallet(asset: JSONObject) {
+        val chart = PanelRepository.starter().getJSONArray("charts").getJSONObject(0)
+        chart.useWalletAsset(asset)
+        dispatch(PanelEvent.Draft(JSONObject().put("charts", JSONArray().put(chart)),
+            asset.optString("symbol")))
+        dispatch(PanelEvent.Navigate("editor"))
     }
 
     fun dispatch(event: PanelEvent) {
