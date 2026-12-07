@@ -194,11 +194,27 @@ class PanelRepository(private val context: Context) {
                     setOf("flame-v1", "radioactive-v1", "lightning-v1") +
                     automaticStickers.values
             for (id in stickerIds) {
-                runCatching {
-                    context.assets.open("$id.png").use { stream ->
-                        BitmapFactory.decodeStream(stream)?.let { images["stk:$id"] = it }
+                val bundled = runCatching {
+                    context.assets.open("$id.png").use(BitmapFactory::decodeStream)
+                }.getOrNull()
+                val bitmap = bundled ?: runCatching {
+                    val cacheDir = java.io.File(context.cacheDir, "stickers").apply { mkdirs() }
+                    val file = java.io.File(cacheDir, "$id.png")
+                    if (file.exists() && file.length() > 0L) {
+                        BitmapFactory.decodeFile(file.absolutePath)
+                    } else {
+                        val conn = URL("$base/sticker-assets/$id.png").openConnection().apply {
+                            connectTimeout = 4000
+                            readTimeout = 4000
+                        }
+                        conn.getInputStream().use { input ->
+                            val bytes = input.readBytes()
+                            file.writeBytes(bytes)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        }
                     }
-                }
+                }.getOrNull()
+                if (bitmap != null) images["stk:$id"] = bitmap
             }
             for (texture in
                 charts.map { it.optString("textureId") }.filter { it.isNotEmpty() }.distinct()) {
@@ -222,7 +238,7 @@ class PanelRepository(private val context: Context) {
                             .getOrNull()
                 image?.let { images["tex:$texture"] = it }
             }
-            BalanceFrames.load(context, charts, comparisons, images)
+            BalanceFrames.load(context, charts, comparisons, images, base)
             WidgetVisualizations.load(context, charts, images)
             if (onWidgetMarketData != null) {
                 val walletSources = JSONObject()

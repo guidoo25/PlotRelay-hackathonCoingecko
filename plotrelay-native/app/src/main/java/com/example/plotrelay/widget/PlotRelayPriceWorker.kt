@@ -263,7 +263,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
             }
         }
 
-        BalanceFrames.load(applicationContext, charts, compareByPool, bitmapsByKey)
+        BalanceFrames.load(applicationContext, charts, compareByPool, bitmapsByKey, apiBase)
         WidgetVisualizations.load(applicationContext, charts, bitmapsByKey)
         val walletSources = JSONObject()
         for (source in charts.mapNotNull(WalletPanelSource::from).distinct()) {

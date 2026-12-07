@@ -8,6 +8,7 @@ import { WalletOrderFlow } from './wallet-order-flow.service';
 import { WalletSources } from './wallet-sources.service';
 import { CoinGeckoClient } from './coingecko.client';
 import { TokenPulse, type PulseTimeframe } from './token-pulse.service';
+import { HotPoolsService } from './hot-pools.service';
 import { NewsFlashService } from './news-flash.service';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
@@ -46,6 +47,7 @@ class MarketController {
     private readonly sources: WalletSources,
     private readonly orderFlow: WalletOrderFlow,
     private readonly tokenPulse: TokenPulse,
+    private readonly hotPools: HotPoolsService,
     private readonly newsFlash: NewsFlashService,
   ) { }
   @Get('tokens/:address/pulse') pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
@@ -53,6 +55,9 @@ class MarketController {
   }
   @Get('pools') async pools() {
     return this.attachPoolImages(await this.client.get('networks/solana/pools', { include: 'base_token' }));
+  }
+  @Get('pools/hot-marquee') hotMarquee() {
+    return this.hotPools.marquee();
   }
   @Get('search') async search(@Query() query: Search) {
     return this.attachPoolImages(await this.client.get('search/pools', { network: 'solana', query: query.q, include: 'base_token' }));
@@ -251,5 +256,5 @@ class MarketController {
     });
   }
 }
-@Module({ controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, TokenPulse, NewsFlashService], exports: [CoinGeckoClient] })
+@Module({ controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, TokenPulse, HotPoolsService, NewsFlashService], exports: [CoinGeckoClient] })
 export class MarketModule { }
