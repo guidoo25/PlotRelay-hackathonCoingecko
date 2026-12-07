@@ -20,6 +20,10 @@ class MoodQuery {
   @IsOptional() @IsIn(['bullish', 'bearish', 'neutral']) mood?: 'bullish' | 'bearish' | 'neutral';
   @IsOptional() @IsString() @Length(1, 128) seed?: string;
 }
+class RwasQuery {
+  @IsOptional() @IsString() @Length(1, 64) category?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '(,' + poolPattern + '){0,11}$')) addresses?: string;
+}
 class NewsFlashQuery {
   @IsOptional() @IsString() @Length(1, 64) coin_id?: string;
   @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) wallet?: string;
@@ -107,20 +111,66 @@ class MarketController {
   @Get('wallets/:address/staking') staking(@Param() wallet: Pool) {
     return this.sources.staking(wallet.address);
   }
+  private solanaMintsCache: { expiresAt: number; byId: Map<string, string> } | null = null;
+
+  private async getSolanaMintsByCoinId(): Promise<Map<string, string>> {
+    if (this.solanaMintsCache && this.solanaMintsCache.expiresAt > Date.now()) {
+      return this.solanaMintsCache.byId;
+    }
+    const list = await this.client.getV3('coins/list', { include_platform: 'true' }).catch(() => null);
+    const byId = new Map<string, string>();
+    if (Array.isArray(list)) {
+      for (const coin of list) {
+        const sol = coin?.platforms?.solana;
+        if (typeof coin?.id === 'string' && typeof sol === 'string' && sol.length > 0) {
+          byId.set(coin.id, sol);
+        }
+      }
+    }
+    this.solanaMintsCache = { expiresAt: Date.now() + 60 * 60 * 1000, byId };
+    return byId;
+  }
+
   @Get('rwas')
-  async rwas() {
-    const xStocks = [
-      { ticker: 'NVDAx', address: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' },
-      { ticker: 'TSLAx', address: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB' },
-      { ticker: 'GOOGLx', address: 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN' },
-      { ticker: 'MSTRx', address: 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ' },
-      { ticker: 'AAPLx', address: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp' },
-      { ticker: 'AMZNx', address: 'Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg' },
-      { ticker: 'METAx', address: 'Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu' },
-      { ticker: 'COINx', address: 'Xs7Zup7hLuH43V32v1o38d8N92k8v6G1x6v5uJ2oP9M' },
-    ];
+  async rwas(@Query() query: RwasQuery) {
+    let targets: { ticker: string; address: string; fallbackPrice: number | null; fallbackImage: string | null }[] = [];
+    if (query.addresses) {
+      targets = query.addresses.split(',').map((address) => ({
+        ticker: address.slice(0, 6),
+        address,
+        fallbackPrice: null,
+        fallbackImage: null,
+      }));
+    } else {
+      const category = query.category || 'xstocks-ecosystem';
+      const [markets, mintsById] = await Promise.all([
+        this.client.getV3('coins/markets', {
+          vs_currency: 'usd',
+          category,
+          order: 'market_cap_desc',
+          per_page: '20',
+        }).catch(() => []),
+        this.getSolanaMintsByCoinId(),
+      ]);
+      if (Array.isArray(markets)) {
+        for (const coin of markets) {
+          const address = mintsById.get(coin?.id);
+          if (!address) continue;
+          targets.push({
+            ticker: String(coin.symbol || coin.id).toUpperCase(),
+            address,
+            fallbackPrice: typeof coin.current_price === 'number' ? coin.current_price : null,
+            fallbackImage: typeof coin.image === 'string' ? coin.image : null,
+          });
+          if (targets.length >= 8) break;
+        }
+      }
+    }
+
+    if (targets.length === 0) return { items: [] };
+
     const [multi, rwaMarkets] = await Promise.all([
-      this.client.get('networks/solana/tokens/multi/' + xStocks.map((s) => s.address).join(',')).catch(() => null),
+      this.client.get('networks/solana/tokens/multi/' + targets.map((s) => s.address).join(',')).catch(() => null),
       this.client.getV3('rwas/markets', { per_page: '100' }).catch(() => null),
     ]);
     const byAddr = new Map<string, any>();
@@ -136,12 +186,15 @@ class MarketController {
         if (sym && Number.isFinite(price) && price > 0) rwaBySymbol.set(sym, price);
       }
     }
-    const items = xStocks.map((stock) => {
+    const items = targets.map((stock) => {
       const attrs = byAddr.get(stock.address);
-      const solanaPrice = Number(attrs?.price_usd);
+      const ticker = typeof attrs?.symbol === 'string' && attrs.symbol.trim()
+        ? attrs.symbol.trim()
+        : stock.ticker;
+      const solanaPrice = Number(attrs?.price_usd ?? stock.fallbackPrice);
       const h24 = Number(attrs?.price_change_percentage?.h24 ?? 0);
-      const baseSym = stock.ticker.replace(/x$/i, '').toUpperCase();
-      const rwaRef = rwaBySymbol.get(stock.ticker.toUpperCase()) ?? rwaBySymbol.get(baseSym) ?? null;
+      const baseSym = ticker.replace(/x$/i, '').toUpperCase();
+      const rwaRef = rwaBySymbol.get(ticker.toUpperCase()) ?? rwaBySymbol.get(baseSym) ?? null;
       const refPrice = rwaRef ?? (Number.isFinite(solanaPrice) && solanaPrice > 0 && 100 + h24 > 0
         ? solanaPrice / (1 + h24 / 100)
         : null);
@@ -150,13 +203,13 @@ class MarketController {
           ? ((solanaPrice - refPrice) / refPrice) * 100
           : 0;
       return {
-        ticker: stock.ticker,
+        ticker,
         address: stock.address,
         priceUsd: Number.isFinite(solanaPrice) ? solanaPrice : null,
         referencePriceUsd: refPrice,
         spreadPct: Number(spreadPct.toFixed(2)),
         isPremium: spreadPct >= 0,
-        imageUrl: typeof attrs?.image_url === 'string' ? attrs.image_url : null,
+        imageUrl: typeof attrs?.image_url === 'string' ? attrs.image_url : stock.fallbackImage,
       };
     });
     return { items };

@@ -2,4 +2,7 @@
 design/
 /plotrelay/
 .impeccable
-.pnpm-store/v10/projects
+.pnpm-store/
+AGENTS.md
+*.postman_collection.json
+/PlotRelay-*.png
