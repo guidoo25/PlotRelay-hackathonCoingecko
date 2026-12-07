@@ -218,4 +218,6 @@
     <string name="wallet_create_panel">Use in a panel</string>
     <string name="wallet_choose_asset">Choose wallet asset</string>
     <string name="wallet_use_portfolio">Use wallet allocation</string>
+    <string name="wallet_source_required">Load a wallet in Explore</string>
+    <string name="wallet_no_staking">No native stake positions</string>
 </resources>

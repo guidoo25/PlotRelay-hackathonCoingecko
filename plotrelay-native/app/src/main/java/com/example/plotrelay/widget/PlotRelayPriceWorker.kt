@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -74,13 +75,14 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
 
         val ohlcvPools = mutableSetOf<String>()
         val comparePools = mutableSetOf<String>()
+        val tokenMints = charts.mapNotNull { it.optString("tokenMint").takeIf(String::isNotEmpty) }.toSet()
         val textureIds = mutableSetOf<String>()
         val stickerIds = mutableSetOf<String>()
 
         for (c in charts) {
             val pool = c.optString("pool", "")
             val metric = c.optString("metric", "")
-            if (pool.isNotEmpty()) {
+            if (pool.isNotEmpty() && WalletPanelSource.from(c) == null) {
                 when (metric) {
                     "base_token_price_usd",
                     "volume_interval_usd" -> ohlcvPools.add(pool)
@@ -114,7 +116,8 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
 
         if (!cachedOnly)
             for (pool in ohlcvPools) {
-                val json = fetchJson("$apiBase/market/pools/$pool/ohlcv")
+                val kind = if (pool in tokenMints) "tokens" else "pools"
+                val json = fetchJson("$apiBase/market/$kind/$pool/ohlcv")
                 val list =
                     json
                         ?.optJSONObject("data")
@@ -190,7 +193,8 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
             !anyNetworkSuccess &&
                 ohlcvByPool.isEmpty() &&
                 compareByPool.isEmpty() &&
-                !charts.all { WidgetVisualizations.isSelfContained(it.optString("visualization")) }
+                !charts.all { WidgetVisualizations.isSelfContained(it.optString("visualization")) } &&
+                charts.none { WalletPanelSource.from(it) != null }
         )
             return Result.success()
 
@@ -261,6 +265,17 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
 
         BalanceFrames.load(applicationContext, charts, compareByPool, bitmapsByKey)
         WidgetVisualizations.load(applicationContext, charts, bitmapsByKey)
+        val walletSources = JSONObject()
+        for (source in charts.mapNotNull(WalletPanelSource::from).distinct()) {
+            val raw = if (cachedOnly) null else fetchJson("$apiBase/${source.path}")
+            val fresh = raw?.optJSONObject("data")?.optJSONObject("attributes") ?: raw
+            val snapshot = fresh ?: cached?.optJSONObject("walletSources")?.optJSONObject(source.path)
+            if (snapshot != null) walletSources.put(source.path, snapshot)
+        }
+        runBlocking {
+            WalletWidgetFrames.load(applicationContext, charts, walletSources, bitmapsByKey,
+                PanelRepository(applicationContext).walletData, allowIconNetwork = !cachedOnly)
+        }
         val renderLocale = LanguageSettings.current(applicationContext).locale
         val rendered =
             PlotRelayMosaicRenderer(
@@ -291,6 +306,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                     .put("candles", candleJson)
                     .put("comparisons", compareJson)
                     .put("moods", JSONObject(defaultMoodStickers as Map<*, *>))
+                    .put("walletSources", walletSources)
             FileOutputStream(temporaryImage).use { stream ->
                 check(rendered.compress(Bitmap.CompressFormat.PNG, 100, stream))
             }

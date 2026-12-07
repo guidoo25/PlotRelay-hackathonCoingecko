@@ -38,7 +38,7 @@ internal fun JSONObject.useWalletPortfolio(address: String?) {
 
 internal fun JSONObject.selectVisualization(id: String, walletAddress: String?) {
     put("visualization", id)
-    if (id in portfolioRiveScenes) useWalletPortfolio(walletAddress)
+    if (id.acceptsWalletSource()) useWalletPortfolio(walletAddress)
     if (id == "balance-v1" || id == "prism-yield-v1") put("metric", "transactions.h24")
     if (id == "prism-yield-v1") {
         put("stakingProgress", 64)

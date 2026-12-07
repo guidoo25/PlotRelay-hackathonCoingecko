@@ -24,7 +24,7 @@ internal object WidgetVisualizations {
             "portfolio-honeycomb-v2",
         )
 
-    fun isSelfContained(id: String): Boolean = id == "prism-yield-v1" || id in portfolioPreviews
+    fun isSelfContained(id: String): Boolean = id == "prism-yield-v1" || id in portfolioPreviews || id in pnlScenes || id in marketGridScenes
 
     fun load(context: Context, charts: List<JSONObject>, images: MutableMap<String, Bitmap>) {
         val selected = charts.map { it.optString("visualization") }.toSet()
@@ -54,7 +54,20 @@ internal object WidgetVisualizations {
         canvas.drawRoundRect(bounds, 18f, 18f, paint)
         val checkpoint = canvas.save()
         canvas.clipRect(bounds)
-        if (id == "prism-yield-v1") {
+        val source = WalletPanelSource.from(chart)
+        val walletFrame = images[WalletWidgetFrames.key(chart)]
+        if (walletFrame != null) {
+            val scale = min(bounds.width() / walletFrame.width, bounds.height() / walletFrame.height)
+            val width = walletFrame.width * scale / 2
+            val height = walletFrame.height * scale / 2
+            canvas.drawBitmap(walletFrame, null, RectF(bounds.centerX() - width, bounds.centerY() - height,
+                bounds.centerX() + width, bounds.centerY() + height), paint)
+        } else if (source != null || id in pnlScenes || id in marketGridScenes) {
+            paint.color = Color.WHITE
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = min(bounds.width() / 16f, bounds.height() / 7f)
+            canvas.drawText(if (source == null) "Wallet · —" else "—", bounds.centerX(), bounds.centerY(), paint)
+        } else if (id == "prism-yield-v1") {
             val scale = min(bounds.width() / 140f, bounds.height() / 184f)
             canvas.translate(bounds.centerX() - 150f * scale, bounds.centerY() - 133f * scale)
             canvas.scale(scale, scale)

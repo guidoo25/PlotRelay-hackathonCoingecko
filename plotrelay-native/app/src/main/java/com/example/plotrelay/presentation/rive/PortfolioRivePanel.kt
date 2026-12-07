@@ -31,6 +31,7 @@ internal val portfolioRiveScenes =
 internal fun PortfolioRivePanel(
     id: String, modifier: Modifier = Modifier, playing: Boolean = true,
     wallet: String = "", data: WalletSessionData? = null,
+    customTokens: List<org.json.JSONObject> = emptyList(),
 ) {
     val context = LocalContext.current
     val scene = portfolioRiveScenes.getValue(id)
@@ -45,7 +46,25 @@ internal fun PortfolioRivePanel(
             failure = value == null
         }
     var walletError by remember(wallet, id) { mutableStateOf(false) }
-    val planets by produceState<List<WalletPlanet>?>(null, wallet, id, data) {
+    val customKey = customTokens.joinToString(",") { it.optString("symbol") + ":" + it.optString("mint") }
+    val planets by produceState<List<WalletPlanet>?>(null, wallet, id, data, customKey) {
+        if (customTokens.isNotEmpty()) {
+            val basePlanets = if (wallet.isNotEmpty() && data != null) {
+                runCatching { data.portfolio(wallet, id) }.getOrNull().orEmpty()
+            } else emptyList()
+            value = customTokens.mapIndexed { index, item ->
+                val sym = item.optString("symbol")
+                val existing = basePlanets.firstOrNull { it.symbol.equals(sym, ignoreCase = true) }
+                existing ?: WalletPlanet(
+                    symbol = sym.ifBlank { "TOKEN" },
+                    value = 0.0,
+                    price = 0.0,
+                    change = 0.0,
+                    logo = data?.icon(item),
+                )
+            }
+            return@produceState
+        }
         if (wallet.isEmpty() || data == null) return@produceState
         value = null
         walletError = false

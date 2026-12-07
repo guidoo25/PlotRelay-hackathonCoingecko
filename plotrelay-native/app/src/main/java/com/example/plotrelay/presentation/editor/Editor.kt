@@ -57,6 +57,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
     var splitChoice by remember { mutableStateOf<String?>(null) }
     var catalog by remember { mutableStateOf("") }
     var walletPicker by remember { mutableStateOf(false) }
+    var tokensPicker by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var pools by remember { mutableStateOf(emptyList<JSONObject>()) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -440,13 +441,15 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         { menu -> wheel = menu; quickAction = actionTarget },
         { quickAction = null })
     selected?.let { (blockIndex, cellIndex) ->
-        blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let {
-            EditChartSheet(it, editField, ::changeCell, { selected = null }, { kind -> catalog = kind },
+        blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let { cell ->
+            val walletChart = cell.getJSONObject(editField).optString("visualization").acceptsWalletSource()
+            val showWallet = if (walletChart) state.walletSourceAddress() != null else state.publicWallet != null
+            EditChartSheet(cell, editField, ::changeCell, { selected = null }, { kind -> catalog = kind },
                 { axis -> splitChoice = axis }, {
-                    if (it.getJSONObject(editField).optString("visualization") in portfolioRiveScenes)
-                        changeCell { cell -> cell.getJSONObject(editField).useWalletPortfolio(state.publicWallet?.optString("wallet_address")) }
+                    if (walletChart) changeCell { it.getJSONObject(editField).useWalletPortfolio(state.walletSourceAddress()) }
                     else walletPicker = true
-                }.takeIf { state.publicWallet != null })
+                }.takeIf { showWallet },
+                { tokensPicker = true }.takeIf { walletChart })
         }
     }
     EditorLayoutDialogs(spec, blocks, splitChoice, distribution, ::changeCell, ::update,
@@ -457,13 +460,30 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
             walletPicker = false
         }
     }
+    if (tokensPicker) selected?.let { (blockIndex, cellIndex) ->
+        blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let { cell ->
+            WalletTokensSheet(
+                chart = cell.getJSONObject(editField),
+                repository = bloc.repository,
+                onDismiss = { tokensPicker = false },
+                onSave = { customTokens ->
+                    changeCell { target ->
+                        val chart = target.getJSONObject(editField)
+                        if (customTokens == null) chart.remove("customTokens")
+                        else chart.put("customTokens", customTokens)
+                    }
+                    tokensPicker = false
+                },
+            )
+        }
+    }
     if (catalog.isNotEmpty())
         CatalogSheet(catalog, bloc.repository, onDismiss = { catalog = "" }) { choice ->
             val id = choice.getString("id")
             changeCell { cell ->
                 val chart = cell.getJSONObject(editField)
                 if (catalog == "visualizations") {
-                    chart.selectVisualization(id, state.publicWallet?.optString("wallet_address"))
+                    chart.selectVisualization(id, state.walletSourceAddress())
                 } else if (catalog == "textures")
                     chart.put("textureId", id).put("textureMode", choice.optString("mode", "stamp"))
                 else if (catalog == "chart-effects")

@@ -218,4 +218,6 @@
     <string name="wallet_create_panel">Usar en un panel</string>
     <string name="wallet_choose_asset">Elegir activo de la cartera</string>
     <string name="wallet_use_portfolio">Usar distribución de la cartera</string>
+    <string name="wallet_source_required">Carga una wallet en Explorar</string>
+    <string name="wallet_no_staking">Sin posiciones de staking nativo</string>
 </resources>

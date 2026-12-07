@@ -27,15 +27,7 @@ internal data class WalletPlanet(
 )
 
 internal suspend fun WalletSessionData.portfolio(address: String, visualization: String): List<WalletPlanet> {
-    val count = when (visualization) {
-        "orbit-assets-v1" -> 3
-        "orbit-multi-v1", "orbit-halo-v1" -> 12
-        else -> 5
-    }
-    val assets = wallet(address).optJSONArray("balances")?.objects().orEmpty()
-        .filter { it.optDouble("value_usd") >= 1.0 }
-        .sortedByDescending { it.optDouble("value_usd") }
-        .take(count)
+    val assets = portfolioAssets(wallet(address), visualization)
     return assets.map { asset ->
         WalletPlanet(asset.optString("symbol").take(12), asset.optDouble("value_usd"),
             asset.optDouble("price_usd"), asset.optDouble("h24_price_change_percentage"), icon(asset))

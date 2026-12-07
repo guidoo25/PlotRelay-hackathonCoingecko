@@ -72,7 +72,7 @@ internal fun Board(
                 key(index, slot.chart.optString("pool"), slot.chart.optString("visualization")) {
                     val visualization = slot.chart.optString("visualization")
                     val isRive = visualization == "balance-v1" || visualization == "prism-yield-v1" ||
-                        visualization in portfolioRiveScenes
+                        visualization in portfolioRiveScenes || visualization in pnlScenes || visualization in marketGridScenes
                     var visible by remember { mutableStateOf(false) }
                     Box(
                         Modifier.offset(
@@ -89,13 +89,19 @@ internal fun Board(
                                 visible = bounds.width > 0f && bounds.height > 0f
                             } else Modifier)
                     ) {
-                        if (slot.chart.optString("visualization") == "balance-v1") {
+                        if (visualization in marketGridScenes) {
+                            MarketGridPanel(slot.chart, repository, visible)
+                        } else if (visualization == "balance-v1") {
                             BalancePanel(ready.balanceData(slot.chart), Modifier.fillMaxSize(), visible)
-                        } else if (slot.chart.optString("visualization") == "prism-yield-v1") {
+                        } else if (visualization in pnlScenes ||
+                            visualization == "prism-yield-v1" && WalletPanelSource.from(slot.chart) != null) {
+                            WalletMetricsRivePanel(slot.chart, repository, visible)
+                        } else if (visualization == "prism-yield-v1") {
                             YieldPrismPanel(slot.chart, Modifier.fillMaxSize(), visible)
                         } else if (slot.chart.optString("visualization") in portfolioRiveScenes) {
                             PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible,
-                                slot.chart.optString("portfolioWallet"), repository.walletData)
+                                slot.chart.optString("portfolioWallet"), repository.walletData,
+                                slot.chart.optJSONArray("customTokens")?.objects().orEmpty())
                         } else {
                             androidx.compose.ui.viewinterop.AndroidView(
                                 factory = { AnimatedChartView(it) },

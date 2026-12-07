@@ -3,16 +3,19 @@ import { join } from 'node:path';
 import { Controller, Get, Module, Param, Query } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { canonicalWallet } from '../auth/signatures';
+import { SolanaRpcClient } from './solana-rpc.client';
+import { WalletOrderFlow } from './wallet-order-flow.service';
+import { WalletSources } from './wallet-sources.service';
 import { CoinGeckoClient } from './coingecko.client';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
-class Pool { @Matches(new RegExp('^'+poolPattern+'$')) address!: string; }
-class Compare { @Matches(new RegExp('^'+poolPattern+'(,'+poolPattern+'){0,11}$')) addresses!: string; }
-class Search { @IsString() @Length(1,100) q!: string; }
-class Period { @IsOptional() @IsIn(['minute','hour','day']) timeframe?: string; }
+class Pool { @Matches(new RegExp('^' + poolPattern + '$')) address!: string; }
+class Compare { @Matches(new RegExp('^' + poolPattern + '(,' + poolPattern + '){0,11}$')) addresses!: string; }
+class Search { @IsString() @Length(1, 100) q!: string; }
+class Period { @IsOptional() @IsIn(['minute', 'hour', 'day']) timeframe?: string; }
 class MoodQuery {
-  @IsOptional() @IsIn(['bullish','bearish','neutral']) mood?: 'bullish' | 'bearish' | 'neutral';
-  @IsOptional() @IsString() @Length(1,128) seed?: string;
+  @IsOptional() @IsIn(['bullish', 'bearish', 'neutral']) mood?: 'bullish' | 'bearish' | 'neutral';
+  @IsOptional() @IsString() @Length(1, 128) seed?: string;
 }
 
 function stableIndex(seed: string, size: number): number {
@@ -26,17 +29,31 @@ function stableIndex(seed: string, size: number): number {
 
 @Controller('market')
 class MarketController {
-  constructor(private readonly client: CoinGeckoClient) {}
-  @Get('pools') pools() { return this.client.get('networks/solana/pools'); }
-  @Get('search') search(@Query() query: Search) {
-    return this.client.get('search/pools',{ network:'solana', query:query.q });
+  constructor(private readonly client: CoinGeckoClient, private readonly sources: WalletSources, private readonly orderFlow: WalletOrderFlow) { }
+  @Get('pools') async pools() {
+    return this.attachPoolImages(await this.client.get('networks/solana/pools', { include: 'base_token' }));
+  }
+  @Get('search') async search(@Query() query: Search) {
+    return this.attachPoolImages(await this.client.get('search/pools', { network: 'solana', query: query.q, include: 'base_token' }));
+  }
+  private attachPoolImages(res: any) {
+    const images = new Map<string, string>();
+    for (const item of res?.included ?? []) {
+      if (item?.id && item?.attributes?.image_url) images.set(item.id, item.attributes.image_url);
+    }
+    for (const pool of res?.data ?? []) {
+      const tokenId = pool?.relationships?.base_token?.data?.id;
+      const url = tokenId ? images.get(tokenId) : undefined;
+      if (url && pool?.attributes) pool.attributes.image_url = url;
+    }
+    return res;
   }
   @Get('compare') compare(@Query() query: Compare) {
-    return this.client.get('networks/solana/pools/multi/'+query.addresses);
+    return this.client.get('networks/solana/pools/multi/' + query.addresses);
   }
-  @Get('pools/:address/ohlcv') candles(@Param() pool: Pool,@Query() query: Period) {
-    return this.client.get('networks/solana/pools/'+pool.address+'/ohlcv/'+(query.timeframe || 'hour'),
-      { aggregate:'1', limit:'168', currency:'usd', token:'base' });
+  @Get('pools/:address/ohlcv') candles(@Param() pool: Pool, @Query() query: Period) {
+    return this.client.get('networks/solana/pools/' + pool.address + '/ohlcv/' + (query.timeframe || 'hour'),
+      { aggregate: '1', limit: '168', currency: 'usd', token: 'base' });
   }
   @Get('wallets/:address')
   async wallet(@Param() wallet: Pool) {
@@ -57,6 +74,75 @@ class MarketController {
     }
     for (const asset of balances) asset.image_url = logos.get(mintOf(asset));
     return result;
+  }
+  @Get('wallets/:address/pnl') pnl(@Param() wallet: Pool) {
+    return this.sources.pnl(wallet.address);
+  }
+  @Get('wallets/:address/protection') protection(@Param() wallet: Pool) {
+    return this.sources.protection(wallet.address);
+  }
+  @Get('wallets/:address/xray') xray(@Param() wallet: Pool) {
+    return this.sources.xray(wallet.address);
+  }
+  @Get('wallets/:address/order-flow') flow(@Param() wallet: Pool) {
+    return this.orderFlow.forWallet(wallet.address);
+  }
+  @Get('wallets/:address/staking') staking(@Param() wallet: Pool) {
+    return this.sources.staking(wallet.address);
+  }
+  @Get('rwas')
+  async rwas() {
+    const xStocks = [
+      { ticker: 'NVDAx', address: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' },
+      { ticker: 'TSLAx', address: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB' },
+      { ticker: 'GOOGLx', address: 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN' },
+      { ticker: 'MSTRx', address: 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ' },
+      { ticker: 'AAPLx', address: 'XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp' },
+      { ticker: 'AMZNx', address: 'Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg' },
+      { ticker: 'METAx', address: 'Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu' },
+      { ticker: 'COINx', address: 'Xs7Zup7hLuH43V32v1o38d8N92k8v6G1x6v5uJ2oP9M' },
+    ];
+    const [multi, rwaMarkets] = await Promise.all([
+      this.client.get('networks/solana/tokens/multi/' + xStocks.map((s) => s.address).join(',')).catch(() => null),
+      this.client.getV3('rwas/markets', { per_page: '100' }).catch(() => null),
+    ]);
+    const byAddr = new Map<string, any>();
+    for (const item of multi?.data ?? []) {
+      const attrs = item?.attributes;
+      if (typeof attrs?.address === 'string') byAddr.set(attrs.address, attrs);
+    }
+    const rwaBySymbol = new Map<string, number>();
+    if (Array.isArray(rwaMarkets)) {
+      for (const row of rwaMarkets) {
+        const sym = typeof row?.symbol === 'string' ? row.symbol.toUpperCase() : '';
+        const price = Number(row?.current_price);
+        if (sym && Number.isFinite(price) && price > 0) rwaBySymbol.set(sym, price);
+      }
+    }
+    const items = xStocks.map((stock) => {
+      const attrs = byAddr.get(stock.address);
+      const solanaPrice = Number(attrs?.price_usd);
+      const h24 = Number(attrs?.price_change_percentage?.h24 ?? 0);
+      const baseSym = stock.ticker.replace(/x$/i, '').toUpperCase();
+      const rwaRef = rwaBySymbol.get(stock.ticker.toUpperCase()) ?? rwaBySymbol.get(baseSym) ?? null;
+      const refPrice = rwaRef ?? (Number.isFinite(solanaPrice) && solanaPrice > 0 && 100 + h24 > 0
+        ? solanaPrice / (1 + h24 / 100)
+        : null);
+      const spreadPct =
+        Number.isFinite(solanaPrice) && refPrice && refPrice > 0
+          ? ((solanaPrice - refPrice) / refPrice) * 100
+          : 0;
+      return {
+        ticker: stock.ticker,
+        address: stock.address,
+        priceUsd: Number.isFinite(solanaPrice) ? solanaPrice : null,
+        referencePriceUsd: refPrice,
+        spreadPct: Number(spreadPct.toFixed(2)),
+        isPremium: spreadPct >= 0,
+        imageUrl: typeof attrs?.image_url === 'string' ? attrs.image_url : null,
+      };
+    });
+    return { items };
   }
   @Get('tokens/:address/ohlcv')
   tokenCandles(@Param() token: Pool) {
@@ -87,5 +173,5 @@ class MarketController {
     };
   }
 }
-@Module({controllers:[MarketController],providers:[CoinGeckoClient],exports:[CoinGeckoClient]})
-export class MarketModule {}
+@Module({ controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow], exports: [CoinGeckoClient] })
+export class MarketModule { }

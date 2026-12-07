@@ -22,7 +22,7 @@ class MoodStickers {
 }
 
 export class Chart {
-  @IsOptional() @IsIn(['classic', 'balance-v1', 'prism-yield-v1', 'orbit-assets-v1', 'orbit-multi-v1', 'orbit-halo-v1', 'orbit-radar-v1', 'portfolio-honeycomb-v2']) visualization?: string;
+  @IsOptional() @IsIn(['classic', 'balance-v1', 'prism-yield-v1', 'orbit-assets-v1', 'orbit-multi-v1', 'orbit-halo-v1', 'orbit-radar-v1', 'portfolio-honeycomb-v2', 'pnl-two-layer-tide-v1', 'pnl-honeycomb-v1', 'order-flow-grid-v1', 'gm-rekt-clock-v1']) visualization?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) stakingProgress?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100000) stakingDays?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(1000000000) stakingRewardsSol?: number;

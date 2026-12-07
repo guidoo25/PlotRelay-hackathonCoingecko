@@ -20,6 +20,8 @@ import org.json.JSONObject
 
 internal class WalletSessionData(private val repository: PanelRepository) {
     private val wallets = LruCache<String, JSONObject>(12)
+    private val sources = LruCache<String, JSONObject>(24)
+    private val sourceLock = Mutex()
     private val candles = LruCache<String, List<DoubleArray>>(72)
     private val icons = LruCache<String, ByteArray>(120)
     private val walletLock = Mutex()
@@ -33,6 +35,22 @@ internal class WalletSessionData(private val repository: PanelRepository) {
             .put("wallet_address", address).also { wallets.put(key, it) }
     }
 
+    suspend fun panelSource(source: WalletPanelSource): JSONObject {
+        if (!source.path.endsWith("/pnl") &&
+            !source.path.endsWith("/staking") &&
+            !source.path.endsWith("/order-flow") &&
+            !source.path.endsWith("/protection") &&
+            !source.path.endsWith("/xray") &&
+            source.path != "market/rwas"
+        ) {
+            return wallet(android.net.Uri.decode(source.path.substringAfterLast('/')))
+        }
+        return sourceLock.withLock {
+            val key = "${repository.base}:${source.path}"
+            sources[key] ?: repository.json(source.path).also { sources.put(key, it) }
+        }
+    }
+
     suspend fun tokenCandles(mint: String): List<DoubleArray> = candleLock.withLock {
         val key = "${repository.base}:$mint"
         candles[key] ?: repository.marketCandles("market/tokens/${PanelRepository.encode(mint)}/ohlcv")
@@ -41,7 +59,7 @@ internal class WalletSessionData(private val repository: PanelRepository) {
 
     suspend fun icon(asset: JSONObject): ByteArray? {
         val url = runCatching { URL(asset.optString("image_url")) }.getOrNull() ?: return null
-        if (url.protocol != "https" || url.host !in setOf("coin-images.coingecko.com", "assets.coingecko.com")) return null
+        if (url.protocol != "https" || url.host !in setOf("coin-images.coingecko.com", "assets.coingecko.com", "assets.geckoterminal.com")) return null
         val key = url.toExternalForm()
         return iconLock.withLock {
             val bytes = icons[key] ?: withContext(Dispatchers.IO) {

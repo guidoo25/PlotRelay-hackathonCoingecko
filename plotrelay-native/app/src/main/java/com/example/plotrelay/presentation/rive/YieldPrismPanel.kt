@@ -23,6 +23,7 @@ fun YieldPrismPanel(
     chart: org.json.JSONObject,
     modifier: Modifier = Modifier,
     playing: Boolean = true,
+    stakeCaption: String? = null,
 ) {
     val context = LocalContext.current
     val progress = chart.optDouble("stakingProgress", 64.0).toFloat().coerceIn(0f, 100f)
@@ -76,6 +77,10 @@ fun YieldPrismPanel(
                     view.contentDescription = context.getString(R.string.yield_prism_accessibility)
                 },
             )
+        }
+        if (stakeCaption != null && !failure && bytes != null) {
+            Text(stakeCaption, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                color = Color.White, fontSize = 10.sp)
         }
     }
 }

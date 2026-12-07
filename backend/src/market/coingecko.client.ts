@@ -5,6 +5,9 @@ export class CoinGeckoClient {
   async get(path: string, query: Record<string,string> = {}) {
     return this.request('onchain/' + path, query);
   }
+  async getV3(path: string, query: Record<string,string> = {}) {
+    return this.request(path, query);
+  }
   async simplePrice(ids: string, currency: string) {
     return this.request('simple/price', { ids, vs_currencies: currency, include_last_updated_at: 'true' });
   }

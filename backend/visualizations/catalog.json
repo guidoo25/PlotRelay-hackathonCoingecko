@@ -71,5 +71,41 @@
     "assetUrl": "sticker-assets/chart-up-v1.png",
     "thumbnailUrl": "sticker-assets/chart-up-v1.png",
     "engine": "native"
+  },
+  {
+    "id": "pnl-two-layer-tide-v1",
+    "label": "Marea de PnL",
+    "labelEn": "PnL tide",
+    "assetUrl": "visualization-assets/pnl-two-layer-tide-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-two-layer-tide-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "pnl-honeycomb-v1",
+    "label": "Panal de PnL",
+    "labelEn": "PnL honeycomb",
+    "assetUrl": "visualization-assets/pnl-honeycomb-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-honeycomb-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "order-flow-grid-v1",
+    "label": "Volcán de flujo",
+    "labelEn": "Order-flow volcano",
+    "assetUrl": "visualization-assets/order-flow-grid-v1.riv",
+    "thumbnailUrl": "visualization-assets/order-flow-grid-v1.png",
+    "engine": "rive",
+    "widget": "static"
+  },
+  {
+    "id": "gm-rekt-clock-v1",
+    "label": "Reloj GM / REKT",
+    "labelEn": "GM / REKT clock",
+    "assetUrl": "visualization-assets/gm-rekt-clock-v1.riv",
+    "thumbnailUrl": "visualization-assets/gm-rekt-clock-v1.png",
+    "engine": "rive",
+    "widget": "static"
   }
 ]

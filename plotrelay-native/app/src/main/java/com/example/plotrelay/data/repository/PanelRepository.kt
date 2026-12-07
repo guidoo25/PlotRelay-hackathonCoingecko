@@ -225,6 +225,17 @@ class PanelRepository(private val context: Context) {
             BalanceFrames.load(context, charts, comparisons, images)
             WidgetVisualizations.load(context, charts, images)
             if (onWidgetMarketData != null) {
+                val walletSources = JSONObject()
+                for (source in charts.mapNotNull(WalletPanelSource::from).distinct()) {
+                    try {
+                        walletSources.put(source.path, walletData.panelSource(source))
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Keep the fallback state when a source is unavailable.
+                    }
+                }
+                WalletWidgetFrames.load(context, charts, walletSources, images, walletData)
                 val candleJson = JSONObject()
                 candles.forEach { (pool, rows) ->
                     candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))
@@ -233,6 +244,7 @@ class PanelRepository(private val context: Context) {
                 comparisons.forEach { (pool, attrs) -> compareJson.put(pool, attrs) }
                 onWidgetMarketData(
                     JSONObject().put("candles", candleJson).put("comparisons", compareJson)
+                        .put("walletSources", walletSources)
                 )
             }
             val renderer =

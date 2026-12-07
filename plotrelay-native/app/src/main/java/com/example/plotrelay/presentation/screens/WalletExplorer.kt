@@ -1,14 +1,24 @@
 package com.example.plotrelay
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Currency
@@ -74,30 +84,145 @@ private fun WalletLookup(bloc: PanelBloc) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error != 0) Text(tr(error), color = MaterialTheme.colorScheme.error)
         holdings?.let { wallet ->
-            Text(submitted.take(6) + "…" + submitted.takeLast(6), style = MaterialTheme.typography.labelMedium)
             val usd = remember { NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance("USD") } }
-            wallet.optDouble("total_value_usd").takeIf { it.isFinite() }?.let {
-                Text(usd.format(it), style = MaterialTheme.typography.headlineMedium)
-            }
+            val totalUsd = wallet.optDouble("total_value_usd").takeIf { it.isFinite() }
             val assets = remember(wallet) {
                 wallet.optJSONArray("balances")?.objects().orEmpty()
                     .sortedByDescending { it.optDouble("value_usd", 0.0) }
             }
-            if (assets.isEmpty()) Text(tr(R.string.wallet_empty))
-            assets.firstOrNull { it.walletAssetMint() != null }?.let { first ->
-                Button(onClick = { bloc.createPanelFromWallet(first) }) {
-                    Text(tr(R.string.wallet_create_panel))
+
+            Surface(
+                color = Color(0xFF161616),
+                shape = RoundedCornerShape(24.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.08f),
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                "SOLANA · ${submitted.take(4)}…${submitted.takeLast(4)}",
+                                color = Color(0xFFB8FF8D),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        Text(
+                            "${assets.size} tokens",
+                            color = Color.White.copy(alpha = 0.6f),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (totalUsd != null) {
+                        Text(
+                            usd.format(totalUsd),
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    assets.firstOrNull { it.walletAssetMint() != null }?.let { first ->
+                        Button(
+                            onClick = { bloc.createPanelFromWallet(first) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF7552CC),
+                                contentColor = Color.White,
+                            ),
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(tr(R.string.wallet_create_panel), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
+
+            if (assets.isEmpty()) Text(tr(R.string.wallet_empty))
             assets.forEach { holding ->
-                Card(onClick = { asset = holding }, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WalletTokenIcon(repository.walletData, holding)
-                        Column(Modifier.weight(1f)) {
-                            Text(holding.optString("symbol"), style = MaterialTheme.typography.titleSmall)
-                            Text(holding.optString("name"), style = MaterialTheme.typography.bodySmall)
+                val valueUsd = holding.optDouble("value_usd").takeIf { it.isFinite() }
+                val amount = holding.optDouble("amount").takeIf { it.isFinite() }
+                val sharePct = if (totalUsd != null && totalUsd > 0 && valueUsd != null) {
+                    ((valueUsd / totalUsd) * 100).coerceIn(0.0, 100.0)
+                } else null
+
+                Surface(
+                    onClick = { asset = holding },
+                    color = Color(0xFF161616),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF23242D))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WalletTokenIcon(repository.walletData, holding)
                         }
-                        holding.optDouble("value_usd").takeIf { it.isFinite() }?.let { Text(usd.format(it)) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                holding.optString("symbol").ifEmpty { "TOKEN" },
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val sub = buildString {
+                                val name = holding.optString("name")
+                                if (name.isNotEmpty()) append(name)
+                                if (amount != null && amount > 0) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append(String.format(java.util.Locale.US, "%.2f", amount))
+                                }
+                            }
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    sub,
+                                    color = Color.White.copy(alpha = 0.58f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (valueUsd != null) {
+                                Text(
+                                    usd.format(valueUsd),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            if (sharePct != null && sharePct >= 0.1) {
+                                Text(
+                                    String.format(java.util.Locale.US, "%.1f%%", sharePct),
+                                    color = Color(0xFFB8FF8D),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                 }
             }

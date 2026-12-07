@@ -25,6 +25,7 @@ internal fun EditChartSheet(
     onCatalog: (String) -> Unit,
     onSplit: (String) -> Unit,
     onWallet: (() -> Unit)? = null,
+    onTokens: (() -> Unit)? = null,
 ) {
     var showStickerPosition by remember { mutableStateOf(false) }
     ModalBottomSheet(
@@ -41,12 +42,19 @@ internal fun EditChartSheet(
             Text(tr(R.string.edit_chart), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             val chart = cell.getJSONObject(editField)
             if (onWallet != null) TextButton(onClick = onWallet) {
-                val isPortfolio = chart.optString("visualization") in portfolioRiveScenes
+                val isPortfolio = chart.optString("visualization").acceptsWalletSource()
                 val source = if (isPortfolio) chart.optString("portfolioWallet").takeIf(String::isNotEmpty)
                     ?.let { it.take(6) + "…" + it.takeLast(6) }.orEmpty()
                 else chart.optString("tokenSymbol")
                 val walletLabel = if (isPortfolio) R.string.wallet_use_portfolio else R.string.wallet_choose_asset
                 Text(listOf(tr(walletLabel), source).filter { it.isNotBlank() }.joinToString(" · "))
+            }
+            if (onTokens != null && chart.optString("visualization").acceptsWalletSource()) {
+                val customCount = chart.optJSONArray("customTokens")?.length() ?: 0
+                val tokensSummary = if (customCount > 0) "$customCount elegidos" else "Mi cartera"
+                TextButton(onClick = onTokens) {
+                    Text("Tokens · $tokensSummary")
+                }
             }
             Picker(
                 if (chart.has("tokenMint")) listOf("base_token_price_usd") else metrics.keys.toList(),
