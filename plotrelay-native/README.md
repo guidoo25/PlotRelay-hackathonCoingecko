@@ -2,6 +2,8 @@
 
 Migración de la aplicación Flutter a Kotlin y Jetpack Compose. La interfaz toma como referencia las pantallas de `plotrelay/lib` y las capturas proporcionadas por el autor. La API es el backend NestJS existente en `backend`.
 
+La [guía de datos para Rive](RIVE-DATA.md) describe las fuentes por tarjeta y el contrato entre el backend, Kotlin y el ViewModel de cada visualización.
+
 ## Compilar
 
 Requiere JDK 17 y Android SDK con plataforma 36.

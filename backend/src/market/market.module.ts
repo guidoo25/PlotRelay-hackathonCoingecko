@@ -7,15 +7,23 @@ import { SolanaRpcClient } from './solana-rpc.client';
 import { WalletOrderFlow } from './wallet-order-flow.service';
 import { WalletSources } from './wallet-sources.service';
 import { CoinGeckoClient } from './coingecko.client';
+import { TokenPulse, type PulseTimeframe } from './token-pulse.service';
+import { NewsFlashService } from './news-flash.service';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
 class Pool { @Matches(new RegExp('^' + poolPattern + '$')) address!: string; }
 class Compare { @Matches(new RegExp('^' + poolPattern + '(,' + poolPattern + '){0,11}$')) addresses!: string; }
 class Search { @IsString() @Length(1, 100) q!: string; }
 class Period { @IsOptional() @IsIn(['minute', 'hour', 'day']) timeframe?: string; }
+class TokenPulseQuery { @IsOptional() @IsIn(['5M', '1H', '24H']) timeframe?: PulseTimeframe; }
 class MoodQuery {
   @IsOptional() @IsIn(['bullish', 'bearish', 'neutral']) mood?: 'bullish' | 'bearish' | 'neutral';
   @IsOptional() @IsString() @Length(1, 128) seed?: string;
+}
+class NewsFlashQuery {
+  @IsOptional() @IsString() @Length(1, 64) coin_id?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) wallet?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) mint?: string;
 }
 
 function stableIndex(seed: string, size: number): number {
@@ -29,7 +37,16 @@ function stableIndex(seed: string, size: number): number {
 
 @Controller('market')
 class MarketController {
-  constructor(private readonly client: CoinGeckoClient, private readonly sources: WalletSources, private readonly orderFlow: WalletOrderFlow) { }
+  constructor(
+    private readonly client: CoinGeckoClient,
+    private readonly sources: WalletSources,
+    private readonly orderFlow: WalletOrderFlow,
+    private readonly tokenPulse: TokenPulse,
+    private readonly newsFlash: NewsFlashService,
+  ) { }
+  @Get('tokens/:address/pulse') pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
+    return this.tokenPulse.forToken(token.address, query.timeframe ?? '1H');
+  }
   @Get('pools') async pools() {
     return this.attachPoolImages(await this.client.get('networks/solana/pools', { include: 'base_token' }));
   }
@@ -172,6 +189,14 @@ class MarketController {
       assetUrl: `sticker-assets/${chosen.id}.${ext}`,
     };
   }
+  @Get('news-flash')
+  getNewsFlash(@Query() query: NewsFlashQuery) {
+    return this.newsFlash.getFlash({
+      coinId: query.coin_id,
+      wallet: query.wallet,
+      mint: query.mint,
+    });
+  }
 }
-@Module({ controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow], exports: [CoinGeckoClient] })
+@Module({ controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, TokenPulse, NewsFlashService], exports: [CoinGeckoClient] })
 export class MarketModule { }
