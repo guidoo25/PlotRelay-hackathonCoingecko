@@ -254,12 +254,12 @@ internal object WalletWidgetFrames {
             scene: Pair<String, String>,
             logos: Map<String, ByteArray> = emptyMap(),
             bind: (ViewModelInstance) -> Unit,
-    ): Bitmap =
-            withTimeout(6_000) {
+    ): Bitmap {
+        val bytes = RiveAssets.load(context, asset) ?: throw java.io.FileNotFoundException("$asset.riv")
+        return withTimeout(6_000) {
                 val worker = CommandQueue()
                 val imageAssets = mutableListOf<ImageAsset>()
                 try {
-                    val bytes = context.assets.open("$asset.riv").use { it.readBytes() }
                     RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
                         Artboard.create(file, scene.first).use { artboard ->
                             StateMachine.create(artboard, scene.second).use { machine ->
@@ -304,4 +304,5 @@ internal object WalletWidgetFrames {
                     worker.release("wallet widget frame")
                 }
             }
+    }
 }

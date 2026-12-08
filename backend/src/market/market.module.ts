@@ -50,6 +50,10 @@ class MarketController {
     private readonly hotPools: HotPoolsService,
     private readonly newsFlash: NewsFlashService,
   ) { }
+  @Get('tokens/:address/price-comparison')
+  priceComparison(@Param() token: Pool) {
+    return this.tokenPulse.priceComparison(token.address);
+  }
   @Get('tokens/:address/pulse') pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
     return this.tokenPulse.forToken(token.address, query.timeframe ?? '1H');
   }

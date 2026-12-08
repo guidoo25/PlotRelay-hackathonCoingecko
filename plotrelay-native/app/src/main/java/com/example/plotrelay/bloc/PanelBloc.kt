@@ -20,6 +20,7 @@ data class PanelState(
     val error: String? = null,
     val profile: JSONObject? = null,
     val posts: List<JSONObject> = emptyList(),
+    val communityPosts: List<JSONObject> = emptyList(),
     val pools: List<JSONObject> = emptyList(),
     val selected: JSONObject? = null,
     val comments: List<JSONObject> = emptyList(),
@@ -95,7 +96,6 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
 
     suspend fun authenticated(session: JSONObject) {
-        repository.preview = false
         repository.token = session.getString("token")
         mutable.update {
             it.copy(profile = session.getJSONObject("profile"), demo = false, route = "home")
@@ -130,6 +130,11 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 else repository.rows(path)
             mutable.update { it.copy(posts = posts) }
         }
+    }
+
+    suspend fun loadCommunity(query: String) {
+        val posts = repository.rows("feed?q=${PanelRepository.encode(query)}")
+        mutable.update { it.copy(communityPosts = posts) }
     }
 
     fun usePublicWallet(wallet: JSONObject) {
@@ -168,7 +173,6 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
             val s = mutable.value
             when (event) {
                 PanelEvent.Demo -> {
-                    repository.preview = true
                     if (demoPosts.isEmpty())
                         demoPosts.add(
                             JSONObject()
@@ -239,8 +243,8 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 }
                 is PanelEvent.Open -> {
                     val post =
-                        if (s.demo) demoPosts.first { it.optString("id") == event.id }
-                        else repository.json("dashboards/${event.id}")
+                        demoPosts.firstOrNull { s.demo && it.optString("id") == event.id }
+                            ?: repository.json("dashboards/${event.id}")
                     mutable.update { it.copy(selected = post, route = "detail") }
                 }
                 is PanelEvent.React -> {
@@ -267,6 +271,9 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                                 it.posts.map { p ->
                                     if (p.optString("id") == post.optString("id")) post else p
                                 },
+                            communityPosts = it.communityPosts.map { p ->
+                                if (p.optString("id") == post.optString("id")) post else p
+                            },
                             selected =
                                 if (it.selected?.optString("id") == post.optString("id")) post
                                 else it.selected,
@@ -275,7 +282,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 }
                 is PanelEvent.Comments -> {
                     val comments =
-                        if (s.demo) emptyList()
+                        if (event.post.optString("id").startsWith("demo-")) emptyList()
                         else repository.rows("dashboards/${event.post.getString("id")}/comments")
                     mutable.update {
                         it.copy(selected = event.post, comments = comments, route = "comments")

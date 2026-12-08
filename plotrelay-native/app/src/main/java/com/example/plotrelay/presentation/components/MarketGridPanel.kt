@@ -16,9 +16,7 @@ import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
 import app.rive.runtime.kotlin.core.RiveRenderImage
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -46,9 +44,7 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
         }
     }
     val bytes by produceState<ByteArray?>(null, id) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { context.assets.open("$id.riv").use { it.readBytes() } }.getOrNull()
-        }
+        value = RiveAssets.load(context, id)
         if (value == null) failed = true
     }
     val clock by produceState(emptyMap<String, String>(), id, visible, locale) {

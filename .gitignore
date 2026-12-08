@@ -6,3 +6,5 @@ design/
 AGENTS.md
 *.postman_collection.json
 /PlotRelay-*.png
+.wrangler/
+scripts

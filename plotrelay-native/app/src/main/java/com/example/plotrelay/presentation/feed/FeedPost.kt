@@ -109,8 +109,8 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                                     post.optString("publishedAt"),
                                     LocalAppLanguage.current.locale,
                                 ) ?: tr(R.string.just_now),
-                                if (post.has("originalId")) "Remix" else null,
-                                metric,
+                                if (!post.isNull("originalId")) "Remix" else null,
+                                metric.takeIf { mosaic == null },
                             )
                             .joinToString(" · "),
                         fontSize = 11.sp,
@@ -153,6 +153,7 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                     bloc.repository,
                     Modifier.fillMaxSize(),
                     single = mosaic == null,
+                    preview = post.optString("id").startsWith("demo-"),
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = burst,

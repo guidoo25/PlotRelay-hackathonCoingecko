@@ -13,8 +13,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -97,10 +95,7 @@ private fun WalletProtectionRive(id: String, data: WalletProtectionData, playing
     val bytes by
             produceState<ByteArray?>(null, id) {
                 value =
-                        withContext(Dispatchers.IO) {
-                            runCatching { context.assets.open("$id.riv").use { it.readBytes() } }
-                                    .getOrNull()
-                        }
+                        RiveAssets.load(context, id)
                 failed = value == null
             }
     val asset = bytes
@@ -158,10 +153,7 @@ private fun WalletRwaRive(id: String, rwa: RwaSpreadData, playing: Boolean) {
     val bytes by
             produceState<ByteArray?>(null, id) {
                 value =
-                        withContext(Dispatchers.IO) {
-                            runCatching { context.assets.open("$id.riv").use { it.readBytes() } }
-                                    .getOrNull()
-                        }
+                        RiveAssets.load(context, id)
                 failed = value == null
             }
     val asset = bytes
@@ -217,10 +209,7 @@ private fun WalletPnlRive(id: String, pnl: WalletPnl, locale: java.util.Locale, 
     val bytes by
             produceState<ByteArray?>(null, id) {
                 value =
-                        withContext(Dispatchers.IO) {
-                            runCatching { context.assets.open("$id.riv").use { it.readBytes() } }
-                                    .getOrNull()
-                        }
+                        RiveAssets.load(context, id)
                 failed = value == null
             }
     val asset = bytes
@@ -290,9 +279,7 @@ private fun WalletXRayRive(id: String, data: WalletXRayData, playing: Boolean) {
     val context = LocalContext.current
     var failed by remember(id, data) { mutableStateOf(false) }
     val bytes by produceState<ByteArray?>(null, id) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { context.assets.open("$id.riv").use { it.readBytes() } }.getOrNull()
-        }
+        value = RiveAssets.load(context, id)
         failed = value == null
     }
     val asset = bytes

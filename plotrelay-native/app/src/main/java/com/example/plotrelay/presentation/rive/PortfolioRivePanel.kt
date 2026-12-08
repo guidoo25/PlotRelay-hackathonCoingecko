@@ -15,8 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal val portfolioRiveScenes =
     mapOf(
@@ -39,10 +37,7 @@ internal fun PortfolioRivePanel(
     val bytes by
         produceState<ByteArray?>(null, id) {
             value =
-                withContext(Dispatchers.IO) {
-                    runCatching { context.assets.open("$id.riv").use { it.readBytes() } }
-                        .getOrNull()
-                }
+                RiveAssets.load(context, id)
             failure = value == null
         }
     var walletError by remember(wallet, id) { mutableStateOf(false) }

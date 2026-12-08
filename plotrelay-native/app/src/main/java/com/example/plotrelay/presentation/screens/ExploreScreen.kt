@@ -23,21 +23,21 @@ import androidx.compose.ui.unit.sp
 internal fun Explore(state: PanelState, bloc: PanelBloc) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableIntStateOf(0) }
-    var posts by remember { mutableStateOf(state.posts) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(query, category) {
         if (category == 5) return@LaunchedEffect
         kotlinx.coroutines.delay(300)
         if (category == 4) bloc.dispatch(PanelEvent.Load("explore", query))
-        else if (state.demo)
-            posts =
-                state.posts.filter {
-                    it.optString("title").contains(query, true) ||
-                        it.optJSONObject("author")?.optString("name")?.contains(query, true) == true
-                }
-        else
-            runCatching { posts = bloc.repository.rows("feed?q=${PanelRepository.encode(query)}") }
-                .onFailure { error = it.message }
+        else {
+            error = null
+            try {
+                bloc.loadCommunity(query)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message
+            }
+        }
     }
     LazyColumn(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
@@ -145,7 +145,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
                     else -> null
                 }
             val filtered =
-                posts.filter { post ->
+                state.communityPosts.filter { post ->
                     metric == null ||
                         post.optJSONObject("spec")?.optJSONArray("charts")?.objects()?.any {
                             it.optString("metric") == metric

@@ -17,7 +17,6 @@ fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJ
 fun JSONObject.copyJson() = JSONObject(toString())
 
 class PanelRepository(private val context: Context) {
-    var preview = false
     internal val walletData = WalletSessionData(this)
     private val prefs = context.getSharedPreferences("PlotRelaySession", Context.MODE_PRIVATE)
     var base: String
@@ -109,6 +108,7 @@ class PanelRepository(private val context: Context) {
         spec: JSONObject,
         single: Boolean = false,
         onWidgetMarketData: ((JSONObject) -> Unit)? = null,
+        preview: Boolean = false,
     ): PlotRelayMosaicRenderer =
         withContext(Dispatchers.IO) {
             val charts = layout(spec).objects().flatMap { block ->
@@ -134,7 +134,7 @@ class PanelRepository(private val context: Context) {
                 for (pool in pools) {
                     runCatching {
                         candles[pool] =
-                            marketCandles("market/pools/$pool/ohlcv?timeframe=hour&aggregate=1&limit=48")
+                            marketCandles("market/pools/$pool/ohlcv?timeframe=hour")
                     }
                     runCatching {
                         val entries = json("market/compare?addresses=$pool").getJSONArray("data")

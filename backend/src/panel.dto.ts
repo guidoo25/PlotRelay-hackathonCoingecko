@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets } from './styles';
 
 class Sticker {
@@ -21,6 +21,14 @@ class MoodStickers {
   @IsOptional() @Matches(/^[a-z0-9-]{1,64}$/) neutral?: string;
 }
 
+class CustomToken {
+  @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) mint!: string;
+  @IsString() @MaxLength(24) symbol!: string;
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsUrl({ protocols: ['https'], require_protocol: true }) @MaxLength(2048)
+  image_url?: string;
+}
+
 export class Chart {
   @IsOptional() @IsIn(['classic', 'balance-v1', 'prism-yield-v1', 'orbit-assets-v1', 'orbit-multi-v1', 'orbit-halo-v1', 'orbit-radar-v1', 'portfolio-honeycomb-v2', 'pnl-two-layer-tide-v1', 'pnl-honeycomb-v1', 'order-flow-grid-v1', 'gm-rekt-clock-v1']) visualization?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) stakingProgress?: number;
@@ -38,6 +46,8 @@ export class Chart {
   @IsOptional() @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) tokenMint?: string;
   @IsOptional() @IsString() @MaxLength(24) tokenSymbol?: string;
   @IsOptional() @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) portfolioWallet?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => CustomToken)
+  customTokens?: CustomToken[];
   @IsIn(['base_token_price_usd', 'volume_usd.h24', 'reserve_in_usd', 'transactions.h24', 'volume_interval_usd', 'pool_delta_summary']) metric!: string;
   @IsIn(presets.map(item => item.id)) preset!: string;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(5)

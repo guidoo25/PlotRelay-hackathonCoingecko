@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 fun BalancePanel(data: BalanceData?, modifier: Modifier = Modifier, playing: Boolean = true) {
@@ -25,10 +23,7 @@ fun BalancePanel(data: BalanceData?, modifier: Modifier = Modifier, playing: Boo
     val bytes by
         produceState<ByteArray?>(null) {
             value =
-                withContext(Dispatchers.IO) {
-                    runCatching { context.assets.open("balance-v1.riv").use { it.readBytes() } }
-                        .getOrNull()
-                }
+                RiveAssets.load(context, "balance-v1")
             failure = value == null
         }
     Box(modifier.background(Color(0xFFFBF8FF)), contentAlignment = Alignment.Center) {

@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 fun YieldPrismPanel(
@@ -34,10 +32,7 @@ fun YieldPrismPanel(
     val bytes by
         produceState<ByteArray?>(null) {
             value =
-                withContext(Dispatchers.IO) {
-                    runCatching { context.assets.open("prism-yield-v1.riv").use { it.readBytes() } }
-                        .getOrNull()
-                }
+                RiveAssets.load(context, "prism-yield-v1")
             failure = value == null
         }
 

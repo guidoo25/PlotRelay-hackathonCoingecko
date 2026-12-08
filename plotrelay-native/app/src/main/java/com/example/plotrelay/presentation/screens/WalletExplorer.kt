@@ -41,6 +41,8 @@ private fun WalletLookup(bloc: PanelBloc) {
     var error by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var asset by remember { mutableStateOf<JSONObject?>(null) }
+    var tradeAsset by remember { mutableStateOf<JSONObject?>(null) }
+    var tradeDemo by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(submitted, request) {
         if (submitted.isEmpty()) return@LaunchedEffect
@@ -81,6 +83,7 @@ private fun WalletLookup(bloc: PanelBloc) {
                 Text(tr(R.string.wallet_try_longtail))
             }
         }
+        TextButton(onClick = { tradeDemo = true }) { Text(tr(R.string.trade_try)) }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error != 0) Text(tr(error), color = MaterialTheme.colorScheme.error)
         holdings?.let { wallet ->
@@ -229,13 +232,25 @@ private fun WalletLookup(bloc: PanelBloc) {
             Text("CoinGecko", style = MaterialTheme.typography.labelSmall)
         }
     }
-    asset?.let { holding -> WalletAssetChart(repository, holding, { asset = null }, bloc::createPanelFromWallet) }
+    asset?.let { holding ->
+        WalletAssetChart(repository, holding, { asset = null }, bloc::createPanelFromWallet) {
+            asset = null
+            tradeAsset = holding
+        }
+    }
+    if (tradeDemo || tradeAsset != null) {
+        TradePreviewSheet(repository, tradeAsset) {
+            tradeAsset = null
+            tradeDemo = false
+        }
+    }
 }
 
 @Composable
 private fun WalletAssetChart(
     repository: PanelRepository, asset: JSONObject, dismiss: () -> Unit,
     createPanel: (JSONObject) -> Unit,
+    openTrade: () -> Unit,
 ) {
     val mint = asset.walletAssetMint().orEmpty()
     var prices by remember(mint) { mutableStateOf<List<Double>?>(null) }
@@ -275,8 +290,11 @@ private fun WalletAssetChart(
             }
         },
         confirmButton = {
-            if (mint.isNotEmpty()) TextButton(onClick = { dismiss(); createPanel(asset) }) {
-                Text(tr(R.string.wallet_create_panel))
+            Column(horizontalAlignment = Alignment.End) {
+                if (mint.isNotEmpty()) TextButton(onClick = { dismiss(); createPanel(asset) }) {
+                    Text(tr(R.string.wallet_create_panel))
+                }
+                TextButton(onClick = openTrade) { Text(tr(R.string.trade_open)) }
             }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text(tr(R.string.close)) } },

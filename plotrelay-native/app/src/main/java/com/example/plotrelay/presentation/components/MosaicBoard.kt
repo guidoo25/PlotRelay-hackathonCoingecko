@@ -23,6 +23,7 @@ internal fun Board(
     modifier: Modifier = Modifier,
     single: Boolean = false,
     layoutOverride: JSONArray? = null,
+    preview: Boolean = false,
 ) {
     val savedLayout = remember(spec) { PanelRepository.layout(spec) }
     val chartContent = remember(savedLayout) {
@@ -43,9 +44,10 @@ internal fun Board(
                 null,
                 chartContent,
                 repository.base,
+                preview,
                 LocalAppLanguage.current,
             ) {
-                value = repository.prepareRenderer(spec, single = true)
+                value = repository.prepareRenderer(spec, single = true, preview = preview)
             }
         val description = tr(R.string.market_panel)
         val ready = renderer
