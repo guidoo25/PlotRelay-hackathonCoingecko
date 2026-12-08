@@ -91,12 +91,7 @@ class PanelRepository(private val context: Context) {
 
     suspend fun catalog(kind: String): List<JSONObject> =
         withContext(Dispatchers.IO) {
-            if (kind == "visualizations") {
-                // Each visualization needs a matching renderer or asset in this APK.
-                bundledCatalog(kind)
-            } else {
-                runCatching { rows(kind) }.getOrElse { bundledCatalog(kind) }
-            }
+            runCatching { rows(kind) }.getOrElse { bundledCatalog(kind) }
         }
 
     private fun bundledCatalog(kind: String): List<JSONObject> =

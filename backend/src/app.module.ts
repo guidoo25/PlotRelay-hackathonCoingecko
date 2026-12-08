@@ -3,6 +3,8 @@ import { SocialController, SocialService } from './social/social';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { database } from './database';
 import { Dashboard } from './dashboard.entity';
+import { Visualization } from './visualizations/visualization.entity';
+import { VisualizationsService } from './visualizations/visualizations.service';
 import { PanelsService } from './panels.service';
 import {Module} from '@nestjs/common';
 import {MarketModule} from './market/market.module';
@@ -16,9 +18,9 @@ import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
 import { PaymentGateway } from './payments/payment-gateway';
 @Module({
-  imports: [MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard])],
+  imports: [MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
   controllers: [CatalogController, PanelsController, WalletController, SocialController, ChallengesController, PerksController, PaymentsController],
-  providers: [PanelsService, WalletAuth, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway],
+  providers: [PanelsService, WalletAuth, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
 })
 export class AppModule {}
 

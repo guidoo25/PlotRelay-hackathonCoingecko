@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
@@ -48,15 +49,34 @@ internal fun CatalogSheet(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
             )
-            if (kind == "visualizations")
-                Text(
-                    tr(R.string.visualizations_hint),
-                    color = Color(0xFF6A607E),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
             error?.let { Text(it) }
-            if (kind == "stickers")
+            if (kind == "visualizations") {
+                val vizFilters = listOf(
+                    "all" to "Todo",
+                    "portfolio" to "Portafolio",
+                    "pnl" to "PnL",
+                    "order_flow" to "Order Flow",
+                    "rwa" to "RWA",
+                    "security" to "Seguridad",
+                    "token_pulse" to "Pulso",
+                    "discovery" to "Pools",
+                    "news" to "Noticias",
+                    "clock" to "Reloj",
+                    "chart" to "Clásico",
+                )
+                Row(
+                    Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    vizFilters.forEach { (key, label) ->
+                        FilterChip(
+                            selected = category == key,
+                            onClick = { category = key },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            } else if (kind == "stickers")
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -88,27 +108,34 @@ internal fun CatalogSheet(
                 }
             if (loading) Text(tr(R.string.catalog_loading), Modifier.padding(vertical = 16.dp))
             else if (filtered.isEmpty() && error == null) Text(tr(R.string.catalog_empty))
-            filtered.chunked(3).forEach { group ->
+            val columns = if (kind == "visualizations") 2 else 3
+            filtered.chunked(columns).forEach { group ->
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     group.forEach { item ->
                         Surface(
                             onClick = { onSelect(item) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = Color(0xFFF4F0FC),
                             modifier = Modifier.weight(1f),
                         ) {
                             Column(
-                                Modifier.padding(8.dp),
+                                Modifier.padding(if (kind == "visualizations") 10.dp else 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 CatalogImage(item, repository, kind)
-                                Text(catalogLabel(item), fontSize = 10.sp, maxLines = 2)
+                                Text(
+                                    catalogLabel(item),
+                                    fontSize = if (kind == "visualizations") 12.sp else 10.sp,
+                                    maxLines = 2,
+                                )
                             }
                         }
                     }
+                    repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -151,7 +178,18 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
                         .getOrNull()
                 }
         }
-    bitmap?.let { Image(it.asImageBitmap(), item.optString("label"), Modifier.size(70.dp)) }
+    bitmap?.let {
+        Image(
+            it.asImageBitmap(),
+            item.optString("label"),
+            modifier = if (kind == "visualizations") {
+                Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(10.dp))
+            } else {
+                Modifier.size(70.dp)
+            },
+            contentScale = if (kind == "visualizations") androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+        )
+    }
 }
 
 @Composable

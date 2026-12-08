@@ -8,3 +8,7 @@ AGENTS.md
 /PlotRelay-*.png
 .wrangler/
 scripts
+workers/
+
+scripts/
+workers/

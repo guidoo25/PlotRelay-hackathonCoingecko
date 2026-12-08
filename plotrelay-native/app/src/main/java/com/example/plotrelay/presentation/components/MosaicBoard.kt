@@ -73,8 +73,7 @@ internal fun Board(
             slots.forEachIndexed { index, slot ->
                 key(index, slot.chart.optString("pool"), slot.chart.optString("visualization")) {
                     val visualization = slot.chart.optString("visualization")
-                    val isRive = visualization == "balance-v1" || visualization == "prism-yield-v1" ||
-                        visualization in portfolioRiveScenes || visualization in pnlScenes || visualization in marketGridScenes
+                    val isRive = visualization.isNotEmpty() && visualization != "classic"
                     var visible by remember { mutableStateOf(false) }
                     Box(
                         Modifier.offset(
@@ -104,6 +103,8 @@ internal fun Board(
                             PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible,
                                 slot.chart.optString("portfolioWallet"), repository.walletData,
                                 slot.chart.optJSONArray("customTokens")?.objects().orEmpty())
+                        } else if (visualization.isNotEmpty() && visualization != "classic") {
+                            GenericRivePanel(visualization, Modifier.fillMaxSize(), visible)
                         } else {
                             androidx.compose.ui.viewinterop.AndroidView(
                                 factory = { AnimatedChartView(it) },
@@ -118,6 +119,40 @@ internal fun Board(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenericRivePanel(id: String, modifier: Modifier = Modifier, playing: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var failure by remember(id) { mutableStateOf(false) }
+    val bytes by produceState<ByteArray?>(null, id) {
+        value = RiveAssets.load(context, id)
+        failure = value == null
+    }
+    Box(modifier.background(Color(0xFFFBF8FF)), contentAlignment = Alignment.Center) {
+        if (failure) {
+            androidx.compose.material3.Text(tr(R.string.balance_load_error), color = Color(0xFF6A607E))
+        } else {
+            val loaded = bytes
+            if (loaded == null) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Violet)
+            } else {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { ctx ->
+                        app.rive.runtime.kotlin.RiveAnimationView(ctx).apply {
+                            setRiveBytes(loaded, autoBind = true, fit = app.rive.runtime.kotlin.core.Fit.CONTAIN)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { it.stop() },
+                    update = { view ->
+                        if (playing && android.animation.ValueAnimator.areAnimatorsEnabled()) view.play()
+                        else view.pause()
+                    },
+                )
             }
         }
     }
