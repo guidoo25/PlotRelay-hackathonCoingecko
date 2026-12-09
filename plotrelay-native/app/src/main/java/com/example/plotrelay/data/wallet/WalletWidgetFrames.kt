@@ -28,7 +28,7 @@ import org.json.JSONObject
 
 internal object WalletWidgetFrames {
     fun key(chart: JSONObject): String =
-            "wallet:${chart.optString("visualization")}:${chart.optString("portfolioWallet")}"
+            "wallet:${chart.optString("visualization")}:${WalletPanelSource.from(chart)?.path ?: chart.optString("portfolioWallet")}"
 
     suspend fun load(
             context: Context,
@@ -37,13 +37,15 @@ internal object WalletWidgetFrames {
             images: MutableMap<String, Bitmap>,
             icons: WalletSessionData,
             allowIconNetwork: Boolean = true,
+            whaleLayouts: Map<String, Set<WhaleLakeLayout>> = emptyMap(),
     ) {
         val locale = LanguageSettings.current(context).locale
         for (chart in charts.distinctBy(::key)) {
             val id = chart.optString("visualization")
             val source = WalletPanelSource.from(chart)
+            val needsWalletSnapshot = id in marketGridScenes || id in pnlScenes || id == "prism-yield-v1" || id in portfolioRiveScenes || id in extendedRiveScenes || id == "news-flash-v1"
             val snapshot = source?.let { snapshots.optJSONObject(it.path) }
-                ?: if (id == GM_REKT_CLOCK) JSONObject() else continue
+                ?: if (id == GM_REKT_CLOCK || !needsWalletSnapshot) JSONObject() else continue
             val frame =
                     try {
                         when (id) {
@@ -75,9 +77,7 @@ internal object WalletWidgetFrames {
                                             model.setBoolean("dustCoin${n}Visible", n <= xray.dustVisibleCount)
                                         }
                                     }
-                                    continue
-                                }
-                                if (id == WALLET_PROTECTION) {
+                                } else if (id == WALLET_PROTECTION) {
                                     val prot = WalletProtectionData.from(snapshot) ?: continue
                                     renderRive(context, id, pnlScenes.getValue(id)) { model ->
                                         model.setString("headerTitle", prot.headerTitle)
@@ -90,9 +90,7 @@ internal object WalletWidgetFrames {
                                             model.setBoolean("slot${n}IsBroken", slot.isBroken)
                                         }
                                     }
-                                    continue
-                                }
-                                if (id == RWA_SPREAD) {
+                                } else if (id == RWA_SPREAD) {
                                     val rwa = RwaSpreadData.from(snapshot) ?: continue
                                     renderRive(context, id, pnlScenes.getValue(id)) { model ->
                                         model.setString("clockText", rwa.clockText)
@@ -105,9 +103,8 @@ internal object WalletWidgetFrames {
                                             model.setBoolean("slot${n}IsPremium", slot.isPremium)
                                         }
                                     }
-                                    continue
-                                }
-                                val pnl = WalletPnl.from(snapshot) ?: continue
+                                } else {
+                                    val pnl = WalletPnl.from(snapshot) ?: continue
                                 if (id == PNL_HIVE && pnl.profitableTokens == null) continue
                                 renderRive(context, id, pnlScenes.getValue(id)) { model ->
                                     if (id == PNL_HARVEST) {
@@ -119,6 +116,16 @@ internal object WalletWidgetFrames {
                                                 pnl.pnlSummaryText
                                                         ?: "${pnl.winCount}W/${pnl.lossCount}L",
                                         )
+                                    } else if (id == PNL_RING || id == PNL_EYE) {
+                                        val totalTrades = (pnl.winCount + pnl.lossCount).coerceAtLeast(1)
+                                        val winArc = (100f * pnl.winCount / totalTrades).coerceIn(0f, 100f)
+                                        val liquidFill =
+                                            if (pnl.net >= 0) winArc.coerceIn(45f, 95f)
+                                            else (100f - winArc).coerceIn(10f, 55f)
+                                        model.setNumber("liquidFill", liquidFill)
+                                        model.setNumber("realizedArc", winArc)
+                                        model.setNumber("waveSpeed", if (pnl.hasStreakBonus) 2.0f else 1.1f)
+                                        model.setString("netPnl", walletUsd(pnl.net, locale))
                                     } else {
                                         pnl.labels(id, locale).forEach(model::setString)
                                         if (id == PNL_HIVE) {
@@ -129,6 +136,7 @@ internal object WalletWidgetFrames {
                                             model.setBoolean("isNegative", pnl.net < 0)
                                         }
                                     }
+                                }
                                 }
                             }
                             "prism-yield-v1" -> {
@@ -173,13 +181,68 @@ internal object WalletWidgetFrames {
                                             }
                                 }
                             }
-                            else ->
+                            "news-flash-v1" -> {
+                                val sym = snapshot.optString("tokenSymbol")
+                                if (sym.isBlank()) continue
+                                val logoUrl = snapshot.optString("tokenLogoUrl")
+                                val logoBytes =
+                                    if (allowIconNetwork && logoUrl.isNotBlank()) {
+                                        icons.icon(JSONObject().put("image_url", logoUrl))
+                                    } else null
+                                val logos = mapOf("tokenLogo" to (logoBytes ?: gridLogo(null, sym)))
+                                val clock =
+                                    java.time.LocalTime.now()
+                                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                                renderRive(
+                                    context,
+                                    id,
+                                    "Breaking Crypto Newspaper" to "Newspaper Motion",
+                                    logos,
+                                ) { model ->
+                                    runCatching { model.setString("paperTitle", snapshot.optString("paperTitle", "SOLANA DAILY")) }
+                                    runCatching { model.setString("tokenSymbol", sym) }
+                                    runCatching { model.setString("priceDeltaText", snapshot.optString("priceDeltaText", "+0.0%")) }
+                                    runCatching { model.setString("headlineText", snapshot.optString("headlineText", "")) }
+                                    runCatching { model.setString("sourceText", snapshot.optString("sourceText", "COINGECKO NEWS")) }
+                                    runCatching { model.setNumber("sentimentState", snapshot.optInt("sentimentState", 0).toFloat()) }
+                                    runCatching { model.setString("clockText", clock) }
+                                }
+                            }
+                            in extendedRiveScenes -> {
+                                val spec = extendedRiveScenes.getValue(id)
+                                val payload =
+                                    buildExtendedRivePayload(id, snapshot, icons, locale, allowIconNetwork)
+                                        ?: continue
+                                if (id == WHALE_LAKE) {
+                                    val key = key(chart)
+                                    for (variant in whaleLayouts[key].orEmpty().ifEmpty { setOf(WhaleLakeLayout.Large) }) {
+                                        images["$key:${variant.artboard}"] = renderRive(
+                                            context, id, variant.artboard to spec.machine, payload.logos, variant
+                                        ) { model ->
+                                            payload.strings.forEach { (k, v) -> model.setString(k, v) }
+                                            payload.numbers.forEach { (k, v) -> model.setNumber(k, v) }
+                                        }
+                                    }
+                                    continue
+                                }
+                                renderRive(context, id, spec.artboard to spec.machine, payload.logos) { model ->
+                                    payload.strings.forEach { (k, v) -> runCatching { model.setString(k, v) } }
+                                    payload.numbers.forEach { (k, v) -> runCatching { model.setNumber(k, v) } }
+                                    payload.booleans.forEach { (k, v) -> runCatching { model.setBoolean(k, v) } }
+                                    payload.colors.forEach { (k, v) -> runCatching { model.setColor(k, v) } }
+                                }
+                            }
+                            in portfolioRiveScenes ->
                                     drawPortfolio(
                                             portfolioAssets(snapshot, id),
                                             icons,
                                             locale,
                                             allowIconNetwork
                                     )
+                            else ->
+                                    if (id.isNotEmpty() && id != "classic") {
+                                        renderRive(context, id, null) {}
+                                    } else null
                         }
                     } catch (_: TimeoutCancellationException) {
                         null
@@ -251,8 +314,9 @@ internal object WalletWidgetFrames {
     private suspend fun renderRive(
             context: Context,
             asset: String,
-            scene: Pair<String, String>,
+            scene: Pair<String, String>?,
             logos: Map<String, ByteArray> = emptyMap(),
+            whaleLayout: WhaleLakeLayout? = null,
             bind: (ViewModelInstance) -> Unit,
     ): Bitmap {
         val bytes = RiveAssets.load(context, asset) ?: throw java.io.FileNotFoundException("$asset.riv")
@@ -261,15 +325,21 @@ internal object WalletWidgetFrames {
                 val imageAssets = mutableListOf<ImageAsset>()
                 try {
                     RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
-                        Artboard.create(file, scene.first).use { artboard ->
-                            StateMachine.create(artboard, scene.second).use { machine ->
+                        val artboard = if (scene != null) {
+                            runCatching { Artboard.create(file, scene.first) }.getOrNull() ?: Artboard.create(file)
+                        } else Artboard.create(file)
+                        artboard.use { ab ->
+                            val machine = if (scene != null) {
+                                runCatching { StateMachine.create(ab, scene.second) }.getOrNull() ?: StateMachine.create(ab)
+                            } else StateMachine.create(ab)
+                            machine.use { sm ->
                                 ViewModelInstance.create(
                                                 file,
-                                                ViewModelSource.DefaultForArtboard(artboard)
+                                                ViewModelSource.DefaultForArtboard(ab)
                                                         .defaultInstance()
                                         )
                                         .use { model ->
-                                            machine.bindViewModels(model, emptyMap())
+                                            sm.bindViewModels(model, emptyMap())
                                             bind(model)
                                             for ((name, bytes) in logos) {
                                                 val image = ImageAsset.create(worker, bytes)
@@ -278,12 +348,23 @@ internal object WalletWidgetFrames {
                                             }
                                             // Let the exported startup splash clear before taking
                                             // the static frame.
-                                            repeat(240) { machine.advance(16.milliseconds) }
+                                            if (whaleLayout == null) repeat(240) { sm.advance(16.milliseconds) }
+                                            else sm.advance(0.milliseconds)
                                             val gridScene = marketGridScenes[asset]
-                                            val width = gridScene?.width ?: if (asset == PNL_TIDE) 640 else 480
-                                            val height =
-                                                    gridScene?.height ?: if (asset == PNL_TIDE) 352
-                                                    else if (asset == PNL_HIVE) 480 else 420
+                                            val extScene = extendedRiveScenes[asset]
+                                            val width = whaleLayout?.width ?: gridScene?.width ?: extScene?.width ?: when (asset) {
+                                                "news-flash-v1" -> 880
+                                                WALLET_PROTECTION, XRAY_WALLET, RWA_SPREAD -> 840
+                                                PNL_TIDE, PNL_HARVEST, "mirror-aquarium-v1" -> 660
+                                                else -> 480
+                                            }
+                                            val height = whaleLayout?.height ?: gridScene?.height ?: extScene?.height ?: when (asset) {
+                                                "news-flash-v1" -> 426
+                                                PNL_TIDE -> 352
+                                                PNL_HIVE -> 480
+                                                "mirror-aquarium-v1" -> 490
+                                                else -> 420
+                                            }
                                             SoftwareRenderBuffer(width, height, worker).use { buffer
                                                 ->
                                                 Bitmap.createBitmap(
@@ -292,7 +373,7 @@ internal object WalletWidgetFrames {
                                                                 Bitmap.Config.ARGB_8888
                                                         )
                                                         .also {
-                                                            buffer.renderInto(it, artboard, machine)
+                                                            buffer.renderInto(it, ab, sm)
                                                         }
                                             }
                                         }

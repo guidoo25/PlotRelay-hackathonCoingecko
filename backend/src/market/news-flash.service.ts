@@ -91,7 +91,7 @@ export class NewsFlashService {
       if (top) {
         const mint = String(top.address || top.token_address || '');
         const sym = String(top.symbol || 'SOL').toUpperCase();
-        const mappedId = MINT_TO_COIN_ID[mint] ?? (sym === 'SOL' ? 'solana' : sym.toLowerCase());
+        const mappedId = MINT_TO_COIN_ID[mint] ?? (await this.resolveCoinIdByMint(mint)) ?? (sym === 'SOL' ? 'solana' : sym.toLowerCase());
         const delta = Number(top.h24_price_change_percentage);
         return {
           coinId: params.coinId || mappedId,
@@ -102,7 +102,10 @@ export class NewsFlashService {
       }
     }
 
-    const coinId = params.coinId || (params.mint && MINT_TO_COIN_ID[params.mint]) || 'solana';
+    const coinId =
+      params.coinId ||
+      (params.mint && (MINT_TO_COIN_ID[params.mint] ?? (await this.resolveCoinIdByMint(params.mint)))) ||
+      'solana';
     const marketRes = await this.client
       .getV3('coins/markets', { vs_currency: 'usd', ids: coinId, per_page: '1' })
       .catch(() => null);
@@ -117,6 +120,14 @@ export class NewsFlashService {
     }
 
     return { coinId, symbol: coinId === 'solana' ? 'SOL' : coinId.toUpperCase().slice(0, 8), delta24h: null, logoUrl: null };
+  }
+
+  private async resolveCoinIdByMint(mint?: string): Promise<string | null> {
+    if (!mint || mint.length < 32) return null;
+    const list = await this.client.getV3('coins/list', { include_platform: 'true' }).catch(() => null);
+    if (!Array.isArray(list)) return null;
+    const hit = list.find((c: any) => c?.platforms?.solana === mint);
+    return typeof hit?.id === 'string' ? hit.id : null;
   }
 
   private async fetchNews(coinId: string): Promise<NewsArticle[]> {

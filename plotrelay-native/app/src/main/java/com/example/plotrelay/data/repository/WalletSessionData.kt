@@ -35,19 +35,38 @@ internal class WalletSessionData(private val repository: PanelRepository) {
             .put("wallet_address", address).also { wallets.put(key, it) }
     }
 
+    private val whaleUpdatedAt = android.util.LruCache<String, Long>(32)
+
     suspend fun panelSource(source: WalletPanelSource): JSONObject {
-        if (!source.path.endsWith("/pnl") &&
-            !source.path.endsWith("/staking") &&
-            !source.path.endsWith("/order-flow") &&
-            !source.path.endsWith("/protection") &&
-            !source.path.endsWith("/xray") &&
-            source.path != "market/rwas"
-        ) {
+        val passthrough =
+            source.path.endsWith("/pnl") ||
+                source.path.endsWith("/staking") ||
+                source.path.endsWith("/order-flow") ||
+                source.path.endsWith("/whale-lake") ||
+                source.path.endsWith("/protection") ||
+                source.path.endsWith("/xray") ||
+                source.path.contains("/rich") ||
+                source.path.startsWith("market/tokens/") ||
+                source.path.startsWith("market/news-flash") ||
+                source.path == "market/pools/hot-marquee" ||
+                source.path == "market/rwas"
+        if (!passthrough) {
             return wallet(android.net.Uri.decode(source.path.substringAfterLast('/')))
         }
         return sourceLock.withLock {
             val key = "${repository.base}:${source.path}"
-            sources[key] ?: repository.json(source.path).also { sources.put(key, it) }
+            val cached = sources[key]
+            if (!source.path.contains("/whale-lake")) {
+                cached ?: repository.json(source.path).also { sources.put(key, it) }
+            } else {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val updated = whaleUpdatedAt[key]
+                if (cached != null && updated != null && now - updated < 60_000) cached
+                else repository.json(source.path).also {
+                    sources.put(key, it)
+                    whaleUpdatedAt.put(key, now)
+                }
+            }
         }
     }
 
@@ -58,7 +77,8 @@ internal class WalletSessionData(private val repository: PanelRepository) {
     }
 
     suspend fun icon(asset: JSONObject): ByteArray? {
-        val url = runCatching { URL(asset.optString("image_url")) }.getOrNull() ?: return null
+        val rawUrl = asset.optString("image_url").ifBlank { asset.optString("imageUrl") }
+        val url = runCatching { URL(rawUrl) }.getOrNull() ?: return null
         if (url.protocol != "https" || url.host !in setOf("coin-images.coingecko.com", "assets.coingecko.com", "assets.geckoterminal.com")) return null
         val key = url.toExternalForm()
         return iconLock.withLock {

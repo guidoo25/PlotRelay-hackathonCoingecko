@@ -37,7 +37,16 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) {
             val id = intent.getIntExtra(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-            if (id in WidgetPanels.ids(context)) refresh(context, id)
+            if (id in WidgetPanels.ids(context)) {
+                val pending = goAsync()
+                Thread {
+                    try {
+                        PlotRelayPriceWorker.refreshDirect(context.applicationContext, id)
+                    } finally {
+                        pending.finish()
+                    }
+                }.start()
+            }
         }
     }
 
@@ -155,25 +164,11 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
                 .setConstraints(constraints)
                 .build()
         WorkManager.getInstance(context)
-            .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, periodic)
+            .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodic)
     }
 
     companion object {
-        internal fun visibleMosaicHeight(spec: JSONObject?, widthDp: Int, heightDp: Int): Int? {
-            val blocks = spec?.optJSONArray("blocks") ?: return null
-            val grid = blocks.optJSONObject(0)?.takeIf { it.optString("mode") == MosaicGrid.MODE }
-            val bottoms = when {
-                grid != null -> MosaicGrid.visibleBottoms(grid)
-                blocks.length() > 1 -> PlotRelayMosaicRenderer.blockBottoms(blocks)
-                else -> return null
-            }
-            if (bottoms.isEmpty()) return null
-            val space =
-                if (widthDp > 0 && heightDp > 0) {
-                    PlotRelayMosaicRenderer.MOSAIC_WIDTH.toFloat() * heightDp / widthDp
-                } else 0f
-            return bottoms.lastOrNull { it <= space } ?: bottoms.first()
-        }
+        internal fun visibleMosaicHeight(spec: JSONObject?, widthDp: Int, heightDp: Int): Int? = null
 
         internal fun decodeWidgetImage(
             path: String,
@@ -232,12 +227,10 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
             val work =
                 OneTimeWorkRequestBuilder<PlotRelayPriceWorker>()
                     .setInputData(workDataOf(WidgetPanels.ID to id))
-                    .setConstraints(
-                        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-                    )
+                    .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(refreshWorkName(id), ExistingWorkPolicy.KEEP, work)
+                .enqueueUniqueWork(refreshWorkName(id), ExistingWorkPolicy.REPLACE, work)
         }
 
         private const val ACTION_REFRESH = "com.example.plotrelay.ACTION_REFRESH_WIDGET"

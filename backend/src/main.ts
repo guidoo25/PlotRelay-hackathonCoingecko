@@ -7,10 +7,13 @@ import { NestFactory } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
+import { apiProtectionMiddleware } from './security/rate-limit.middleware';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.setGlobalPrefix('api');
   app.use(helmet());
+  app.use(apiProtectionMiddleware);
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Request-Id', randomUUID());
     next();

@@ -64,13 +64,17 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
             CircularProgressIndicator()
         }
         else -> key(id, source, snapshot) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
+            RiveAmbientMotion(riveView, id, visible)
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
                 AndroidView(
                     factory = { ctx ->
                         RiveAnimationView(ctx).apply {
+                            riveView = this
                             try {
                                 setRiveBytes(asset, artboardName = scene.artboard, stateMachineName = scene.machine,
-                                    autoplay = false, autoBind = true, fit = Fit.CONTAIN)
+                                    autoplay = false, autoBind = true, fit = adaptiveFit)
                                 val model = checkNotNull(stateMachines.firstOrNull()?.viewModelInstance)
                                 (snapshot.labels + clock).forEach { (name, value) -> model.getStringProperty(name).value = value }
                                 snapshot.states.forEach { (name, value) -> model.getBooleanProperty(name).value = value }

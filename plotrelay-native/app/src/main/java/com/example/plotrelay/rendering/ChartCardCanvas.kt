@@ -7,12 +7,14 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import org.json.JSONObject
 
-internal fun PlotRelayMosaicRenderer.drawChartCard(canvas: Canvas, chart: JSONObject, bounds: RectF) {
+internal fun PlotRelayMosaicRenderer.drawChartCard(
+    canvas: Canvas, chart: JSONObject, bounds: RectF, placement: MosaicPlacement? = null,
+) {
     if (chart.optString("visualization") == "balance-v1") {
         drawBalanceCard(canvas, chart, bounds)
         return
     }
-    if (WidgetVisualizations.draw(canvas, chart, bounds, bitmapsByKey)) return
+    if (WidgetVisualizations.draw(canvas, chart, bounds, bitmapsByKey, placement)) return
     val radius = 26f
     val bgPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {

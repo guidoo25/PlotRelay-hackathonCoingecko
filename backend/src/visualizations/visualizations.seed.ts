@@ -289,7 +289,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para explicar por qué se mueve el token principal de la wallet con noticias de CoinGecko.',
     assetUrl: riv('news-flash-v1'),
     thumbnailUrl: 'visualization-assets/news-flash-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 17,
   },
   {
@@ -305,7 +305,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Muy atractivo para carteras de memecoins o tokens experimentales.',
     assetUrl: riv('alchemist-potion-shelf-v1'),
     thumbnailUrl: 'visualization-assets/alchemist-potion-shelf-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 18,
   },
   {
@@ -321,7 +321,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Útil antes de comprar un xStock o token volátil.',
     assetUrl: riv('buy-fairness-v1'),
     thumbnailUrl: 'visualization-assets/buy-fairness-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 19,
   },
   {
@@ -337,7 +337,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para destacar el token más fuerte recomendado por el agente.',
     assetUrl: riv('buy-hero-panel-v1'),
     thumbnailUrl: 'visualization-assets/buy-hero-panel-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 20,
   },
   {
@@ -353,7 +353,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Perfecto para memecoins con picos de transacciones recientes.',
     assetUrl: riv('crowd-hype-v1'),
     thumbnailUrl: 'visualization-assets/crowd-hype-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 21,
   },
   {
@@ -369,7 +369,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para descubrir oportunidades sin depender de una wallet.',
     assetUrl: riv('hot-pools-marquee-v1'),
     thumbnailUrl: 'visualization-assets/hot-pools-marquee-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 22,
   },
   {
@@ -385,7 +385,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Genial para traders de memecoins que buscan momentum inmediato.',
     assetUrl: riv('hot-pools-toaster-v1'),
     thumbnailUrl: 'visualization-assets/hot-pools-toaster-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 23,
   },
   {
@@ -401,7 +401,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Alternativa estética para seguir 3–5 tokens favoritos en el feed.',
     assetUrl: riv('lantern-pulse-v1'),
     thumbnailUrl: 'visualization-assets/lantern-pulse-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 24,
   },
   {
@@ -417,7 +417,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Útil para comparar qué tokens de la wallet tienen mejor respaldo de liquidez.',
     assetUrl: riv('liquidity-garden-v1'),
     thumbnailUrl: 'visualization-assets/liquidity-garden-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 25,
   },
   {
@@ -433,7 +433,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Visualización lúdica para comparar tamaños de posición entre tokens.',
     assetUrl: riv('mirror-aquarium-v1'),
     thumbnailUrl: 'visualization-assets/mirror-aquarium-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 26,
   },
   {
@@ -449,7 +449,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para portafolios de xStocks y majors con enfoque analítico.',
     assetUrl: riv('pnl-segmented-ring-v1'),
     thumbnailUrl: 'visualization-assets/pnl-segmented-ring-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 27,
   },
   {
@@ -465,7 +465,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Alternativa compacta de PnL para celdas pequeñas del mosaico.',
     assetUrl: riv('pnl-tide-eye-v1'),
     thumbnailUrl: 'visualization-assets/pnl-tide-eye-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 28,
   },
   {
@@ -481,7 +481,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Recomendado para xStocks y activos menos volátiles.',
     assetUrl: riv('price-fairness-v1'),
     thumbnailUrl: 'visualization-assets/price-fairness-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 29,
   },
   {
@@ -497,7 +497,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Útil para evaluar un token memecoin antes de agregarlo a la cartera.',
     assetUrl: riv('safety-shield-v1'),
     thumbnailUrl: 'visualization-assets/safety-shield-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 30,
   },
   {
@@ -513,7 +513,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para monitorear actividad en vivo de un token específico.',
     assetUrl: riv('token-pulse-reactor-v1'),
     thumbnailUrl: 'visualization-assets/token-pulse-reactor-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 31,
   },
   {
@@ -529,7 +529,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Genial para saber quién domina el flujo de órdenes en un token.',
     assetUrl: riv('token-pulse-tug-of-war-v1'),
     thumbnailUrl: 'visualization-assets/token-pulse-tug-of-war-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 32,
   },
   {
@@ -545,7 +545,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Útil para resumir el momento psicológico de un token.',
     assetUrl: riv('token-sentiment-stage-v1'),
     thumbnailUrl: 'visualization-assets/token-sentiment-stage-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 33,
   },
   {
@@ -561,7 +561,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para usuarios que operan xStocks o pares principales.',
     assetUrl: riv('trade-desk-v1'),
     thumbnailUrl: 'visualization-assets/trade-desk-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 34,
   },
   {
@@ -577,7 +577,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Ideal para widgets limpios de Home Screen.',
     assetUrl: riv('wallet-clock-v1'),
     thumbnailUrl: 'visualization-assets/wallet-clock-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 35,
   },
   {
@@ -593,7 +593,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Perfecto para que n8n resuma la personalidad de inversión del usuario.',
     assetUrl: riv('wallet-dna-v1'),
     thumbnailUrl: 'visualization-assets/wallet-dna-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 36,
   },
   {
@@ -602,14 +602,14 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     labelEn: 'Whale Lake',
     engine: 'rive',
     category: 'discovery',
-    dataSource: 'market/wallets/:address',
+    dataSource: 'market/wallets/:address/whale-lake',
     bestForWalletTypes: ['memecoin_whale'],
     supportedTokenTypes: ['memecoins', 'majors'],
-    purpose: 'Representa ballenas nadando según la concentración y tamaño de posición de cada token.',
+    purpose: 'Muestra la concentración de los diez mayores holders y el flujo de compras y ventas del pool.',
     usageExample: 'Ideal cuando la wallet tiene posiciones grandes o sigue tokens de alta capitalización.',
     assetUrl: riv('whale-lake-v1'),
     thumbnailUrl: 'visualization-assets/whale-lake-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 37,
   },
   {
@@ -625,7 +625,7 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     usageExample: 'Muy útil para evaluar si una memecoin está demasiado concentrada.',
     assetUrl: riv('whale-share-v1'),
     thumbnailUrl: 'visualization-assets/whale-share-v1.png',
-    inAppEditor: false,
+    inAppEditor: true,
     sortOrder: 38,
   },
 ];

@@ -126,7 +126,7 @@ internal fun drawClockEmptySlots(canvas: Canvas, hidden: List<Int>) {
     }
 }
 
-private fun gridLogo(bytes: ByteArray?, symbol: String): ByteArray {
+internal fun gridLogo(bytes: ByteArray?, symbol: String): ByteArray {
     val result = Bitmap.createBitmap(18, 18, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(result)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

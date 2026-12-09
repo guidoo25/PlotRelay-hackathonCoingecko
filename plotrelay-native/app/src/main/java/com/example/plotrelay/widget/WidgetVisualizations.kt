@@ -24,7 +24,7 @@ internal object WidgetVisualizations {
             "portfolio-honeycomb-v2",
         )
 
-    fun isSelfContained(id: String): Boolean = id == "prism-yield-v1" || id in portfolioPreviews || id in pnlScenes || id in marketGridScenes
+    fun isSelfContained(id: String): Boolean = id.isNotEmpty() && id != "classic" && id != "balance-v1"
 
     fun load(context: Context, charts: List<JSONObject>, images: MutableMap<String, Bitmap>) {
         val selected = charts.map { it.optString("visualization") }.toSet()
@@ -40,6 +40,7 @@ internal object WidgetVisualizations {
         chart: JSONObject,
         bounds: RectF,
         images: Map<String, Bitmap>,
+        placement: MosaicPlacement? = null,
     ): Boolean {
         val id = chart.optString("visualization")
         if (!isSelfContained(id)) return false
@@ -47,17 +48,35 @@ internal object WidgetVisualizations {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.color =
             when (id) {
-                "prism-yield-v1" -> 0xFF151124.toInt()
-                "orbit-halo-v1" -> 0xFFFBF8FF.toInt()
-                else -> 0xFF121321.toInt()
+                WHALE_LAKE -> 0xFF0E7490.toInt()
+                "news-flash-v1" -> 0xFFEFEAD8.toInt()
+                "orbit-halo-v1",
+                "pnl-honeycomb-v1",
+                "trade-harvest-v1",
+                "order-flow-grid-v1",
+                "alchemist-potion-shelf-v1",
+                "lantern-pulse-v1",
+                "liquidity-garden-v1",
+                "mirror-aquarium-v1",
+                "price-fairness-v1" -> 0xFFFFFFFF.toInt()
+                "wallet-protection-v1",
+                "xray-wallet-v1",
+                "rwa-spread-v1" -> 0xFF1A1D26.toInt()
+                else -> 0xFF151124.toInt()
             }
         canvas.drawRoundRect(bounds, 18f, 18f, paint)
         val checkpoint = canvas.save()
         canvas.clipRect(bounds)
         val source = WalletPanelSource.from(chart)
-        val walletFrame = images[WalletWidgetFrames.key(chart)]
+        val walletKey = WalletWidgetFrames.key(chart)
+        val walletFrame = if (id == WHALE_LAKE) {
+            val layout = WhaleLakeLayout.from(placement, bounds.width(), bounds.height())
+            images["$walletKey:${layout.artboard}"]
+        } else images[walletKey]
         if (walletFrame != null) {
-            val scale = min(bounds.width() / walletFrame.width, bounds.height() / walletFrame.height)
+            val sx = bounds.width() / walletFrame.width
+            val sy = bounds.height() / walletFrame.height
+            val scale = if (id == WHALE_LAKE) maxOf(sx, sy) else min(sx, sy)
             val width = walletFrame.width * scale / 2
             val height = walletFrame.height * scale / 2
             canvas.drawBitmap(walletFrame, null, RectF(bounds.centerX() - width, bounds.centerY() - height,

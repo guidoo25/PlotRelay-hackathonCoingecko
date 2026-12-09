@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Headers, Injectable, Post, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, CanActivate, Controller, Delete, ExecutionContext, Headers, Injectable, OnModuleInit, Post, UnauthorizedException } from '@nestjs/common';
 import { IsUUID, Matches } from 'class-validator';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { canonicalWallet, signedBy } from './signatures';
@@ -14,8 +14,19 @@ class Proof {
 function digest(token: string) { return createHash('sha256').update(token).digest('hex'); }
 
 @Injectable()
-export class WalletAuth {
+export class WalletAuth implements OnModuleInit {
   constructor(private readonly db: DataSource) {}
+  async onModuleInit() {
+    await this.db.query(
+      'CREATE TABLE IF NOT EXISTS guest_session (digest text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), expires timestamptz NOT NULL)',
+    );
+  }
+  async issueGuestToken() {
+    const token = randomBytes(32).toString('hex');
+    const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await this.db.query('INSERT INTO guest_session(digest, expires) VALUES ($1, $2)', [digest(token), expires]);
+    return { token, guest: true, expires };
+  }
   async challenge(wallet: string) {
     wallet = canonicalWallet(wallet);
     const id = randomUUID();
@@ -46,8 +57,34 @@ export class WalletAuth {
     if (!session) throw new UnauthorizedException();
     return session.profile_id;
   }
+  async requireAnySession(header?: string): Promise<void> {
+    const tokenDigest = this.credential(header);
+    const [row] = await this.db.query(
+      `SELECT 1 FROM wallet_session WHERE digest=$1 AND expires>now()
+       UNION ALL
+       SELECT 1 FROM guest_session WHERE digest=$1 AND expires>now()
+       LIMIT 1`,
+      [tokenDigest],
+    );
+    if (!row) throw new UnauthorizedException();
+  }
   async logout(header?: string) {
-    await this.db.query('DELETE FROM wallet_session WHERE digest=$1',[this.credential(header)]);
+    const tokenDigest = this.credential(header);
+    await Promise.all([
+      this.db.query('DELETE FROM wallet_session WHERE digest=$1', [tokenDigest]),
+      this.db.query('DELETE FROM guest_session WHERE digest=$1', [tokenDigest]),
+    ]);
+  }
+}
+
+@Injectable()
+export class MarketAuthGuard implements CanActivate {
+  constructor(private readonly auth: WalletAuth) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<{ headers?: { authorization?: string } }>();
+    await this.auth.requireAnySession(req?.headers?.authorization);
+    return true;
   }
 }
 
@@ -56,5 +93,6 @@ export class WalletController {
   constructor(private readonly auth: WalletAuth) {}
   @Post('challenge') challenge(@Body() input: ChallengeInput) { return this.auth.challenge(input.wallet); }
   @Post('verify') verify(@Body() input: Proof) { return this.auth.verify(input); }
+  @Post('guest') guest() { return this.auth.issueGuestToken(); }
   @Delete('session') logout(@Headers('authorization') header?: string) { return this.auth.logout(header); }
 }

@@ -38,7 +38,7 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
         if (mosaic != null && mosaicHeight != null &&
             (mosaic.length() > 1 || mosaic.optJSONObject(0)?.optString("mode") == MosaicGrid.MODE)) {
             Modifier.aspectRatio(PlotRelayMosaicRenderer.MOSAIC_WIDTH.toFloat() / mosaicHeight)
-        } else Modifier.height(256.dp)
+        } else Modifier.height(276.dp)
     var page by remember(post.optString("id")) { mutableIntStateOf(0) }
     var burst by remember { mutableStateOf(false) }
     LaunchedEffect(burst) {
@@ -142,7 +142,7 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                 Modifier.fillMaxWidth()
                     .then(mediaSize)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFF252525))
+                    .background(Color(0xFFF3EFFA))
                     .then(chartGestures)
             ) {
                 val display =

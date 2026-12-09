@@ -19,9 +19,43 @@ function decimal(value: unknown): number | null {
   return Number.isFinite(result) ? result : null;
 }
 
+const STABLE_SYMBOLS = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'DAI', 'FDUSD', 'UXD']);
+const MAJOR_SYMBOLS = new Set([
+  'SOL', 'WSOL', 'JITOSOL', 'MSOL', 'BSOL', 'INF', 'JUP', 'RAY', 'PYTH',
+  'JTO', 'RENDER', 'HNT', 'W', 'BTC', 'WBTC', 'CBBTC', 'ETH', 'WETH', 'ORCA',
+]);
+const RWA_EXTRA_SYMBOLS = new Set(['USDY', 'OUSG', 'PAXG', 'XAUT', 'TBILL']);
+
+function classifyDnaCategory(symbol: string): 'RWA' | 'STABLE' | 'MAJOR' | 'MEME' {
+  const upper = symbol.trim().toUpperCase();
+  if (STABLE_SYMBOLS.has(upper)) return 'STABLE';
+  if (RWA_EXTRA_SYMBOLS.has(upper) || (symbol.trim().length >= 3 && symbol.trim().endsWith('x'))) return 'RWA';
+  if (MAJOR_SYMBOLS.has(upper)) return 'MAJOR';
+  return 'MEME';
+}
+
+function liquidityScore(reserveUsd: number | null, mcapUsd: number | null): number {
+  if (reserveUsd === null || reserveUsd <= 0) return 15;
+  const depthScore = Math.min(60, Math.log10(Math.max(100, reserveUsd)) * 11);
+  const ratio = mcapUsd && mcapUsd > 0 ? (reserveUsd / mcapUsd) * 100 : 2;
+  const ratioScore = Math.min(40, ratio * 3);
+  return Math.max(5, Math.min(100, Math.round(depthScore + ratioScore)));
+}
+
 @Injectable()
 export class WalletSources {
+  private readonly infoCache = new Map<string, { expiresAt: number; attrs: any }>();
+
   constructor(private readonly market: CoinGeckoClient, private readonly solana: SolanaRpcClient) {}
+
+  private async cachedTokenInfo(mint: string): Promise<any> {
+    const hit = this.infoCache.get(mint);
+    if (hit && hit.expiresAt > Date.now()) return hit.attrs;
+    const res = await this.market.get('networks/solana/tokens/' + mint + '/info').catch(() => null);
+    const attrs = res?.data?.attributes ?? null;
+    this.infoCache.set(mint, { expiresAt: Date.now() + 3 * 60 * 1000, attrs });
+    return attrs;
+  }
 
   async pnl(address: string) {
     const wallet = canonicalWallet(address);
@@ -253,6 +287,147 @@ export class WalletSources {
           rewardEpoch: position.address === largest.address && reward ? reward.epoch : null,
         };
       }),
+    };
+  }
+
+  async richInsights(address?: string, customMints?: string[]) {
+    let baseTokens: { mint: string; symbol: string; valueUsd: number; imageUrl: string | null }[] = [];
+
+    if (customMints && customMints.length > 0) {
+      const clean = [...new Set(customMints.filter((m) => m.length >= 32))].slice(0, 15);
+      baseTokens = clean.map((mint, idx) => ({
+        mint,
+        symbol: '',
+        valueUsd: Math.max(1, 100 - idx * 5),
+        imageUrl: null,
+      }));
+    } else if (address) {
+      const wallet = canonicalWallet(address);
+      const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
+        networks: 'solana',
+      });
+      const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
+        balancesRes?.data?.attributes?.balances ?? [];
+      const mintOf = (asset: (typeof rawBalances)[number]) =>
+        asset.token_type === 'native'
+          ? 'So11111111111111111111111111111111111111112'
+          : (asset.address ?? '');
+      baseTokens = rawBalances
+        .map((asset) => ({
+          mint: mintOf(asset),
+          symbol: (asset.symbol ?? '').trim(),
+          valueUsd: decimal(asset.value_usd) ?? 0,
+          imageUrl: asset.image_url ?? null,
+        }))
+        .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+        .sort((a, b) => b.valueUsd - a.valueUsd)
+        .slice(0, 15);
+    }
+
+    if (baseTokens.length === 0) {
+      return {
+        totalUsd: 0,
+        dna: {
+          headerTitle: 'NO ASSETS',
+          gainerText: '—',
+          loserText: '—',
+          gainerLogo: null,
+          loserLogo: null,
+          walletState: 0,
+        },
+        items: [],
+      };
+    }
+
+    const uniqueMints = [...new Set(baseTokens.map((t) => t.mint))];
+    const [multiRes, ...infoList] = await Promise.all([
+      this.market.get('networks/solana/tokens/multi/' + uniqueMints.join(','), { include: 'top_pools' }).catch(() => null),
+      ...uniqueMints.slice(0, 12).map((mint) => this.cachedTokenInfo(mint)),
+    ]);
+
+    const poolById = new Map<string, any>();
+    for (const inc of multiRes?.included ?? []) {
+      if (inc?.type === 'pool' && typeof inc?.id === 'string') {
+        poolById.set(inc.id, inc.attributes);
+      }
+    }
+    const tokenAttrsByMint = new Map<string, any>();
+    const topPoolByMint = new Map<string, any>();
+    for (const item of multiRes?.data ?? []) {
+      const attrs = item?.attributes;
+      const addr = attrs?.address;
+      if (typeof addr !== 'string') continue;
+      tokenAttrsByMint.set(addr, attrs);
+      const poolId = item?.relationships?.top_pools?.data?.[0]?.id;
+      if (typeof poolId === 'string' && poolById.has(poolId)) {
+        topPoolByMint.set(addr, poolById.get(poolId));
+      }
+    }
+    const infoByMint = new Map<string, any>();
+    uniqueMints.slice(0, 12).forEach((mint, idx) => {
+      if (infoList[idx]) infoByMint.set(mint, infoList[idx]);
+    });
+
+    const totalUsd = baseTokens.reduce((sum, t) => sum + t.valueUsd, 0);
+    const items = baseTokens.map((t) => {
+      const tAttrs = tokenAttrsByMint.get(t.mint);
+      const poolAttrs = topPoolByMint.get(t.mint);
+      const iAttrs = infoByMint.get(t.mint);
+      const symbol = (t.symbol || tAttrs?.symbol || iAttrs?.symbol || t.mint.slice(0, 4)).trim();
+      const imageUrl = (typeof tAttrs?.image_url === 'string' ? tAttrs.image_url : null)
+        ?? (typeof iAttrs?.image_url === 'string' ? iAttrs.image_url : null)
+        ?? t.imageUrl;
+      const h24 = decimal(tAttrs?.price_change_percentage?.h24) ?? decimal(poolAttrs?.price_change_percentage?.h24) ?? 0;
+      const reserveUsd = decimal(poolAttrs?.reserve_in_usd);
+      const mcapUsd = decimal(tAttrs?.market_cap_usd);
+      const gtScore = decimal(iAttrs?.gt_score);
+      const top10Pct = decimal(iAttrs?.holders?.top_10_holders_percentage);
+      const hasMintAuth = typeof iAttrs?.mint_authority === 'string' && iAttrs.mint_authority.trim().length > 0;
+      const hasFreezeAuth = typeof iAttrs?.freeze_authority === 'string' && iAttrs.freeze_authority.trim().length > 0;
+      const isBroken = (gtScore !== null && gtScore < 40) || hasMintAuth || hasFreezeAuth || (top10Pct !== null && top10Pct > 50);
+      const weightPct = totalUsd > 0 ? (100 * t.valueUsd) / totalUsd : 0;
+      const liqHealth = liquidityScore(reserveUsd, mcapUsd);
+      const category = classifyDnaCategory(symbol);
+      return {
+        mint: t.mint,
+        symbol,
+        imageUrl,
+        valueUsd: Number(t.valueUsd.toFixed(2)),
+        weightPct: Number(weightPct.toFixed(1)),
+        h24: Number(h24.toFixed(2)),
+        gtScore: gtScore !== null ? Math.round(gtScore) : null,
+        isBroken,
+        top10Pct: top10Pct !== null ? Math.round(top10Pct) : null,
+        liquidityUsd: reserveUsd !== null ? Math.round(reserveUsd) : null,
+        liquidityHealth: liqHealth,
+        category,
+      };
+    });
+
+    const sortedByH24 = [...items].sort((a, b) => b.h24 - a.h24);
+    const best = sortedByH24[0];
+    const worst = sortedByH24[sortedByH24.length - 1];
+    const totalsByCat: Record<string, number> = { RWA: 0, STABLE: 0, MAJOR: 0, MEME: 0 };
+    for (const item of items) totalsByCat[item.category] += item.valueUsd;
+    const rankedCats = Object.entries(totalsByCat)
+      .filter(([, val]) => val > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([cat, val]) => `${Math.round((100 * val) / Math.max(1, totalUsd))}% ${cat}`);
+    const avgH24 = items.reduce((s, item) => s + item.h24 * (item.weightPct / 100), 0);
+    const walletState = avgH24 >= 2 ? 0 : avgH24 <= -5 ? 2 : 1;
+
+    return {
+      totalUsd: Number(totalUsd.toFixed(2)),
+      dna: {
+        headerTitle: rankedCats.join(' · ') || '100% SOLANA',
+        gainerText: best ? `${best.symbol} ${best.h24 >= 0 ? '+' : ''}${best.h24.toFixed(1)}%` : '—',
+        loserText: worst ? `${worst.symbol} ${worst.h24 >= 0 ? '+' : ''}${worst.h24.toFixed(1)}%` : '—',
+        gainerLogo: best?.imageUrl ?? null,
+        loserLogo: worst?.imageUrl ?? null,
+        walletState,
+      },
+      items,
     };
   }
 }

@@ -210,7 +210,7 @@ class PlotRelayMosaicRenderer(
             val bh = blockHeights[i]
             layoutBlock(block, RectF(0f, y, w, y + bh)) { cell, rect ->
                 layoutCell(cell, rect) { chart, chartRect ->
-                    drawChartCard(canvas, chart, chartRect)
+                    drawChartCard(canvas, chart, chartRect, placementFor(block, cell))
                 }
             }
             y += bh + blockGap
@@ -218,11 +218,16 @@ class PlotRelayMosaicRenderer(
         return output
     }
 
-    data class ChartSlot(val chart: JSONObject, val bounds: RectF)
+    internal data class ChartSlot(val chart: JSONObject, val bounds: RectF, val placement: MosaicPlacement? = null)
+
+    private fun placementFor(block: JSONObject, cell: JSONObject) =
+        if (block.optString("mode") == MosaicGrid.MODE && cell.optString("split", "none") == "none") {
+            MosaicGrid.placement(cell)
+        } else null
 
     // Layout the actual cell rectangles. In-app views render inside these rectangles;
     // the home widget keeps its existing bitmap dimensions and render path.
-    fun chartSlots(blocks: JSONArray, width: Int, height: Int): List<ChartSlot> {
+    internal fun chartSlots(blocks: JSONArray, width: Int, height: Int): List<ChartSlot> {
         val entries = blocks.objects()
         if (entries.isEmpty()) return emptyList()
         val heights = entries.map { measureBlockHeight(it) }
@@ -236,7 +241,7 @@ class PlotRelayMosaicRenderer(
                 if (i == entries.lastIndex) height.toFloat()
                 else top + available * heights[i] / total
             layoutBlock(block, RectF(0f, top, width.toFloat(), bottom)) { cell, rect ->
-                layoutCell(cell, rect) { chart, bounds -> result.add(ChartSlot(chart, bounds)) }
+                layoutCell(cell, rect) { chart, bounds -> result.add(ChartSlot(chart, bounds, placementFor(block, cell))) }
             }
             top = bottom + gap
         }

@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
@@ -18,56 +19,59 @@ import org.json.JSONObject
 
 @Composable
 internal fun Board(
-    spec: JSONObject,
-    repository: PanelRepository,
-    modifier: Modifier = Modifier,
-    single: Boolean = false,
-    layoutOverride: JSONArray? = null,
-    preview: Boolean = false,
+        spec: JSONObject,
+        repository: PanelRepository,
+        modifier: Modifier = Modifier,
+        single: Boolean = false,
+        layoutOverride: JSONArray? = null,
+        preview: Boolean = false,
 ) {
     val savedLayout = remember(spec) { PanelRepository.layout(spec) }
-    val chartContent = remember(savedLayout) {
-        savedLayout.objects().flatMap { block ->
-            block.optJSONArray("cells")?.objects().orEmpty().flatMap { cell ->
-                listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart"))
-                    .map { it.toString() }
+    val chartContent =
+            remember(savedLayout) {
+                savedLayout.objects().flatMap { block ->
+                    block.optJSONArray("cells")?.objects().orEmpty().flatMap { cell ->
+                        listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart"))
+                                .map { it.toString() }
+                    }
+                }
             }
-        }
-    }
     BoxWithConstraints(modifier) {
         val width = (maxWidth.value * 2).toInt().coerceIn(120, 1600)
         val height =
-            if (maxHeight.value.isFinite()) (maxHeight.value * 2).toInt().coerceIn(120, 1600)
-            else 520
+                if (maxHeight.value.isFinite()) (maxHeight.value * 2).toInt().coerceIn(120, 1600)
+                else 520
         val renderer by
-            produceState<PlotRelayMosaicRenderer?>(
-                null,
-                chartContent,
-                repository.base,
-                preview,
-                LocalAppLanguage.current,
-            ) {
-                value = repository.prepareRenderer(spec, single = true, preview = preview)
-            }
+                produceState<PlotRelayMosaicRenderer?>(
+                        null,
+                        chartContent,
+                        repository.base,
+                        preview,
+                        LocalAppLanguage.current,
+                ) { value = repository.prepareRenderer(spec, single = true, preview = preview) }
         val description = tr(R.string.market_panel)
         val ready = renderer
         if (ready == null) {
             Box(
-                Modifier.fillMaxSize().background(Color(0xFF252525)),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = Violet, modifier = Modifier.size(24.dp))
-            }
+                    Modifier.fillMaxSize().background(Color(0xFFF3EFFA)),
+                    contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator(color = Violet, modifier = Modifier.size(24.dp)) }
         } else {
             val slots =
-                if (single)
-                    listOf(
-                        PlotRelayMosaicRenderer.ChartSlot(
-                            spec.optJSONArray("charts")?.optJSONObject(0) ?: JSONObject(),
-                            android.graphics.RectF(0f, 0f, width.toFloat(), height.toFloat()),
-                        )
-                    )
-                else ready.chartSlots(layoutOverride ?: savedLayout, width, height)
+                    if (single)
+                            listOf(
+                                    PlotRelayMosaicRenderer.ChartSlot(
+                                            spec.optJSONArray("charts")?.optJSONObject(0)
+                                                    ?: JSONObject(),
+                                            android.graphics.RectF(
+                                                    0f,
+                                                    0f,
+                                                    width.toFloat(),
+                                                    height.toFloat()
+                                            ),
+                                    )
+                            )
+                    else ready.chartSlots(layoutOverride ?: savedLayout, width, height)
             val scaleX = maxWidth.value / width
             val scaleY = (if (maxHeight.value.isFinite()) maxHeight.value else height / 2f) / height
             slots.forEachIndexed { index, slot ->
@@ -75,46 +79,107 @@ internal fun Board(
                     val visualization = slot.chart.optString("visualization")
                     val isRive = visualization.isNotEmpty() && visualization != "classic"
                     var visible by remember { mutableStateOf(false) }
+                    var appeared by remember(index, visualization) { mutableStateOf(false) }
+                    LaunchedEffect(index, visualization) {
+                        kotlinx.coroutines.delay(index * 65L)
+                        appeared = true
+                    }
+                    val alpha by
+                            androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (appeared) 1f else 0f,
+                                    animationSpec = androidx.compose.animation.core.tween(320),
+                                    label = "slotAlpha",
+                            )
+                    val slotScale by
+                            androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (appeared) 1f else 0.96f,
+                                    animationSpec = androidx.compose.animation.core.tween(320),
+                                    label = "slotScale",
+                            )
                     Box(
-                        Modifier.offset(
-                                (slot.bounds.left * scaleX).dp,
-                                (slot.bounds.top * scaleY).dp,
-                            )
-                            .size(
-                                (slot.bounds.width() * scaleX).dp,
-                                (slot.bounds.height() * scaleY).dp,
-                            )
-                            .clip(RoundedCornerShape(12.dp))
-                            .then(if (isRive) Modifier.onGloballyPositioned {
-                                val bounds = it.boundsInWindow()
-                                visible = bounds.width > 0f && bounds.height > 0f
-                            } else Modifier)
+                            Modifier.offset(
+                                            (slot.bounds.left * scaleX).dp,
+                                            (slot.bounds.top * scaleY).dp,
+                                    )
+                                    .size(
+                                            (slot.bounds.width() * scaleX).dp,
+                                            (slot.bounds.height() * scaleY).dp,
+                                    )
+                                    .graphicsLayer {
+                                        this.alpha = alpha
+                                        this.scaleX = slotScale
+                                        this.scaleY = slotScale
+                                    }
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .then(
+                                            if (isRive)
+                                                    Modifier.background(
+                                                            riveBackgroundColor(visualization)
+                                                    )
+                                            else Modifier
+                                    )
+                                    .then(
+                                            if (isRive)
+                                                    Modifier.onGloballyPositioned {
+                                                        val bounds = it.boundsInWindow()
+                                                        visible =
+                                                                bounds.width > 0f &&
+                                                                        bounds.height > 0f
+                                                    }
+                                            else Modifier
+                                    )
                     ) {
                         if (visualization in marketGridScenes) {
                             MarketGridPanel(slot.chart, repository, visible)
                         } else if (visualization == "balance-v1") {
-                            BalancePanel(ready.balanceData(slot.chart), Modifier.fillMaxSize(), visible)
+                            BalancePanel(
+                                    ready.balanceData(slot.chart),
+                                    Modifier.fillMaxSize(),
+                                    visible
+                            )
                         } else if (visualization in pnlScenes ||
-                            visualization == "prism-yield-v1" && WalletPanelSource.from(slot.chart) != null) {
+                                        visualization == "prism-yield-v1" &&
+                                                WalletPanelSource.from(slot.chart) != null
+                        ) {
                             WalletMetricsRivePanel(slot.chart, repository, visible)
                         } else if (visualization == "prism-yield-v1") {
                             YieldPrismPanel(slot.chart, Modifier.fillMaxSize(), visible)
                         } else if (slot.chart.optString("visualization") in portfolioRiveScenes) {
-                            PortfolioRivePanel(visualization, Modifier.fillMaxSize(), visible,
-                                slot.chart.optString("portfolioWallet"), repository.walletData,
-                                slot.chart.optJSONArray("customTokens")?.objects().orEmpty())
+                            PortfolioRivePanel(
+                                    visualization,
+                                    Modifier.fillMaxSize(),
+                                    visible,
+                                    slot.chart.optString("portfolioWallet"),
+                                    repository.walletData,
+                                    slot.chart.optJSONArray("customTokens")?.objects().orEmpty()
+                            )
+                        } else if (visualization in extendedRiveScenes) {
+                            ExtendedRivePanel(
+                                visualization,
+                                slot.chart,
+                                repository,
+                                Modifier.fillMaxSize(),
+                                visible,
+                                slot.placement,
+                            )
                         } else if (visualization.isNotEmpty() && visualization != "classic") {
-                            GenericRivePanel(visualization, Modifier.fillMaxSize(), visible)
+                            GenericRivePanel(
+                                    visualization,
+                                    slot.chart,
+                                    repository,
+                                    Modifier.fillMaxSize(),
+                                    visible
+                            )
                         } else {
                             androidx.compose.ui.viewinterop.AndroidView(
-                                factory = { AnimatedChartView(it) },
-                                modifier = Modifier.fillMaxSize(),
-                                update = { view ->
-                                    view.renderer = ready
-                                    view.chart = slot.chart
-                                    view.description = description
-                                    view.invalidate()
-                                },
+                                    factory = { AnimatedChartView(it) },
+                                    modifier = Modifier.fillMaxSize(),
+                                    update = { view ->
+                                        view.renderer = ready
+                                        view.chart = slot.chart
+                                        view.description = description
+                                        view.invalidate()
+                                    },
                             )
                         }
                     }
@@ -125,34 +190,124 @@ internal fun Board(
 }
 
 @Composable
-private fun GenericRivePanel(id: String, modifier: Modifier = Modifier, playing: Boolean) {
+private fun GenericRivePanel(
+        id: String,
+        chart: JSONObject,
+        repository: PanelRepository,
+        modifier: Modifier = Modifier,
+        playing: Boolean,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var failure by remember(id) { mutableStateOf(false) }
-    val bytes by produceState<ByteArray?>(null, id) {
-        value = RiveAssets.load(context, id)
-        failure = value == null
-    }
-    Box(modifier.background(Color(0xFFFBF8FF)), contentAlignment = Alignment.Center) {
+    val bytes by
+            produceState<ByteArray?>(null, id) {
+                value = RiveAssets.load(context, id)
+                failure = value == null
+            }
+    val wallet = chart.optString("portfolioWallet")
+    val customMint =
+            chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("mint").orEmpty()
+    val tokenMint = chart.optString("tokenMint")
+    val pool = chart.optString("pool")
+    val news by
+            produceState<JSONObject?>(null, id, wallet, customMint, tokenMint, pool) {
+                if (id != "news-flash-v1") return@produceState
+                val q =
+                        when {
+                            customMint.isNotBlank() -> "?mint=${PanelRepository.encode(customMint)}"
+                            tokenMint.isNotBlank() -> "?mint=${PanelRepository.encode(tokenMint)}"
+                            wallet.isNotBlank() -> "?wallet=${PanelRepository.encode(wallet)}"
+                            else -> "?coin_id=solana"
+                        }
+                value = runCatching { repository.json("market/news-flash$q") }.getOrNull()
+            }
+    val newsLogo by
+            produceState<ByteArray?>(null, news?.optString("tokenLogoUrl")) {
+                val url = news?.optString("tokenLogoUrl").orEmpty()
+                if (url.startsWith("https://")) {
+                    value =
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                            java.net
+                                                    .URL(url)
+                                                    .openConnection()
+                                                    .apply {
+                                                        connectTimeout = 4000
+                                                        readTimeout = 4000
+                                                    }
+                                                    .getInputStream()
+                                                    .use { it.readBytes() }
+                                        }
+                                        .getOrNull()
+                            }
+                }
+            }
+    BoxWithConstraints(
+            modifier.background(riveBackgroundColor(id)),
+            contentAlignment = Alignment.Center
+    ) {
+        val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
         if (failure) {
-            androidx.compose.material3.Text(tr(R.string.balance_load_error), color = Color(0xFF6A607E))
+            androidx.compose.material3.Text(
+                    tr(R.string.balance_load_error),
+                    color = Color(0xFF6A607E)
+            )
         } else {
             val loaded = bytes
             if (loaded == null) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Violet)
-            } else {
-                androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { ctx ->
-                        app.rive.runtime.kotlin.RiveAnimationView(ctx).apply {
-                            setRiveBytes(loaded, autoBind = true, fit = app.rive.runtime.kotlin.core.Fit.CONTAIN)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    onRelease = { it.stop() },
-                    update = { view ->
-                        if (playing && android.animation.ValueAnimator.areAnimatorsEnabled()) view.play()
-                        else view.pause()
-                    },
+                androidx.compose.material3.CircularProgressIndicator(
+                        Modifier.size(22.dp),
+                        color = Violet
                 )
+            } else {
+                key(id, news?.optString("headlineText"), newsLogo?.size) {
+                    var riveView by remember {
+                        mutableStateOf<app.rive.runtime.kotlin.RiveAnimationView?>(null)
+                    }
+                    RiveAmbientMotion(riveView, id, playing)
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx ->
+                            app.rive.runtime.kotlin.RiveAnimationView(ctx).apply {
+                                setRiveBytes(loaded, autoBind = true, fit = adaptiveFit)
+                                riveView = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        onRelease = { it.stop() },
+                        update = { view ->
+                            news?.let { payload ->
+                                runCatching {
+                                    val model = view.stateMachines.firstOrNull()?.viewModelInstance
+                                    if (model != null) {
+                                        model.getStringProperty("paperTitle").value =
+                                            payload.optString("paperTitle", "SOLANA DAILY")
+                                        model.getStringProperty("tokenSymbol").value =
+                                            payload.optString("tokenSymbol", "SOL")
+                                        model.getStringProperty("priceDeltaText").value =
+                                            payload.optString("priceDeltaText", "+0.0%")
+                                        model.getStringProperty("headlineText").value =
+                                            payload.optString("headlineText", "")
+                                        model.getStringProperty("sourceText").value =
+                                            payload.optString("sourceText", "COINGECKO NEWS")
+                                        model.getNumberProperty("sentimentState").value =
+                                            payload.optInt("sentimentState", 0).toFloat()
+                                        val time = java.time.LocalTime.now()
+                                            .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                                        model.getStringProperty("clockText").value = time
+                                        newsLogo?.let { logoBytes ->
+                                            app.rive.runtime.kotlin.core.RiveRenderImage.fromEncoded(logoBytes)?.let { img ->
+                                                model.getImageProperty("tokenLogo").set(img)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (playing && android.animation.ValueAnimator.areAnimatorsEnabled())
+                                view.play()
+                            else view.pause()
+                        },
+                    )
+                }
             }
         }
     }

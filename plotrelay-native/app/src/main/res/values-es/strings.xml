@@ -247,4 +247,8 @@
     <string name="trade_pool_simulated">Precio simulado del pool · sin comisiones</string>
     <string name="trade_pool_spot">Precio spot del pool por CoinGecko · sin comisiones</string>
     <string name="trade_pool_attribution">Precio spot y referencia de CoinGecko</string>
+    <string name="widget_bg_permission_title">Mantén tus widgets actualizados</string>
+    <string name="widget_bg_permission_body">Permite que PlotRelay se ejecute en segundo plano sin restricciones de batería para que tus widgets de inicio actualicen sus precios y datos automáticamente.</string>
+    <string name="widget_bg_permission_allow">Permitir</string>
+    <string name="widget_bg_permission_later">Más tarde</string>
 </resources>

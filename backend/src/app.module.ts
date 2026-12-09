@@ -1,4 +1,4 @@
-import { WalletAuth, WalletController } from './auth/wallet';
+import { AuthModule } from './auth/auth.module';
 import { SocialController, SocialService } from './social/social';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { database } from './database';
@@ -18,9 +18,9 @@ import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
 import { PaymentGateway } from './payments/payment-gateway';
 @Module({
-  imports: [MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
-  controllers: [CatalogController, PanelsController, WalletController, SocialController, ChallengesController, PerksController, PaymentsController],
-  providers: [PanelsService, WalletAuth, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
+  imports: [AuthModule, MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
+  controllers: [CatalogController, PanelsController, SocialController, ChallengesController, PerksController, PaymentsController],
+  providers: [PanelsService, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
 })
 export class AppModule {}
 

@@ -8,6 +8,8 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +21,7 @@ fun JSONObject.copyJson() = JSONObject(toString())
 class PanelRepository(private val context: Context) {
     internal val walletData = WalletSessionData(this)
     private val prefs = context.getSharedPreferences("PlotRelaySession", Context.MODE_PRIVATE)
+    private val guestLock = Mutex()
     var base: String
         get() = prefs.getString("base", BuildConfig.API_URL)!!
         set(value) {
@@ -31,35 +34,95 @@ class PanelRepository(private val context: Context) {
             prefs.edit().putString("token", value).apply()
         }
 
-    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): Any? =
-        withContext(Dispatchers.IO) {
-            val connection = URL("$base/$path").openConnection() as HttpURLConnection
-            try {
-                connection.requestMethod = method
-                connection.connectTimeout = 12000
-                connection.readTimeout = 15000
-                token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-                if (body != null) {
-                    connection.doOutput = true
-                    connection.setRequestProperty("Content-Type", "application/json")
-                    connection.outputStream.use { it.write(body.toString().toByteArray()) }
-                }
-                val code = connection.responseCode
-                val text =
-                    (if (code in 200..299) connection.inputStream else connection.errorStream)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        .orEmpty()
-                check(code in 200..299) { Intl.text(context, R.string.api_error, code) }
-                when {
-                    text.startsWith("[") -> JSONArray(text)
-                    text.startsWith("{") -> JSONObject(text)
-                    else -> null
-                }
-            } finally {
-                connection.disconnect()
-            }
+    var isGuest: Boolean
+        get() = prefs.getBoolean("is_guest", false)
+        set(value) {
+            prefs.edit().putBoolean("is_guest", value).apply()
         }
+
+    suspend fun ensureGuestSession(forceRefresh: Boolean = false): String? =
+        guestLock.withLock {
+            val current = token
+            if (!forceRefresh && !current.isNullOrBlank()) return@withLock current
+            val minted =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val connection = URL("$base/auth/guest").openConnection() as HttpURLConnection
+                        try {
+                            connection.requestMethod = "POST"
+                            connection.connectTimeout = 10000
+                            connection.readTimeout = 10000
+                            connection.doOutput = true
+                            connection.setRequestProperty("Content-Type", "application/json")
+                            connection.outputStream.use { it.write("{}".toByteArray()) }
+                            if (connection.responseCode in 200..299) {
+                                val text = connection.inputStream.bufferedReader().use { it.readText() }
+                                JSONObject(text).optString("token").takeIf { it.isNotBlank() }
+                            } else null
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }.getOrNull()
+                }
+            if (!minted.isNullOrBlank()) {
+                token = minted
+                isGuest = true
+            }
+            minted
+        }
+
+    suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): Any? =
+        executeRequest(path, method, body, allowGuestRetry = true)
+
+    private suspend fun executeRequest(
+        path: String,
+        method: String,
+        body: JSONObject?,
+        allowGuestRetry: Boolean,
+    ): Any? {
+        if (path.startsWith("market/") && token.isNullOrBlank()) {
+            ensureGuestSession(forceRefresh = false)
+        }
+        var shouldRetryGuest = false
+        val parsed =
+            withContext(Dispatchers.IO) {
+                val connection = URL("$base/$path").openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = method
+                    connection.connectTimeout = 12000
+                    connection.readTimeout = 15000
+                    token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+                    if (body != null) {
+                        connection.doOutput = true
+                        connection.setRequestProperty("Content-Type", "application/json")
+                        connection.outputStream.use { it.write(body.toString().toByteArray()) }
+                    }
+                    val code = connection.responseCode
+                    if (code == 401 && allowGuestRetry && path.startsWith("market/") && (token.isNullOrBlank() || isGuest)) {
+                        shouldRetryGuest = true
+                        return@withContext null
+                    }
+                    val text =
+                        (if (code in 200..299) connection.inputStream else connection.errorStream)
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
+                            .orEmpty()
+                    check(code in 200..299) { Intl.text(context, R.string.api_error, code) }
+                    when {
+                        text.startsWith("[") -> JSONArray(text)
+                        text.startsWith("{") -> JSONObject(text)
+                        else -> Unit
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }
+        if (shouldRetryGuest) {
+            ensureGuestSession(forceRefresh = true)
+            return executeRequest(path, method, body, allowGuestRetry = false)
+        }
+        return if (parsed === Unit) null else parsed
+    }
 
     internal suspend fun marketCandles(path: String): List<DoubleArray> {
         val raw = json(path).getJSONObject("data").getJSONObject("attributes").getJSONArray("ohlcv_list")
@@ -246,7 +309,8 @@ class PanelRepository(private val context: Context) {
                         // Keep the fallback state when a source is unavailable.
                     }
                 }
-                WalletWidgetFrames.load(context, charts, walletSources, images, walletData)
+                WalletWidgetFrames.load(context, charts, walletSources, images, walletData,
+                    whaleLayouts = WhaleLakeLayout.usedBy(layout(spec)))
                 val candleJson = JSONObject()
                 candles.forEach { (pool, rows) ->
                     candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))

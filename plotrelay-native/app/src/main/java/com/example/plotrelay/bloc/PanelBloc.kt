@@ -69,7 +69,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
     private val demoPosts = mutableListOf<JSONObject>()
 
     init {
-        if (repository.token != null)
+        if (repository.token != null && !repository.isGuest)
             task {
                 val me = repository.json("me")
                 mutable.update { it.copy(profile = me, route = "home") }
@@ -96,6 +96,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
 
     suspend fun authenticated(session: JSONObject) {
+        repository.isGuest = false
         repository.token = session.getString("token")
         mutable.update {
             it.copy(profile = session.getJSONObject("profile"), demo = false, route = "home")
@@ -173,6 +174,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
             val s = mutable.value
             when (event) {
                 PanelEvent.Demo -> {
+                    repository.ensureGuestSession()
                     if (demoPosts.isEmpty())
                         demoPosts.add(
                             JSONObject()
@@ -237,8 +239,9 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 PanelEvent.Logout -> {
-                    if (!s.demo) repository.request("auth/session", "DELETE")
+                    runCatching { repository.request("auth/session", "DELETE") }
                     repository.token = null
+                    repository.isGuest = false
                     mutable.value = PanelState()
                 }
                 is PanelEvent.Open -> {

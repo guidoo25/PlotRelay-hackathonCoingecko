@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.work.ListenableWorker.Result
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.io.File
@@ -18,11 +19,11 @@ import org.json.JSONObject
 
 class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
-    private val responses = mutableMapOf<String, JSONObject?>()
-
     override fun doWork(): Result {
         WidgetPanels.migrate(applicationContext)
         val requestedId = inputData.getInt(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val cachedOnly = inputData.getBoolean("render_cached", false)
+        val refresher = WidgetRefresher(applicationContext, cachedOnly) { isStopped }
         val ids = WidgetPanels.ids(applicationContext)
         var retry = false
         for (id in ids) {
@@ -32,7 +33,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                 synchronized(refreshLocks[id % refreshLocks.size]) {
                     if (isStopped) Result.success()
                     else
-                        runCatching { refreshWidget(id) }
+                        runCatching { refresher.refreshWidget(id) }
                             .getOrElse {
                                 android.util.Log.w(
                                     "PlotRelayPriceWorker",
@@ -47,11 +48,25 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         return if (retry) Result.retry() else Result.success()
     }
 
-    private fun refreshWidget(id: Int): Result {
-        val prefs = WidgetPanels.preferences(applicationContext, id)
-        val apiBase =
-            prefs.getString("panel_api_base", null)?.trimEnd('/') ?: return Result.success()
-        val cachedOnly = inputData.getBoolean("render_cached", false)
+    private class WidgetRefresher(
+        private val applicationContext: Context,
+        private val cachedOnly: Boolean,
+        private val isStoppedCheck: () -> Boolean,
+    ) {
+        private val isStopped: Boolean
+            get() = isStoppedCheck()
+
+        private val responses = mutableMapOf<String, JSONObject?>()
+
+        fun refreshWidget(id: Int): Result {
+            val prefs = WidgetPanels.preferences(applicationContext, id)
+            val savedBase = prefs.getString("panel_api_base", null)?.trimEnd('/')
+            val defaultBase = BuildConfig.API_URL.trimEnd('/')
+            val apiBase = when {
+                savedBase.isNullOrBlank() -> defaultBase
+                (savedBase.contains("10.0.2.2") || savedBase.contains("localhost")) && !defaultBase.contains("10.0.2.2") -> defaultBase
+                else -> savedBase
+            }
         val panelId = prefs.getString("panel_id", null)
         var specRaw = prefs.getString("panel_spec", null)
 
@@ -274,7 +289,8 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         }
         runBlocking {
             WalletWidgetFrames.load(applicationContext, charts, walletSources, bitmapsByKey,
-                PanelRepository(applicationContext).walletData, allowIconNetwork = !cachedOnly)
+                PanelRepository(applicationContext).walletData, allowIconNetwork = !cachedOnly,
+                whaleLayouts = WhaleLakeLayout.usedBy(blocks))
         }
         val renderLocale = LanguageSettings.current(applicationContext).locale
         val rendered =
@@ -347,26 +363,79 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         return responses[urlString]
     }
 
-    private fun requestJson(urlString: String): JSONObject? =
+    private fun requestJson(urlString: String, allowGuestRetry: Boolean = true): JSONObject? =
         runCatching {
+                val prefs = applicationContext.getSharedPreferences("PlotRelaySession", Context.MODE_PRIVATE)
+                val isMarket = urlString.contains("/market/")
+                var token = prefs.getString("token", null)
+                if (isMarket && token.isNullOrBlank()) {
+                    token = mintGuestToken(urlString.substringBefore("/market/") + "/auth/guest", prefs, forceRefresh = false)
+                }
                 val conn =
                     (URL(urlString).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 5000
                         readTimeout = 5000
                         requestMethod = "GET"
+                        if (!token.isNullOrBlank()) {
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                    }
+                val code = try {
+                    val status = conn.responseCode
+                    if (status in 200..299) {
+                        val text = conn.inputStream.bufferedReader().use { it.readText() }
+                        return@runCatching JSONObject(text)
+                    }
+                    status
+                } finally {
+                    conn.disconnect()
+                }
+                if (code == 401 && allowGuestRetry && isMarket) {
+                    val refreshed = mintGuestToken(
+                        urlString.substringBefore("/market/") + "/auth/guest",
+                        prefs,
+                        forceRefresh = true,
+                    )
+                    if (!refreshed.isNullOrBlank()) {
+                        return@runCatching requestJson(urlString, allowGuestRetry = false)
+                    }
+                }
+                null
+            }
+            .getOrNull()
+
+    private fun mintGuestToken(
+        guestUrl: String,
+        prefs: android.content.SharedPreferences,
+        forceRefresh: Boolean,
+    ): String? =
+        synchronized(authLock) {
+            val current = prefs.getString("token", null)
+            if (!forceRefresh && !current.isNullOrBlank()) return@synchronized current
+            runCatching {
+                val conn =
+                    (URL(guestUrl).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        requestMethod = "POST"
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        outputStream.use { it.write("{}".toByteArray()) }
                     }
                 try {
                     if (conn.responseCode in 200..299) {
                         val text = conn.inputStream.bufferedReader().use { it.readText() }
-                        JSONObject(text)
-                    } else {
-                        null
-                    }
+                        val minted = JSONObject(text).optString("token").takeIf { it.isNotBlank() }
+                        if (!minted.isNullOrBlank()) {
+                            prefs.edit().putString("token", minted).putBoolean("is_guest", true).apply()
+                        }
+                        minted
+                    } else null
                 } finally {
                     conn.disconnect()
                 }
-            }
-            .getOrNull()
+            }.getOrNull()
+        }
 
     private fun loadOrDownloadBitmap(cacheDir: File, fileName: String, url: String): Bitmap? {
         val bundled =
@@ -414,9 +483,37 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
             }
             .getOrNull()
     }
+    }
 
     companion object {
         private val refreshLocks = Array(16) { Any() }
+        private val authLock = Any()
+
+        fun refreshDirect(context: Context, id: Int) {
+            val appContext = context.applicationContext
+            WidgetPanels.migrate(appContext)
+            val ids =
+                if (id == AppWidgetManager.INVALID_APPWIDGET_ID) WidgetPanels.ids(appContext)
+                else intArrayOf(id)
+            val refresher = WidgetRefresher(appContext, cachedOnly = false) { false }
+            for (targetId in ids) {
+                val result =
+                    synchronized(refreshLocks[targetId % refreshLocks.size]) {
+                        runCatching { refresher.refreshWidget(targetId) }
+                            .getOrElse {
+                                android.util.Log.w(
+                                    "PlotRelayPriceWorker",
+                                    "Direct widget refresh failed for $targetId",
+                                    it,
+                                )
+                                Result.retry()
+                            }
+                    }
+                if (result == Result.retry()) {
+                    PlotRelayWidgetProvider.refresh(appContext, targetId)
+                }
+            }
+        }
 
         fun triggerWidgetRedraw(context: Context, ids: IntArray = WidgetPanels.ids(context)) {
             if (ids.isNotEmpty()) {

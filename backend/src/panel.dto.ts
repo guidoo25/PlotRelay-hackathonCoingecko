@@ -1,6 +1,9 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets } from './styles';
+import { VISUALIZATIONS_SEED } from './visualizations/visualizations.seed';
+
+const VISUALIZATION_IDS = VISUALIZATIONS_SEED.map((item) => item.id);
 
 class Sticker {
   @Matches(/^[a-z0-9-]{1,64}$/) assetId!: string;
@@ -30,7 +33,7 @@ class CustomToken {
 }
 
 export class Chart {
-  @IsOptional() @IsIn(['classic', 'balance-v1', 'prism-yield-v1', 'orbit-assets-v1', 'orbit-multi-v1', 'orbit-halo-v1', 'orbit-radar-v1', 'portfolio-honeycomb-v2', 'pnl-two-layer-tide-v1', 'pnl-honeycomb-v1', 'order-flow-grid-v1', 'gm-rekt-clock-v1']) visualization?: string;
+  @IsOptional() @IsIn(VISUALIZATION_IDS) visualization?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) stakingProgress?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100000) stakingDays?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(1000000000) stakingRewardsSol?: number;
