@@ -28,6 +28,7 @@ data class PanelState(
     val draft: JSONObject = PanelRepository.starter(),
     val draftTitle: String = "",
     val demo: Boolean = false,
+    val homeFollowing: Boolean = false,
     val publicWallet: JSONObject? = null,
 )
 
@@ -67,6 +68,8 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
     val state = mutable.asStateFlow()
     private var loadJob: Job? = null
     private val demoPosts = mutableListOf<JSONObject>()
+    private val demoSavedPosts = mutableListOf<JSONObject>()
+    private val demoPublishedPosts = mutableListOf<JSONObject>()
 
     init {
         if (repository.token != null && !repository.isGuest)
@@ -104,6 +107,61 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         load("home", "")
     }
 
+    private fun ensureDemoFallbackPosts() {
+        if (demoPosts.isEmpty()) {
+            demoPosts.add(
+                JSONObject()
+                    .put("id", "demo-sol")
+                    .put("title", "SOL / USDC · Pulso horario")
+                    .put("author", JSONObject().put("name", "SolanaLab"))
+                    .put("spec", PanelRepository.starter())
+                    .put("saved", false)
+            )
+        }
+        if (demoPosts.size == 1) {
+            val first = demoPosts[0]
+            first
+                .put("title", "SOL / USDC · Pulso horario y liquidez profunda")
+                .put("likeCount", 42)
+                .put("demoTitleResource", R.string.demo_sol_title)
+                .put("commentCount", 3)
+            first
+                .getJSONObject("spec")
+                .getJSONArray("charts")
+                .getJSONObject(0)
+                .put(
+                    "stickers",
+                    JSONArray()
+                        .put(
+                            JSONObject()
+                                .put("assetId", "flame-v1")
+                                .put("x", 0.82)
+                                .put("y", 0.24)
+                        ),
+                )
+            listOf("Valeria.sol", "Guido").forEachIndexed { index, name ->
+                demoPosts.add(
+                    first
+                        .copyJson()
+                        .put("id", "demo-${index + 1}")
+                        .put("author", JSONObject().put("name", name))
+                        .put("saved", false)
+                        .put("likeCount", 29 - index * 11)
+                        .put("demoTitleResource", if (index == 0) R.string.demo_bonk_title else R.string.demo_jup_title)
+                        .put(
+                            "title",
+                            if (index == 0)
+                                "BONK Momentum · Volumen 24h vs Precio en Raydium"
+                            else "JUP / SOL · Radar de acumulación DEX",
+                        )
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchCommunityFeed(query: String): List<JSONObject> =
+        repository.rows("feed?q=${PanelRepository.encode(query)}")
+
     private suspend fun load(tab: String, query: String) {
         val s = mutable.value
         if (tab == "explore") {
@@ -114,27 +172,45 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 )
             mutable.update { it.copy(pools = data.optJSONArray("data")?.objects().orEmpty()) }
         } else {
-            val path =
-                when (tab) {
-                    "saved" -> "feed?scope=saved"
-                    "profile" -> "profiles/${s.profile?.optString("id")}/posts"
-                    else ->
-                        if (query == "@following") "feed?scope=following"
-                        else "feed?q=${PanelRepository.encode(query)}"
-                }
+            val isCommunityFeed = tab == "home" && query != "@following"
             val posts =
-                if (s.demo)
-                    demoPosts.filter {
-                        (tab != "saved" || it.optBoolean("saved")) &&
-                            (query == "@following" || it.optString("title").contains(query, true))
+                if (s.demo) {
+                    when {
+                        tab == "saved" -> demoSavedPosts.toList()
+                        tab == "profile" -> demoPublishedPosts.toList()
+                        query == "@following" -> emptyList()
+                        else -> {
+                            ensureDemoFallbackPosts()
+                            val remote =
+                                runCatching { fetchCommunityFeed(query) }
+                                    .getOrElse { e ->
+                                        if (e is CancellationException) throw e
+                                        demoPosts.filter { it.optString("title").contains(query, true) }
+                                    }
+                            val local = demoPublishedPosts.filter { it.optString("title").contains(query, true) }
+                            local + remote
+                        }
                     }
-                else repository.rows(path)
-            mutable.update { it.copy(posts = posts) }
+                } else {
+                    when (tab) {
+                        "saved" -> repository.rows("feed?scope=saved")
+                        "profile" -> repository.rows("profiles/${s.profile?.optString("id")}/posts")
+                        else ->
+                            if (query == "@following") repository.rows("feed?scope=following")
+                            else fetchCommunityFeed(query)
+                    }
+                }
+            mutable.update {
+                it.copy(
+                    posts = posts,
+                    communityPosts = if (isCommunityFeed && query.isBlank()) posts else it.communityPosts,
+                )
+            }
         }
     }
 
     suspend fun loadCommunity(query: String) {
-        val posts = repository.rows("feed?q=${PanelRepository.encode(query)}")
+        val posts = fetchCommunityFeed(query)
         mutable.update { it.copy(communityPosts = posts) }
     }
 
@@ -166,7 +242,15 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
         if (event is PanelEvent.Load) {
             loadJob?.cancel()
-            mutable.update { it.copy(tab = event.tab, route = event.tab) }
+            mutable.update {
+                it.copy(
+                    tab = event.tab,
+                    route = event.tab,
+                    homeFollowing =
+                        if (event.tab == "home") event.query == "@following"
+                        else it.homeFollowing,
+                )
+            }
             loadJob = task { load(event.tab, event.query) }
             return
         }
@@ -175,73 +259,29 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
             when (event) {
                 PanelEvent.Demo -> {
                     repository.ensureGuestSession()
-                    if (demoPosts.isEmpty())
-                        demoPosts.add(
-                            JSONObject()
-                                .put("id", "demo-sol")
-                                .put("title", "SOL / USDC · Pulso horario")
-                                .put("author", JSONObject().put("name", "SolanaLab"))
-                                .put("spec", PanelRepository.starter())
-                                .put("saved", true)
-                        )
-                    if (demoPosts.size == 1) {
-                        val first = demoPosts[0]
-                        first
-                            .put("title", "SOL / USDC · Pulso horario y liquidez profunda")
-                            .put("likeCount", 42)
-                            .put("demoTitleResource",R.string.demo_sol_title)
-                            .put("commentCount", 3)
-                        first
-                            .getJSONObject("spec")
-                            .getJSONArray("charts")
-                            .getJSONObject(0)
-                            .put(
-                                "stickers",
-                                org.json
-                                    .JSONArray()
-                                    .put(
-                                        JSONObject()
-                                            .put("assetId", "flame-v1")
-                                            .put("x", 0.82)
-                                            .put("y", 0.24)
-                                    ),
-                            )
-                        listOf("Valeria.sol", "Guido").forEachIndexed { index, name ->
-                            demoPosts.add(
-                                first
-                                    .copyJson()
-                                    .put("id", "demo-${index+1}")
-                                    .put("author", JSONObject().put("name", name))
-                                    .put("saved", false)
-                                    .put("likeCount", 29 - index * 11)
-                                    .put("demoTitleResource",if(index==0)R.string.demo_bonk_title else R.string.demo_jup_title)
-                                    .put(
-                                        "title",
-                                        if (index == 0)
-                                            "BONK Momentum · Volumen 24h vs Precio en Raydium"
-                                        else "JUP / SOL · Radar de acumulación DEX",
-                                    )
-                            )
-                        }
-                    }
+                    ensureDemoFallbackPosts()
                     mutable.update {
                         it.copy(
                             demo = true,
+                            homeFollowing = false,
                             profile =
                                 JSONObject()
                                     .put("name", "Demo")
                                     .put("id", "demo")
-                                    .put("bio", Intl.text(getApplication(),R.string.demo_bio))
-                                    .put("demoBioResource",R.string.demo_bio),
+                                    .put("bio", Intl.text(getApplication(), R.string.demo_bio))
+                                    .put("demoBioResource", R.string.demo_bio),
+                            tab = "home",
                             route = "home",
-                            posts = demoPosts.toList(),
                         )
                     }
+                    load("home", "")
                 }
                 PanelEvent.Logout -> {
                     runCatching { repository.request("auth/session", "DELETE") }
                     repository.token = null
                     repository.isGuest = false
+                    demoSavedPosts.clear()
+                    demoPublishedPosts.clear()
                     mutable.value = PanelState()
                 }
                 is PanelEvent.Open -> {
@@ -278,6 +318,13 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     val index =
                         demoPosts.indexOfFirst { it.optString("id") == post.optString("id") }
                     if (index >= 0) demoPosts[index] = post
+                    val pubIndex =
+                        demoPublishedPosts.indexOfFirst { it.optString("id") == post.optString("id") }
+                    if (pubIndex >= 0) demoPublishedPosts[pubIndex] = post
+                    if (s.demo && event.kind == "save") {
+                        demoSavedPosts.removeAll { it.optString("id") == post.optString("id") }
+                        if (!active) demoSavedPosts.add(0, post)
+                    }
                     mutable.update {
                         it.copy(
                             posts =
@@ -377,8 +424,8 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                                 "POST",
                             ) as JSONObject
                         }
-                    if (s.demo) demoPosts.add(0, post)
-                    mutable.update { it.copy(route = "home", selected = null) }
+                    if (s.demo) demoPublishedPosts.add(0, post)
+                    mutable.update { it.copy(tab = "home", route = "home", homeFollowing = false, selected = null) }
                     load("home", "")
                 }
                 else -> Unit
