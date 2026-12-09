@@ -71,7 +71,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         var specRaw = prefs.getString("panel_spec", null)
 
         // Refresh panel spec if available from backend
-        if (!cachedOnly && !panelId.isNullOrEmpty()) {
+        if (!cachedOnly && !panelId.isNullOrEmpty() && runCatching { java.util.UUID.fromString(panelId) }.isSuccess) {
             fetchJson("$apiBase/dashboards/$panelId")?.let { panelJson ->
                 val freshSpec = panelJson.optJSONObject("spec")
                 if (freshSpec != null && freshSpec.has("blocks")) {
@@ -279,7 +279,6 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         }
 
         BalanceFrames.load(applicationContext, charts, compareByPool, bitmapsByKey, apiBase)
-        WidgetVisualizations.load(applicationContext, charts, bitmapsByKey)
         val walletSources = JSONObject()
         for (source in charts.mapNotNull(WalletPanelSource::from).distinct()) {
             val raw = if (cachedOnly) null else fetchJson("$apiBase/${source.path}")
@@ -290,7 +289,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         runBlocking {
             WalletWidgetFrames.load(applicationContext, charts, walletSources, bitmapsByKey,
                 PanelRepository(applicationContext).walletData, allowIconNetwork = !cachedOnly,
-                whaleLayouts = WhalePanelLayout.usedBy(blocks))
+                whaleLayouts = WhalePanelLayout.usedBy(blocks), balanceComparisons = compareByPool)
         }
         val renderLocale = LanguageSettings.current(applicationContext).locale
         val rendered =

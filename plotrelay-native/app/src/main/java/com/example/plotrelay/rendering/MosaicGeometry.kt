@@ -5,6 +5,19 @@ import org.json.JSONObject
 
 private const val cellGap = 10f
 
+internal fun mosaicCellBounds(bounds: RectF, rows: Int, placement: MosaicPlacement): RectF {
+    val columnWidth = bounds.width() / 4
+    val rowHeight = bounds.height() / rows
+    val horizontalGap = cellGap * bounds.width() / PlotRelayMosaicRenderer.MOSAIC_WIDTH
+    val verticalGap = cellGap * rowHeight / MosaicGrid.ROW_HEIGHT
+    return RectF(
+        bounds.left + placement.x * columnWidth,
+        bounds.top + placement.y * rowHeight,
+        bounds.left + placement.right * columnWidth - if (placement.right < 4) horizontalGap else 0f,
+        bounds.top + placement.bottom * rowHeight - if (placement.bottom < rows) verticalGap else 0f,
+    )
+}
+
 internal fun layoutBlock(block: JSONObject, bounds: RectF, draw: (JSONObject, RectF) -> Unit) {
     val mode = block.optString("mode", "mosaic4")
     val cells = block.optJSONArray("cells") ?: return
@@ -13,16 +26,9 @@ internal fun layoutBlock(block: JSONObject, bounds: RectF, draw: (JSONObject, Re
 
     if (mode == MosaicGrid.MODE) {
         val rows = MosaicGrid.rowCount(MosaicGrid.placements(block))
-        val columnWidth = bounds.width() / 4
-        val rowHeight = bounds.height() / rows
         for (cell in cells.objects()) {
             val placement = MosaicGrid.placement(cell) ?: continue
-            draw(cell, RectF(
-                bounds.left + placement.x * columnWidth,
-                bounds.top + placement.y * rowHeight,
-                bounds.left + placement.right * columnWidth - if (placement.right < 4) cellGap else 0f,
-                bounds.top + placement.bottom * rowHeight - if (placement.bottom < rows) cellGap else 0f,
-            ))
+            draw(cell, mosaicCellBounds(bounds, rows, placement))
         }
         return
     }

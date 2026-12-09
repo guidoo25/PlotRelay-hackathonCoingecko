@@ -1,8 +1,11 @@
 package com.example.plotrelay
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +17,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.rive.Artboard
+import app.rive.RiveFile
+import app.rive.RiveFileSource
+import app.rive.SoftwareRenderBuffer
+import app.rive.StateMachine
+import app.rive.ViewModelInstance
+import app.rive.ViewModelSource
+import app.rive.core.CommandQueue
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,8 +160,9 @@ internal fun CatalogSheet(
 @Composable
 internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val itemId = item.optString("id")
     val bitmap by
-        produceState<android.graphics.Bitmap?>(null, item.optString("id")) {
+        produceState<Bitmap?>(null, itemId) {
             value =
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching {
@@ -156,31 +172,41 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
                                         if (kind == "visualizations") "thumbnailUrl" else "assetUrl"
                                     )
                                     .substringAfterLast('/')
-                                    .ifBlank { item.getString("id") + ".png" }
+                                    .ifBlank { "$itemId.png" }
                             val bundled =
                                 runCatching {
                                         context.assets
                                             .open(assetName)
-                                            .use(android.graphics.BitmapFactory::decodeStream)
+                                            .use(BitmapFactory::decodeStream)
                                     }
                                     .getOrNull()
                             bundled
-                                ?: java.net
-                                    .URL(java.net.URL(repository.base.trimEnd('/') + "/"), item.getString("thumbnailUrl"))
-                                    .openConnection()
-                                    .apply {
-                                        connectTimeout = 8000
-                                        readTimeout = 8000
+                                ?: runCatching {
+                                        java.net
+                                            .URL(
+                                                java.net.URL(repository.base.trimEnd('/') + "/"),
+                                                item.getString("thumbnailUrl"),
+                                            )
+                                            .openConnection()
+                                            .apply {
+                                                connectTimeout = 8000
+                                                readTimeout = 8000
+                                            }
+                                            .getInputStream()
+                                            .use(BitmapFactory::decodeStream)
                                     }
-                                    .getInputStream()
-                                    .use(android.graphics.BitmapFactory::decodeStream)
+                                    .getOrNull()
+                                ?: if (kind == "visualizations" && item.optString("engine") == "rive") {
+                                    renderCatalogRiveThumbnail(context, itemId)
+                                } else null
                         }
                         .getOrNull()
                 }
         }
-    bitmap?.let {
+    val image = bitmap
+    if (image != null) {
         Image(
-            it.asImageBitmap(),
+            image.asImageBitmap(),
             item.optString("label"),
             modifier = if (kind == "visualizations") {
                 Modifier.fillMaxWidth().height(116.dp).clip(RoundedCornerShape(10.dp))
@@ -189,6 +215,21 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
             },
             contentScale = if (kind == "visualizations") androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
         )
+    } else if (kind == "visualizations") {
+        Box(
+            Modifier.fillMaxWidth()
+                .height(116.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(riveBackgroundColor(item.optString("id"))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.AutoGraph,
+                contentDescription = item.optString("label"),
+                tint = Lime,
+                modifier = Modifier.size(32.dp),
+            )
+        }
     }
 }
 
@@ -214,6 +255,54 @@ internal fun catalogLabel(item: JSONObject): String {
         ?: if (LocalAppLanguage.current == AppLanguage.English)
             item.optString("labelEn", item.optString("label", item.optString("id")))
         else item.optString("label", item.optString("id"))
+}
+
+@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+private suspend fun renderCatalogRiveThumbnail(context: android.content.Context, id: String): Bitmap? {
+    val cacheDir = File(context.cacheDir, "catalog_thumbs").apply { mkdirs() }
+    val cachedFile = File(cacheDir, "$id.png")
+    if (cachedFile.exists() && cachedFile.length() > 0L) {
+        BitmapFactory.decodeFile(cachedFile.absolutePath)?.let { return it }
+    }
+    val bytes = RiveAssets.load(context, id) ?: return null
+    val rendered =
+        withTimeout(4_000) {
+            val worker = CommandQueue()
+            try {
+                RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
+                    val artboard =
+                        runCatching { Artboard.create(file, "Card_2x1") }.getOrNull()
+                            ?: runCatching { Artboard.create(file, "Card_4x2") }.getOrNull()
+                            ?: Artboard.create(file)
+                    artboard.use { ab ->
+                        StateMachine.create(ab).use { sm ->
+                            runCatching {
+                                ViewModelInstance.create(
+                                    file,
+                                    ViewModelSource.DefaultForArtboard(ab).defaultInstance(),
+                                )
+                            }.getOrNull()?.use { model ->
+                                sm.bindViewModels(model, emptyMap())
+                            }
+                            sm.advance(0.milliseconds)
+                            val w = 440
+                            val h = 235
+                            SoftwareRenderBuffer(w, h, worker).use { buffer ->
+                                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+                                    buffer.renderInto(it, ab, sm)
+                                }
+                            }
+                        }
+                    }
+                }
+            } finally {
+                worker.release("catalog thumb")
+            }
+        }
+    runCatching {
+        FileOutputStream(cachedFile).use { rendered.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+    return rendered
 }
 
 @Composable

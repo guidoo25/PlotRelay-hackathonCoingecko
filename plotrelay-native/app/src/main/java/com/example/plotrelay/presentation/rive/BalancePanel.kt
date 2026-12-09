@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
-import app.rive.runtime.kotlin.core.Fit
 
 @Composable
 internal fun BalancePanel(
@@ -28,33 +27,38 @@ internal fun BalancePanel(
                 RiveAssets.load(context, "balance-v1")
             failure = value == null
         }
-    Box(modifier.background(Color(0xFFFBF8FF)), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.background(Color(0xFFFBF8FF)), contentAlignment = Alignment.Center) {
+        val layout = WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+        val fit = layout.fit("balance-v1", maxWidth.value, maxHeight.value)
         if (data == null)
             Text(tr(R.string.balance_no_data), color = Color(0xFF6A607E), fontSize = 12.sp)
         else if (failure)
             Text(tr(R.string.balance_load_error), color = Color(0xFF6A607E), fontSize = 12.sp)
         else
             bytes?.let { asset ->
-                key(placement) {
+                key(layout) {
                     AndroidView(
                         factory = { ctx ->
                             RiveAnimationView(ctx).apply {
                                 setRiveBytes(
                                     asset,
-                                    artboardName = placement?.let { WhalePanelLayout.from(it).artboard } ?: "Balanza",
+                                    artboardName = layout.artboard,
                                     stateMachineName = "Balance",
                                     autoBind = true,
-                                    fit = if (placement == null) Fit.CONTAIN else Fit.COVER,
+                                    fit = fit,
                                 )
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
                         onRelease = { it.stop() },
                         update = { view ->
+                            view.fit = fit
                             runCatching {
                                     val model = view.stateMachines.first().viewModelInstance!!
-                                    model.getNumberProperty("motionSeconds").value =
-                                        if (ValueAnimator.areAnimatorsEnabled()) 1.1f else 0f
+                                    runCatching {
+                                        model.getNumberProperty("motionSeconds").value =
+                                            if (ValueAnimator.areAnimatorsEnabled()) 1.1f else 0f
+                                    }
                                     model.getNumberProperty("buyShare").value = data.buyShare
                                     if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
                                     else view.pause()

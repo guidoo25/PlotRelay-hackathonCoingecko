@@ -32,8 +32,11 @@ internal object RiveAssets {
         if (!ids.matches(id)) return@withContext null
         if (origin.isEmpty()) return@withContext bundled(context, id)
 
+        // The recomposed portfolio cards have an extended ViewModel contract.
+        // A separate object key keeps older APKs on the artboards they were built for.
+        val objectId = if (id in recomposedMosaicRives) "$id-mosaic-v2" else id
         locks.getOrPut(id, ::Mutex).withLock {
-            val cache = AtomicFile(File(context.cacheDir, "rive/$cacheDirectory/$id.riv"))
+            val cache = AtomicFile(File(context.cacheDir, "rive/$cacheDirectory/$objectId.riv"))
             val now = System.currentTimeMillis()
             val cached = try {
                 cache.openRead().use { it.readRive() }
@@ -45,7 +48,7 @@ internal object RiveAssets {
             }
             val recentFailure = failedAt[id]?.let { now - it in 0 until retryDelayMs } == true
             if (!recentFailure) {
-                val remote = fetch(id)
+                val remote = fetch(objectId)
                 if (remote != null) {
                     failedAt.remove(id)
                     cache.save(remote)
@@ -61,8 +64,8 @@ internal object RiveAssets {
         val connection = URL("$origin/$id.riv").openConnection() as HttpURLConnection
         return try {
             connection.instanceFollowRedirects = false
-            connection.connectTimeout = 2500
-            connection.readTimeout = 4000
+            connection.connectTimeout = 6000
+            connection.readTimeout = 10000
             if (BuildConfig.RIVE_ASSETS_CLIENT_TOKEN.isNotEmpty()) {
                 connection.setRequestProperty("X-PlotRelay-Client", BuildConfig.RIVE_ASSETS_CLIENT_TOKEN)
             }

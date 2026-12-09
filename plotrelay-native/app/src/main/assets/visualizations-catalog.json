@@ -1,147 +1,404 @@
 [
   {
-    "id": "balance-v1",
-    "label": "Balanza animada",
-    "labelEn": "Animated balance",
-    "assetUrl": "visualization-assets/balance-v1.riv",
-    "thumbnailUrl": "visualization-assets/balance-v1.png",
-    "metric": "transactions.h24",
-    "engine": "rive",
-    "widget": "static"
+    "id": "classic",
+    "label": "Gráfico Clásico",
+    "labelEn": "Classic Chart",
+    "engine": "canvas",
+    "category": "chart",
+    "dataSource": "market/pools/:address/ohlcv",
+    "assetUrl": "visualization-assets/classic.png",
+    "thumbnailUrl": "visualization-assets/classic.png"
   },
   {
-    "id": "prism-yield-v1",
-    "label": "Prisma de yield",
-    "labelEn": "Yield prism",
-    "assetUrl": "visualization-assets/prism-yield-v1.riv",
-    "thumbnailUrl": "visualization-assets/prism-yield-v1.png",
-    "metric": "transactions.h24",
+    "id": "balance-v1",
+    "label": "Balanza Compras/Ventas",
+    "labelEn": "Buy/Sell Balance",
     "engine": "rive",
-    "widget": "static"
+    "category": "order_flow",
+    "dataSource": "market/pools/:address",
+    "assetUrl": "https://rives.593ec.net/balance-v1.riv",
+    "thumbnailUrl": "visualization-assets/balance-v1.png",
+    "metric": "transactions.h24"
   },
   {
     "id": "orbit-assets-v1",
-    "label": "Órbita de activos",
-    "labelEn": "Asset orbit",
-    "assetUrl": "visualization-assets/orbit-assets-v1.riv",
-    "thumbnailUrl": "visualization-assets/orbit-assets-v1.png",
+    "label": "Órbita de Activos",
+    "labelEn": "Asset Orbit",
     "engine": "rive",
-    "widget": "static"
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/orbit-assets-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-assets-v1.png"
   },
   {
     "id": "orbit-multi-v1",
-    "label": "Constelación",
-    "labelEn": "Constellation",
-    "assetUrl": "visualization-assets/orbit-multi-v1.riv",
-    "thumbnailUrl": "visualization-assets/orbit-multi-v1.png",
+    "label": "Órbita Múltiple",
+    "labelEn": "Multi Orbit",
     "engine": "rive",
-    "widget": "static"
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/orbit-multi-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-multi-v1.png"
   },
   {
     "id": "orbit-halo-v1",
-    "label": "Halo",
-    "labelEn": "Halo",
-    "assetUrl": "visualization-assets/orbit-halo-v1.riv",
-    "thumbnailUrl": "visualization-assets/orbit-halo-v1.png",
+    "label": "Órbita Halo",
+    "labelEn": "Halo Orbit",
     "engine": "rive",
-    "widget": "static"
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/orbit-halo-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-halo-v1.png"
   },
   {
     "id": "orbit-radar-v1",
-    "label": "Radar de cartera",
-    "labelEn": "Portfolio radar",
-    "assetUrl": "visualization-assets/orbit-radar-v1.riv",
-    "thumbnailUrl": "visualization-assets/orbit-radar-v1.png",
+    "label": "Radar de Portafolio",
+    "labelEn": "Portfolio Radar",
     "engine": "rive",
-    "widget": "static"
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/orbit-radar-v1.riv",
+    "thumbnailUrl": "visualization-assets/orbit-radar-v1.png"
   },
   {
     "id": "portfolio-honeycomb-v2",
-    "label": "Panal de cartera",
-    "labelEn": "Portfolio honeycomb",
-    "assetUrl": "visualization-assets/portfolio-honeycomb-v2.riv",
-    "thumbnailUrl": "visualization-assets/portfolio-honeycomb-v2.png",
+    "label": "Panal de Portafolio",
+    "labelEn": "Portfolio Honeycomb",
     "engine": "rive",
-    "widget": "static"
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/portfolio-honeycomb-v2.riv",
+    "thumbnailUrl": "visualization-assets/portfolio-honeycomb-v2.png"
   },
   {
-    "id": "classic",
-    "label": "Clásica",
-    "labelEn": "Classic",
-    "assetUrl": "sticker-assets/chart-up-v1.png",
-    "thumbnailUrl": "sticker-assets/chart-up-v1.png",
-    "engine": "native"
+    "id": "prism-yield-v1",
+    "label": "Prisma de Yield / Staking",
+    "labelEn": "Yield Prism",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address/staking",
+    "assetUrl": "https://rives.593ec.net/prism-yield-v1.riv",
+    "thumbnailUrl": "visualization-assets/prism-yield-v1.png",
+    "metric": "transactions.h24"
   },
   {
     "id": "pnl-two-layer-tide-v1",
     "label": "Marea de PnL",
-    "labelEn": "PnL tide",
-    "assetUrl": "visualization-assets/pnl-two-layer-tide-v1.riv",
-    "thumbnailUrl": "visualization-assets/pnl-two-layer-tide-v1.png",
+    "labelEn": "PnL Tide",
     "engine": "rive",
-    "widget": "static"
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl",
+    "assetUrl": "https://rives.593ec.net/pnl-two-layer-tide-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-two-layer-tide-v1.png"
   },
   {
     "id": "pnl-honeycomb-v1",
     "label": "Panal de PnL",
-    "labelEn": "PnL honeycomb",
-    "assetUrl": "visualization-assets/pnl-honeycomb-v1.riv",
-    "thumbnailUrl": "visualization-assets/pnl-honeycomb-v1.png",
+    "labelEn": "PnL Honeycomb",
     "engine": "rive",
-    "widget": "static"
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl",
+    "assetUrl": "https://rives.593ec.net/pnl-honeycomb-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-honeycomb-v1.png"
   },
   {
     "id": "trade-harvest-v1",
     "label": "Huerto de Trades",
     "labelEn": "Trade Harvest",
-    "assetUrl": "visualization-assets/trade-harvest-v1.riv",
-    "thumbnailUrl": "visualization-assets/trade-harvest-v1.png",
     "engine": "rive",
-    "widget": "static"
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl",
+    "assetUrl": "https://rives.593ec.net/trade-harvest-v1.riv",
+    "thumbnailUrl": "visualization-assets/trade-harvest-v1.png"
   },
   {
     "id": "order-flow-grid-v1",
-    "label": "Volcán de flujo",
-    "labelEn": "Order-flow volcano",
-    "assetUrl": "visualization-assets/order-flow-grid-v1.riv",
-    "thumbnailUrl": "visualization-assets/order-flow-grid-v1.png",
+    "label": "Matriz de Order Flow",
+    "labelEn": "Order-Flow Grid",
     "engine": "rive",
-    "widget": "static"
+    "category": "order_flow",
+    "dataSource": "market/wallets/:address/order-flow",
+    "assetUrl": "https://rives.593ec.net/order-flow-grid-v1.riv",
+    "thumbnailUrl": "visualization-assets/order-flow-grid-v1.png"
   },
   {
     "id": "gm-rekt-clock-v1",
     "label": "Reloj GM / REKT",
-    "labelEn": "GM / REKT clock",
-    "assetUrl": "visualization-assets/gm-rekt-clock-v1.riv",
-    "thumbnailUrl": "visualization-assets/gm-rekt-clock-v1.png",
+    "labelEn": "GM / REKT Clock",
     "engine": "rive",
-    "widget": "static"
+    "category": "clock",
+    "dataSource": "market/wallets/:address/order-flow",
+    "assetUrl": "https://rives.593ec.net/gm-rekt-clock-v1.riv",
+    "thumbnailUrl": "visualization-assets/gm-rekt-clock-v1.png"
   },
   {
     "id": "rwa-spread-v1",
-    "label": "Spread RWA Solana",
+    "label": "Spread RWA / xStocks",
     "labelEn": "Solana RWA Spread",
-    "assetUrl": "visualization-assets/rwa-spread-v1.riv",
-    "thumbnailUrl": "visualization-assets/rwa-spread-v1.png",
     "engine": "rive",
-    "widget": "static"
+    "category": "rwa",
+    "dataSource": "market/rwas",
+    "assetUrl": "https://rives.593ec.net/rwa-spread-v1.riv",
+    "thumbnailUrl": "visualization-assets/rwa-spread-v1.png"
   },
   {
     "id": "wallet-protection-v1",
-    "label": "Protección de Wallet",
+    "label": "Escudo de Protección",
     "labelEn": "Wallet Protection",
-    "assetUrl": "visualization-assets/wallet-protection-v1.riv",
-    "thumbnailUrl": "visualization-assets/wallet-protection-v1.png",
     "engine": "rive",
-    "widget": "static"
+    "category": "security",
+    "dataSource": "market/wallets/:address/protection",
+    "assetUrl": "https://rives.593ec.net/wallet-protection-v1.riv",
+    "thumbnailUrl": "visualization-assets/wallet-protection-v1.png"
   },
   {
     "id": "xray-wallet-v1",
     "label": "Rayos X de Wallet",
     "labelEn": "X-Ray Wallet",
-    "assetUrl": "visualization-assets/xray-wallet-v1.riv",
-    "thumbnailUrl": "visualization-assets/xray-wallet-v1.png",
     "engine": "rive",
-    "widget": "static"
+    "category": "security",
+    "dataSource": "market/wallets/:address/xray",
+    "assetUrl": "https://rives.593ec.net/xray-wallet-v1.riv",
+    "thumbnailUrl": "visualization-assets/xray-wallet-v1.png"
+  },
+  {
+    "id": "news-flash-v1",
+    "label": "Periódico News Flash",
+    "labelEn": "Breaking Crypto Newspaper",
+    "engine": "rive",
+    "category": "news",
+    "dataSource": "market/news-flash",
+    "assetUrl": "https://rives.593ec.net/news-flash-v1.riv",
+    "thumbnailUrl": "visualization-assets/news-flash-v1.png"
+  },
+  {
+    "id": "alchemist-potion-shelf-v1",
+    "label": "Estante de Pociones",
+    "labelEn": "Alchemist Potion Shelf",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/alchemist-potion-shelf-v1.riv",
+    "thumbnailUrl": "visualization-assets/alchemist-potion-shelf-v1.png"
+  },
+  {
+    "id": "buy-fairness-v1",
+    "label": "Termómetro de Precio Justo (Compra)",
+    "labelEn": "Buy Fairness",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/buy-fairness-v1.riv",
+    "thumbnailUrl": "visualization-assets/buy-fairness-v1.png"
+  },
+  {
+    "id": "buy-hero-panel-v1",
+    "label": "Panel Hero de Compra",
+    "labelEn": "Buy Hero Panel",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/buy-hero-panel-v1.riv",
+    "thumbnailUrl": "visualization-assets/buy-hero-panel-v1.png"
+  },
+  {
+    "id": "crowd-hype-v1",
+    "label": "Medidor de Hype",
+    "labelEn": "Crowd Hype",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/crowd-hype-v1.riv",
+    "thumbnailUrl": "visualization-assets/crowd-hype-v1.png"
+  },
+  {
+    "id": "hot-pools-marquee-v1",
+    "label": "Marquesina de Pools Calientes",
+    "labelEn": "Hot Pools Marquee",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools",
+    "assetUrl": "https://rives.593ec.net/hot-pools-marquee-v1.riv",
+    "thumbnailUrl": "visualization-assets/hot-pools-marquee-v1.png"
+  },
+  {
+    "id": "hot-pools-toaster-v1",
+    "label": "Tostadora de Pools Calientes",
+    "labelEn": "Hot Pools Toaster",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools",
+    "assetUrl": "https://rives.593ec.net/hot-pools-toaster-v1.riv",
+    "thumbnailUrl": "visualization-assets/hot-pools-toaster-v1.png"
+  },
+  {
+    "id": "lantern-pulse-v1",
+    "label": "Farolillos de Pulso",
+    "labelEn": "Lantern Pulse",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/lantern-pulse-v1.riv",
+    "thumbnailUrl": "visualization-assets/lantern-pulse-v1.png"
+  },
+  {
+    "id": "liquidity-garden-v1",
+    "label": "Jardín de Liquidez",
+    "labelEn": "Liquidity Garden",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/liquidity-garden-v1.riv",
+    "thumbnailUrl": "visualization-assets/liquidity-garden-v1.png"
+  },
+  {
+    "id": "mirror-aquarium-v1",
+    "label": "Acuario Espejo",
+    "labelEn": "Mirror Aquarium",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/mirror-aquarium-v1.riv",
+    "thumbnailUrl": "visualization-assets/mirror-aquarium-v1.png"
+  },
+  {
+    "id": "pnl-segmented-ring-v1",
+    "label": "Anillo Segmentado de PnL",
+    "labelEn": "Segmented PnL Ring",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl",
+    "assetUrl": "https://rives.593ec.net/pnl-segmented-ring-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-segmented-ring-v1.png"
+  },
+  {
+    "id": "pnl-tide-eye-v1",
+    "label": "Ojo de Marea PnL",
+    "labelEn": "PnL Tide Eye",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl",
+    "assetUrl": "https://rives.593ec.net/pnl-tide-eye-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-tide-eye-v1.png"
+  },
+  {
+    "id": "price-fairness-v1",
+    "label": "Equilibrio de Precio",
+    "labelEn": "Price Fairness",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/price-fairness-v1.riv",
+    "thumbnailUrl": "visualization-assets/price-fairness-v1.png"
+  },
+  {
+    "id": "safety-shield-v1",
+    "label": "Escudo de Seguridad",
+    "labelEn": "Safety Shield",
+    "engine": "rive",
+    "category": "security",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/safety-shield-v1.riv",
+    "thumbnailUrl": "visualization-assets/safety-shield-v1.png"
+  },
+  {
+    "id": "token-pulse-reactor-v1",
+    "label": "Reactor de Pulso",
+    "labelEn": "Token Pulse Reactor",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/token-pulse-reactor-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-pulse-reactor-v1.png"
+  },
+  {
+    "id": "token-pulse-tug-of-war-v1",
+    "label": "Tira y Afloja de Pulso",
+    "labelEn": "Token Pulse Tug of War",
+    "engine": "rive",
+    "category": "order_flow",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/token-pulse-tug-of-war-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-pulse-tug-of-war-v1.png"
+  },
+  {
+    "id": "token-sentiment-stage-v1",
+    "label": "Escenario de Sentimiento",
+    "labelEn": "Token Sentiment Stage",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/token-sentiment-stage-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-sentiment-stage-v1.png"
+  },
+  {
+    "id": "trade-desk-v1",
+    "label": "Mesa de Trading",
+    "labelEn": "Trade Desk",
+    "engine": "rive",
+    "category": "order_flow",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/trade-desk-v1.riv",
+    "thumbnailUrl": "visualization-assets/trade-desk-v1.png"
+  },
+  {
+    "id": "wallet-clock-v1",
+    "label": "Reloj de Wallet",
+    "labelEn": "Wallet Clock",
+    "engine": "rive",
+    "category": "clock",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/wallet-clock-v1.riv",
+    "thumbnailUrl": "visualization-assets/wallet-clock-v1.png"
+  },
+  {
+    "id": "wallet-dna-v1",
+    "label": "ADN de Wallet",
+    "labelEn": "Wallet DNA",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/wallet-dna-v1.riv",
+    "thumbnailUrl": "visualization-assets/wallet-dna-v1.png"
+  },
+  {
+    "id": "whale-lake-v1",
+    "label": "Lago de Ballenas",
+    "labelEn": "Whale Lake",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/wallets/:address/whale-lake",
+    "assetUrl": "https://rives.593ec.net/whale-lake-v1.riv",
+    "thumbnailUrl": "visualization-assets/whale-lake-v1.png"
+  },
+  {
+    "id": "whale-share-v1",
+    "label": "Participación de Ballenas",
+    "labelEn": "Whale Share",
+    "engine": "rive",
+    "category": "security",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/whale-share-v1.riv",
+    "thumbnailUrl": "visualization-assets/whale-share-v1.png"
+  },
+  {
+    "id": "whale-bridge-v1",
+    "label": "Puente de Ballenas",
+    "labelEn": "Whale Bridge",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/wallets/:address/whale-lake",
+    "assetUrl": "https://rives.593ec.net/whale-bridge-v1.riv",
+    "thumbnailUrl": "https://rives.593ec.net/whale-bridge-v1.png"
+  },
+  {
+    "id": "peg-parity-v1",
+    "label": "Reserva y Paridad",
+    "labelEn": "Reserve & Peg Parity",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/peg-parity-v1.riv",
+    "thumbnailUrl": "visualization-assets/peg-parity-v1.png"
   }
 ]

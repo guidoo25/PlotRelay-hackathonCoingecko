@@ -17,7 +17,7 @@ internal object WidgetPanels {
     const val ID = AppWidgetManager.EXTRA_APPWIDGET_ID
     private const val LEGACY_PREFS = "PlotRelayWidget"
     private val panelKeys =
-        listOf("panel_id", "panel_api_base", "panel_spec", "panel_cache_id", "panel_market_data")
+        listOf("panel_id", "panel_title", "panel_api_base", "panel_spec", "panel_cache_id", "panel_market_data")
 
     fun ids(context: Context): IntArray =
         AppWidgetManager.getInstance(context)
@@ -98,6 +98,23 @@ internal object WidgetPanels {
     fun remove(context: Context, id: Int) {
         preferences(context, id).edit().clear().commit()
         image(context, id).delete()
+    }
+
+    fun findPanel(context: Context, panelId: String): JSONObject? {
+        for (id in ids(context)) {
+            val prefs = preferences(context, id)
+            if (prefs.getString("panel_id", null) != panelId) continue
+            val specRaw = prefs.getString("panel_spec", null) ?: continue
+            val spec = runCatching { JSONObject(specRaw) }.getOrNull() ?: continue
+            val title = prefs.getString("panel_title", null)?.takeIf { it.isNotBlank() }
+                ?: Intl.text(context, R.string.panel)
+            return JSONObject()
+                .put("id", panelId)
+                .put("title", title)
+                .put("spec", spec)
+                .put("author", JSONObject().put("name", "Demo"))
+        }
+        return null
     }
 
     @Synchronized

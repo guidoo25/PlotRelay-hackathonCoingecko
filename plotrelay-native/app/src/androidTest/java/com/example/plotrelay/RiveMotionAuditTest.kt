@@ -34,15 +34,17 @@ class RiveMotionAuditTest {
                 listOf("orbit-halo-v1", "Halo", "Halo", "true"),
                 listOf("orbit-radar-v1", "Sonar Radar", "Radar", "true"),
                 listOf("prism-yield-v1", "PrismaYield", "Prism motion", "true"),
+                listOf("orbit-halo-v1", "Card_4x1", "Halo", "true"),
+                listOf("orbit-multi-v1", "Card_4x1", "Orbit", "true"),
                 listOf("portfolio-honeycomb-v2", "Voronoi Modular", "Mosaic", "true"),
-                listOf("pnl-two-layer-tide-v1", "Two Layer Tide", "Tide motion", "true"),
+                listOf("pnl-two-layer-tide-v1", "Card_4x1", "Tide motion", "true"),
             )
         val worker = CommandQueue()
         try {
             for ((id, artboardName, machineName, expected) in scenes) {
                 withTimeout(20_000) {
                     val isPnlTide = id == "pnl-two-layer-tide-v1"
-                    val source = if (isPnlTide) instrumentation.targetContext.assets else assets
+                    val source = if (artboardName.startsWith("Card_")) instrumentation.targetContext.assets else assets
                     val bytes = source.open("$id.riv").use { it.readBytes() }
                     RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
                         Artboard.create(file, artboardName).use { artboard ->

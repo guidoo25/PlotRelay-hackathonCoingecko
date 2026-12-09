@@ -89,6 +89,7 @@ private val ARTBOARD_RATIOS =
                 "token-pulse-tug-of-war-v1" to (840f / 482f),
                 "token-sentiment-stage-v1" to (840f / 455f),
                 "trade-desk-v1" to (240f / 210f),
+                PEG_PARITY to (900f / 480f),
         )
 
 internal fun riveFitFor(id: String, widthDp: Float, heightDp: Float): Fit {
@@ -132,6 +133,7 @@ internal fun riveBackgroundColor(id: String): Color =
             "rwa-spread-v1" -> Color(0xFF0F1219)
             "trade-desk-v1" -> Color(0xFF141B29)
             "portfolio-honeycomb-v2" -> Color(0xFF12101E)
+            PEG_PARITY -> Color(0xFFF3E2C5)
             "wallet-protection-v1" -> Color(0xFF173439)
             "xray-wallet-v1" -> Color(0xFF3E2826)
             WHALE_BRIDGE -> Color(0xFF2A1E36)

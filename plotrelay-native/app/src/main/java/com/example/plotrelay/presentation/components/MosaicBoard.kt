@@ -247,7 +247,7 @@ private fun GenericRivePanel(
                 WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
             } else null
         val adaptiveFit =
-            if (adaptiveLayout != null) app.rive.runtime.kotlin.core.Fit.COVER
+            if (adaptiveLayout != null) adaptiveLayout.fit(id, maxWidth.value, maxHeight.value)
             else riveFitFor(id, maxWidth.value, maxHeight.value)
         if (failure) {
             androidx.compose.material3.Text(

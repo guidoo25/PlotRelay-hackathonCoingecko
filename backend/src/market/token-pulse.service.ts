@@ -93,7 +93,10 @@ export class TokenPulse {
     try {
       return await this.forToken(address, timeframe);
     } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
+      const is404 =
+        error instanceof NotFoundException ||
+        (error instanceof HttpException && error.getStatus() === 404);
+      if (!is404) throw error;
       const pool = await this.market
         .get('networks/solana/pools/' + address)
         .catch(() => null) as PoolLookupResponse | null;

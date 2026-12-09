@@ -24,6 +24,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 class PlotRelayWidgetProvider : AppWidgetProvider() {
@@ -38,14 +39,7 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_REFRESH) {
             val id = intent.getIntExtra(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             if (id in WidgetPanels.ids(context)) {
-                val pending = goAsync()
-                Thread {
-                    try {
-                        PlotRelayPriceWorker.refreshDirect(context.applicationContext, id)
-                    } finally {
-                        pending.finish()
-                    }
-                }.start()
+                refresh(context.applicationContext, id)
             }
         }
     }
@@ -92,6 +86,7 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
                         R.id.widget_refresh,
                         localized.getString(R.string.widget_refresh),
                     )
+                    reserveRiveRefreshArea(context, spec, width, height)
                     if (bitmap != null) {
                         setImageViewBitmap(R.id.widget_image, bitmap)
                         setViewVisibility(R.id.widget_image, View.VISIBLE)
@@ -168,6 +163,32 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        internal fun RemoteViews.reserveRiveRefreshArea(
+            context: Context, spec: JSONObject?, widthDp: Int = 0, heightDp: Int = 0,
+        ) {
+            val blocks = spec?.let { PanelRepository.layout(it) }
+            val hasMosaicRive = blocks?.objects()?.any { block ->
+                block.optJSONArray("cells")?.objects().orEmpty().any { cell ->
+                    listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart")).any {
+                        it.optString("visualization").usesMosaicRiveLayout()
+                    }
+                }
+            } == true
+            val gap = if (hasMosaicRive) (48 * context.resources.displayMetrics.density).roundToInt() else 0
+            val landscape = if (widthDp > 0 && heightDp > 0) widthDp >= 2 * heightDp else {
+                val designHeight = blocks?.let { PlotRelayMosaicRenderer.blockBottoms(it).lastOrNull() }
+                designHeight != null && PlotRelayMosaicRenderer.MOSAIC_WIDTH >= 2 * designHeight
+            }
+            val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            setViewPadding(
+                R.id.widget_image,
+                if (landscape && rtl) gap else 0,
+                if (landscape) 0 else gap,
+                if (landscape && !rtl) gap else 0,
+                0,
+            )
+        }
+
         internal fun visibleMosaicHeight(spec: JSONObject?, widthDp: Int, heightDp: Int): Int? = null
 
         internal fun decodeWidgetImage(

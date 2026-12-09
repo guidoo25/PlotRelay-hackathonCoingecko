@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
-import app.rive.runtime.kotlin.core.Fit
 import app.rive.runtime.kotlin.core.RiveRenderImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -78,7 +77,7 @@ internal fun ExtendedRivePanel(
         val whaleLayout = if (id.usesMosaicRiveLayout()) {
             WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
         } else null
-        val adaptiveFit = if (whaleLayout != null) Fit.COVER else riveFitFor(id, maxWidth.value, maxHeight.value)
+        val adaptiveFit = if (whaleLayout != null) whaleLayout.fit(id, maxWidth.value, maxHeight.value) else riveFitFor(id, maxWidth.value, maxHeight.value)
         val loaded = bytes
         val ready = payload
         when {
@@ -148,6 +147,7 @@ internal fun ExtendedRivePanel(
                         modifier = Modifier.fillMaxSize(),
                         onRelease = { it.stop() },
                         update = { view ->
+                            view.fit = adaptiveFit
                             if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
                             else view.pause()
                         },

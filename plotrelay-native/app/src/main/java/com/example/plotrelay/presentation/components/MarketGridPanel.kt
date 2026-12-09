@@ -1,19 +1,15 @@
 package com.example.plotrelay
 
 import android.animation.ValueAnimator
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
-import app.rive.runtime.kotlin.core.Fit
 import app.rive.runtime.kotlin.core.RiveRenderImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -67,8 +63,8 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
             var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
             RiveAmbientMotion(riveView, id, visible)
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val layout = if (id.usesMosaicRiveLayout()) WhalePanelLayout.from(placement) else null
-                val adaptiveFit = if (layout != null) app.rive.runtime.kotlin.core.Fit.COVER
+                val layout = if (id.usesMosaicRiveLayout()) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value) else null
+                val adaptiveFit = if (layout != null) layout.fit(id, maxWidth.value, maxHeight.value)
                     else riveFitFor(id, maxWidth.value, maxHeight.value)
                 AndroidView(
                     factory = { ctx ->
@@ -80,7 +76,7 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
                                 val model = checkNotNull(stateMachines.firstOrNull()?.viewModelInstance)
                                 (snapshot.labels + clock).forEach { (name, value) -> model.getStringProperty(name).value = value }
                                 snapshot.states.forEach { (name, value) -> model.getBooleanProperty(name).value = value }
-                                if (id == ORDER_FLOW_GRID) snapshot.hiddenSlots.forEach { index ->
+                                snapshot.hiddenSlots.forEach { index ->
                                     model.getNumberProperty("slot${index}Visible").value = 0f
                                 }
                                 snapshot.logos.forEach { (name, bytes) ->
@@ -95,6 +91,7 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
                     },
                     modifier = Modifier.fillMaxSize(),
                     update = {
+                        it.fit = adaptiveFit
                         if (id == GM_REKT_CLOCK) {
                             it.stateMachines.firstOrNull()?.viewModelInstance?.let { model ->
                                 clock.forEach { (name, value) -> model.getStringProperty(name).value = value }
@@ -104,24 +101,7 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
                     },
                     onRelease = { it.stop() },
                 )
-                if (id == GM_REKT_CLOCK && snapshot.hiddenSlots.isNotEmpty()) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawIntoCanvas { output ->
-                            val canvas = output.nativeCanvas
-                            val restore = canvas.save()
-                            val scale = if (layout == null) 1f else maxOf(size.width / layout.width, size.height / layout.height)
-                            if (layout == null) {
-                                canvas.fitOriginalArtboard(size.width, size.height, scene.width, scene.height)
-                            } else {
-                                canvas.translate((size.width - layout.width * scale) / 2, (size.height - layout.height * scale) / 2)
-                                canvas.scale(scale, scale)
-                                canvas.fitOriginalArtboard(layout.width.toFloat(), layout.height.toFloat(), scene.width, scene.height)
-                            }
-                            drawClockEmptySlots(canvas, snapshot.hiddenSlots)
-                            canvas.restoreToCount(restore)
-                        }
-                    }
-                }
+
             }
         }
     }

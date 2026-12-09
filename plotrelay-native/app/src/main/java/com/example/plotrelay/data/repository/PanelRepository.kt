@@ -154,7 +154,11 @@ class PanelRepository(private val context: Context) {
 
     suspend fun catalog(kind: String): List<JSONObject> =
         withContext(Dispatchers.IO) {
-            runCatching { rows(kind) }.getOrElse { bundledCatalog(kind) }
+            val bundled = runCatching { bundledCatalog(kind) }.getOrDefault(emptyList())
+            val remote = runCatching { rows(kind) }.getOrNull() ?: return@withContext bundled
+            if (kind != "visualizations" || bundled.isEmpty()) return@withContext remote
+            val seen = remote.mapTo(HashSet()) { it.optString("id") }
+            remote + bundled.filter { it.optString("id") !in seen }
         }
 
     private fun bundledCatalog(kind: String): List<JSONObject> =
@@ -297,7 +301,6 @@ class PanelRepository(private val context: Context) {
                 image?.let { images["tex:$texture"] = it }
             }
             BalanceFrames.load(context, charts, comparisons, images, base)
-            WidgetVisualizations.load(context, charts, images)
             if (onWidgetMarketData != null) {
                 val walletSources = JSONObject()
                 for (source in charts.mapNotNull(WalletPanelSource::from).distinct()) {
@@ -310,7 +313,7 @@ class PanelRepository(private val context: Context) {
                     }
                 }
                 WalletWidgetFrames.load(context, charts, walletSources, images, walletData,
-                    whaleLayouts = WhalePanelLayout.usedBy(layout(spec)))
+                    whaleLayouts = WhalePanelLayout.usedBy(layout(spec)), balanceComparisons = comparisons)
                 val candleJson = JSONObject()
                 candles.forEach { (pool, rows) ->
                     candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))

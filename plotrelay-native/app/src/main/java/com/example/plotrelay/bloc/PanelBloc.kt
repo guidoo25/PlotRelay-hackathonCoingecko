@@ -245,10 +245,20 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     mutable.value = PanelState()
                 }
                 is PanelEvent.Open -> {
+                    val isUuid = runCatching { java.util.UUID.fromString(event.id) }.isSuccess
                     val post =
                         demoPosts.firstOrNull { s.demo && it.optString("id") == event.id }
-                            ?: repository.json("dashboards/${event.id}")
-                    mutable.update { it.copy(selected = post, route = "detail") }
+                            ?: if (!isUuid) {
+                                WidgetPanels.findPanel(getApplication(), event.id)
+                                    ?: demoPosts.firstOrNull { it.optString("id") == event.id }
+                            } else {
+                                runCatching { repository.json("dashboards/${event.id}") }.getOrElse { error ->
+                                    WidgetPanels.findPanel(getApplication(), event.id) ?: throw error
+                                }
+                            }
+                    if (post != null) {
+                        mutable.update { it.copy(selected = post, route = "detail") }
+                    }
                 }
                 is PanelEvent.React -> {
                     val post = event.post.copyJson()

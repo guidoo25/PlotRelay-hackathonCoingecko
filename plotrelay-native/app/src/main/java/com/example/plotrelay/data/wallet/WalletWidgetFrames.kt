@@ -2,12 +2,11 @@ package com.example.plotrelay
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import app.rive.Artboard
+import app.rive.Fit
 import app.rive.ImageAsset
 import app.rive.RiveFile
 import app.rive.RiveFileSource
@@ -17,9 +16,6 @@ import app.rive.ViewModelInstance
 import app.rive.ViewModelSource
 import app.rive.core.CommandQueue
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -27,8 +23,13 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 internal object WalletWidgetFrames {
-    fun key(chart: JSONObject): String =
-            "wallet:${chart.optString("visualization")}:${WalletPanelSource.from(chart)?.path ?: chart.optString("portfolioWallet")}"
+    fun key(chart: JSONObject): String {
+        val id = chart.optString("visualization")
+        val source = if (id == "balance-v1") chart.optString("pool")
+            else WalletPanelSource.from(chart)?.path ?: chart.optString("portfolioWallet")
+        val customTokens = chart.optJSONArray("customTokens")?.takeIf { id in portfolioRiveScenes }
+        return "wallet:$id:$source" + (customTokens?.let { ":$it" } ?: "")
+    }
 
     suspend fun load(
             context: Context,
@@ -38,6 +39,7 @@ internal object WalletWidgetFrames {
             icons: WalletSessionData,
             allowIconNetwork: Boolean = true,
             whaleLayouts: Map<String, Set<WhalePanelLayout>> = emptyMap(),
+            balanceComparisons: Map<String, JSONObject> = emptyMap(),
     ) {
         val locale = LanguageSettings.current(context).locale
         for (chart in charts.distinctBy(::key)) {
@@ -52,11 +54,22 @@ internal object WalletWidgetFrames {
                             id == "news-flash-v1"
             val snapshot =
                     source?.let { snapshots.optJSONObject(it.path) }
-                            ?: if (id == GM_REKT_CLOCK || !needsWalletSnapshot) JSONObject()
+                            ?: if (id == GM_REKT_CLOCK || !needsWalletSnapshot ||
+                                (source == null && (id in portfolioRiveScenes || id == "prism-yield-v1"))) JSONObject()
                             else continue
             val frame =
                     try {
                         when (id) {
+                            "balance-v1" -> {
+                                val data = BalanceData.fromAttributes(balanceComparisons[chart.optString("pool")])
+                                    ?: continue
+                                renderAdaptive(context, chart, id, "Balanza", "Balance", images, whaleLayouts) { model ->
+                                    model.setNumber("motionSeconds", 0f)
+                                    model.setNumber("buyShare", data.buyShare)
+                                    val symbol = chart.optString("tokenSymbol")
+                                    if (symbol.isNotBlank()) model.setString("pairLabel", "$symbol · 24 h")
+                                }
+                            }
                             in marketGridScenes -> {
                                 val grid =
                                         prepareMarketGrid(
@@ -83,6 +96,7 @@ internal object WalletWidgetFrames {
                                                 ) { model ->
                                                     grid.labels.forEach(model::setString)
                                                     grid.states.forEach(model::setBoolean)
+                                                    if (id == GM_REKT_CLOCK) clockFields(locale).forEach(model::setString)
                                                     grid.hiddenSlots.forEach {
                                                         model.setNumber("slot${it}Visible", 0f)
                                                     }
@@ -282,44 +296,23 @@ internal object WalletWidgetFrames {
                             }
                             "prism-yield-v1" -> {
                                 val stake = WalletStake.from(snapshot)
-                                if (stake == null) {
+                                if (source != null && stake == null) {
                                     messageFrame(Intl.text(context, R.string.wallet_no_staking))
                                 } else {
-                                    renderAdaptive(context, chart, id, "PrismaYield", "Prism motion", images, whaleLayouts) { model
-                                        ->
-                                        model.setNumber("progress", stake.progress.toFloat())
-                                        model.setNumber(
-                                                "rewardsSol",
-                                                (stake.reward ?: 0.0).toFloat()
-                                        )
-                                        model.setBoolean(
-                                                "isUnstaking",
-                                                stake.status == "deactivating"
-                                        )
+                                    renderAdaptive(context, chart, id, "PrismaYield", "Prism motion", images, whaleLayouts) { model ->
+                                        val progress = stake?.progress ?: chart.optDouble("stakingProgress", 64.0)
+                                        val days = chart.optDouble("stakingDays", 21.0)
+                                        val reward = stake?.reward ?: chart.optDouble("stakingRewardsSol", 0.84)
+                                        model.setNumber("progress", progress.toFloat().coerceIn(0f, 100f))
+                                        model.setNumber("stakingDays", days.toFloat())
+                                        model.setNumber("rewardsSol", if (stake != null) (stake.reward ?: 0.0).toFloat() else reward.toFloat())
+                                        model.setBoolean("isUnstaking", stake?.let { it.status == "deactivating" }
+                                            ?: chart.optBoolean("isUnstaking"))
+                                        model.setString("tokenSymbol", chart.optString("stakingTokenSymbol", "SOL"))
+                                        model.setString("stakeCaption", stake?.caption(locale) ?: "${progress.toInt()}% · ${days.toInt()} d")
+                                        model.setString("rewardCaption", if (stake != null) stake.rewardCaption(locale).orEmpty()
+                                            else "+$reward SOL")
                                     }
-                                            ?.also { bitmap ->
-                                                val paint =
-                                                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                                            color = Color.WHITE
-                                                            textSize = 18f
-                                                            textAlign = Paint.Align.CENTER
-                                                        }
-                                                val canvas = Canvas(bitmap)
-                                                canvas.drawText(
-                                                        stake.caption(locale),
-                                                        bitmap.width / 2f,
-                                                        376f,
-                                                        paint
-                                                )
-                                                stake.rewardCaption(locale)?.let {
-                                                    canvas.drawText(
-                                                            it,
-                                                            bitmap.width / 2f,
-                                                            400f,
-                                                            paint
-                                                    )
-                                                }
-                                            }
                                 }
                             }
                             "news-flash-v1" -> {
@@ -441,13 +434,21 @@ internal object WalletWidgetFrames {
                                     }
                                 }
                             }
-                            in portfolioRiveScenes ->
-                                    drawPortfolio(
-                                            portfolioAssets(snapshot, id),
-                                            icons,
-                                            locale,
-                                            allowIconNetwork
-                                    )
+                            in portfolioRiveScenes -> {
+                                val scene = portfolioRiveScenes.getValue(id)
+                                val custom = chart.optJSONArray("customTokens")?.objects().orEmpty()
+                                val payload = if (source != null || custom.isNotEmpty()) {
+                                    val holdings = portfolioAssets(snapshot, id)
+                                        .toWalletPlanets(icons, allowIconNetwork)
+                                        .selectCustomTokens(custom, icons, allowIconNetwork)
+                                    portfolioMosaicPayload(id, holdings, locale)
+                                } else RiveBindPayload()
+                                renderAdaptive(context, chart, id, scene.first, scene.second, images, whaleLayouts, payload.logos) { model ->
+                                    payload.strings.forEach(model::setString)
+                                    payload.numbers.forEach(model::setNumber)
+                                    payload.colors.forEach(model::setColor)
+                                }
+                            }
                             else ->
                                     if (id.isNotEmpty() && id != "classic") {
                                         renderRive(context, id, null) {}
@@ -479,46 +480,6 @@ internal object WalletWidgetFrames {
         return bitmap
     }
 
-    private suspend fun drawPortfolio(
-            assets: List<JSONObject>,
-            icons: WalletSessionData,
-            locale: Locale,
-            allowIconNetwork: Boolean,
-    ): Bitmap? {
-        if (assets.isEmpty()) return null
-        val sum = assets.sumOf { it.optDouble("value_usd") }
-        val bitmap = Bitmap.createBitmap(480, 420, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint =
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                    textAlign = Paint.Align.CENTER
-                }
-        canvas.drawColor(0xFF151124.toInt())
-        paint.color = Color.WHITE
-        paint.textSize = 29f
-        canvas.drawText(walletUsd(sum, locale, signed = false), 240f, 221f, paint)
-        assets.forEachIndexed { index, asset ->
-            val angle = 2 * PI * index / assets.size - PI / 2
-            val radius = if (assets.size > 8 && index % 2 == 1) .76 else 1.0
-            val x = (240 + 157 * radius * cos(angle)).toFloat()
-            val y = (210 + 142 * radius * sin(angle)).toFloat()
-            paint.color = 0xFF35304F.toInt()
-            canvas.drawCircle(x, y, 26f, paint)
-            val bytes = if (allowIconNetwork) icons.icon(asset) else null
-            val logo = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-            if (logo != null) {
-                canvas.drawBitmap(logo, null, RectF(x - 21, y - 21, x + 21, y + 21), paint)
-                logo.recycle()
-            }
-            paint.color = Color.WHITE
-            paint.textSize = 16f
-            if (logo == null) canvas.drawText(asset.optString("symbol").take(3), x, y + 5f, paint)
-            val weight = "%.1f%%".format(locale, 100 * asset.optDouble("value_usd") / sum)
-            canvas.drawText("${asset.optString("symbol")} · $weight", x, y + 46f, paint)
-        }
-        return bitmap
-    }
-
     private suspend fun renderAdaptive(
             context: Context,
             chart: JSONObject,
@@ -535,7 +496,9 @@ internal object WalletWidgetFrames {
         }
         val key = key(chart)
         val safeBind: (ViewModelInstance) -> Unit = { model -> runCatching { bind(model) } }
-        for (variant in whaleLayouts[key].orEmpty().ifEmpty { setOf(WhalePanelLayout.Large) }) {
+        for (variant in whaleLayouts[key].orEmpty().ifEmpty {
+            if (id in portfolioRiveScenes) WhalePanelLayout.entries.toSet() else setOf(WhalePanelLayout.Large)
+        }) {
             images["$key:${variant.artboard}"] =
                     renderRive(context, id, variant.artboard to machine, logos, variant, safeBind)
         }
@@ -559,10 +522,12 @@ internal object WalletWidgetFrames {
             try {
                 RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
                     val artboard =
-                            if (scene != null) {
-                                runCatching { Artboard.create(file, scene.first) }.getOrNull()
-                                        ?: Artboard.create(file)
-                            } else Artboard.create(file)
+                            when {
+                                scene == null -> Artboard.create(file)
+                                whaleLayout != null -> Artboard.create(file, scene.first)
+                                else -> runCatching { Artboard.create(file, scene.first) }.getOrNull()
+                                    ?: Artboard.create(file)
+                            }
                     artboard.use { ab ->
                         val machine =
                                 if (scene != null) {
@@ -588,10 +553,13 @@ internal object WalletWidgetFrames {
                                         if (whaleLayout == null)
                                                 repeat(240) { sm.advance(16.milliseconds) }
                                         else sm.advance(0.milliseconds)
+
+                                        val artboardSize = whaleLayout?.let { ab.getSize() }
+                                        val fillsCell = whaleLayout != null && asset in recomposedMosaicRives
                                         val gridScene = marketGridScenes[asset]
                                         val extScene = extendedRiveScenes[asset]
                                         val width =
-                                                whaleLayout?.width
+                                                (if (fillsCell) whaleLayout?.width else artboardSize?.width?.toInt())
                                                         ?: gridScene?.width ?: extScene?.width
                                                                 ?: when (asset) {
                                                             "news-flash-v1" -> 880
@@ -604,7 +572,7 @@ internal object WalletWidgetFrames {
                                                             else -> 480
                                                         }
                                         val height =
-                                                whaleLayout?.height
+                                                (if (fillsCell) whaleLayout?.height else artboardSize?.height?.toInt())
                                                         ?: gridScene?.height ?: extScene?.height
                                                                 ?: when (asset) {
                                                             "news-flash-v1" -> 426
@@ -619,7 +587,7 @@ internal object WalletWidgetFrames {
                                                             height,
                                                             Bitmap.Config.ARGB_8888
                                                     )
-                                                    .also { buffer.renderInto(it, ab, sm) }
+                                                    .also { buffer.renderInto(it, ab, sm, if (fillsCell) Fit.Fill else Fit.Contain()) }
                                         }
                                     }
                         }

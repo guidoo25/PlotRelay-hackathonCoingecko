@@ -152,14 +152,13 @@ private fun WalletProtectionRive(
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                val usesMosaic = id.usesMosaicRiveLayout()
                 val (legacyArtboard, machine) = pnlScenes.getValue(id)
-                val artboard =
-                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
-                        else legacyArtboard
-                val adaptiveFit =
-                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
-                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                val layout = if (id.usesMosaicRiveLayout()) {
+                    WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+                } else null
+                val artboard = layout?.artboard ?: legacyArtboard
+                val adaptiveFit = layout?.fit(id, maxWidth.value, maxHeight.value)
+                    ?: riveFitFor(id, maxWidth.value, maxHeight.value)
                 key(id, data, logos, artboard) {
                     var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
                     RiveAmbientMotion(riveView, id, playing)
@@ -261,14 +260,13 @@ private fun WalletRwaRive(
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                val usesMosaic = id.usesMosaicRiveLayout()
                 val (legacyArtboard, machine) = pnlScenes.getValue(id)
-                val artboard =
-                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
-                        else legacyArtboard
-                val adaptiveFit =
-                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
-                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                val layout = if (id.usesMosaicRiveLayout()) {
+                    WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+                } else null
+                val artboard = layout?.artboard ?: legacyArtboard
+                val adaptiveFit = layout?.fit(id, maxWidth.value, maxHeight.value)
+                    ?: riveFitFor(id, maxWidth.value, maxHeight.value)
                 key(id, rwa, logos, artboard) {
                     AndroidView(
                             factory = { ctx ->
@@ -366,14 +364,13 @@ private fun WalletPnlRive(
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                val usesMosaic = id.usesMosaicRiveLayout()
                 val (legacyArtboard, machine) = pnlScenes.getValue(id)
-                val artboard =
-                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
-                        else legacyArtboard
-                val adaptiveFit =
-                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
-                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                val layout = if (id.usesMosaicRiveLayout()) {
+                    WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+                } else null
+                val artboard = layout?.artboard ?: legacyArtboard
+                val adaptiveFit = layout?.fit(id, maxWidth.value, maxHeight.value)
+                    ?: riveFitFor(id, maxWidth.value, maxHeight.value)
                 key(id, pnl, locale, artboard, harvestLogos) {
                     var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
                     RiveAmbientMotion(riveView, id, playing)
@@ -489,14 +486,13 @@ private fun WalletXRayRive(
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                val usesMosaic = id.usesMosaicRiveLayout()
                 val (legacyArtboard, machine) = pnlScenes.getValue(id)
-                val artboard =
-                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
-                        else legacyArtboard
-                val adaptiveFit =
-                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
-                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                val layout = if (id.usesMosaicRiveLayout()) {
+                    WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+                } else null
+                val artboard = layout?.artboard ?: legacyArtboard
+                val adaptiveFit = layout?.fit(id, maxWidth.value, maxHeight.value)
+                    ?: riveFitFor(id, maxWidth.value, maxHeight.value)
                 key(id, data, artboard) {
                     var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
                     RiveAmbientMotion(riveView, id, playing)

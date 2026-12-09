@@ -57,17 +57,46 @@ internal class WalletSessionData(private val repository: PanelRepository) {
             val key = "${repository.base}:${source.path}"
             val cached = sources[key]
             if (!source.path.contains("/whale-lake")) {
-                cached ?: repository.json(source.path).also { sources.put(key, it) }
+                cached ?: runCatching { repository.json(source.path) }.getOrElse { err ->
+                    resolvePoolPulseFallback(source.path) ?: throw err
+                }.also { sources.put(key, it) }
             } else {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val updated = whaleUpdatedAt[key]
                 if (cached != null && updated != null && now - updated < 60_000) cached
-                else repository.json(source.path).also {
+                else runCatching { repository.json(source.path) }.getOrElse { err ->
+                    val fallbackPath = when {
+                        source.path.startsWith("market/tokens/whale-lake") ->
+                            source.path.replaceFirst("market/tokens/whale-lake", "market/tokens/rich")
+                        source.path.endsWith("/whale-lake") ->
+                            source.path.removeSuffix("/whale-lake") + "/rich"
+                        else -> throw err
+                    }
+                    repository.json(fallbackPath)
+                }.also {
                     sources.put(key, it)
                     whaleUpdatedAt.put(key, now)
                 }
             }
         }
+    }
+
+    private suspend fun resolvePoolPulseFallback(path: String): JSONObject? {
+        if (!path.startsWith("market/tokens/") || !path.contains("/pulse")) return null
+        val target = path.removePrefix("market/tokens/").substringBefore("/pulse")
+        if (target.isBlank() || target.startsWith("whale-lake")) return null
+        val compare = runCatching { repository.json("market/compare?addresses=$target") }.getOrNull()
+            ?: return null
+        val baseId = compare.optJSONArray("data")?.optJSONObject(0)
+            ?.optJSONObject("relationships")
+            ?.optJSONObject("base_token")
+            ?.optJSONObject("data")
+            ?.optString("id")
+            .orEmpty()
+        val mint = baseId.removePrefix("solana_")
+        if (mint.isBlank() || mint == target) return null
+        val suffix = path.substringAfter("/pulse", "")
+        return runCatching { repository.json("market/tokens/${PanelRepository.encode(mint)}/pulse$suffix") }.getOrNull()
     }
 
     suspend fun tokenCandles(mint: String): List<DoubleArray> = candleLock.withLock {

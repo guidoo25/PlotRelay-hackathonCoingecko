@@ -16,8 +16,12 @@ internal suspend fun pin(context: Context, post: JSONObject, repository: PanelRe
     val spec = post.getJSONObject("spec").copyJson()
     spec.put("blocks", PanelRepository.layout(spec))
     val panelId = post.getString("id")
+    val panelTitle =
+        if (post.has("demoTitleResource")) Intl.text(context, post.getInt("demoTitleResource"))
+        else post.optString("title")
     val panel = JSONObject()
         .put("panel_id", panelId)
+        .put("panel_title", panelTitle)
         .put("panel_api_base", repository.base)
         .put("panel_spec", spec.toString())
     val bitmap = repository.render(spec, onWidgetMarketData = { data ->
@@ -41,6 +45,7 @@ internal suspend fun pin(context: Context, post: JSONObject, repository: PanelRe
     }
     if (previewBitmap != null) {
         val preview = android.widget.RemoteViews(context.packageName, R.layout.plotrelay_widget)
+        with(PlotRelayWidgetProvider) { preview.reserveRiveRefreshArea(context, spec) }
         preview.setImageViewBitmap(R.id.widget_image, previewBitmap)
         extras.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, preview)
     }

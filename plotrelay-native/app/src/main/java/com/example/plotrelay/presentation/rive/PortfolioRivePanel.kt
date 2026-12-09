@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.CircularProgressIndicator
 import kotlinx.coroutines.CancellationException
@@ -13,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
-import app.rive.runtime.kotlin.core.Fit
+import app.rive.runtime.kotlin.core.RiveRenderImage
 
 internal val portfolioRiveScenes =
     mapOf(
@@ -32,6 +33,7 @@ internal fun PortfolioRivePanel(
     placement: MosaicPlacement? = null,
 ) {
     val context = LocalContext.current
+    val locale = LocalAppLanguage.current.locale
     val scene = portfolioRiveScenes.getValue(id)
     var failure by remember(id) { mutableStateOf(false) }
     val bytes by
@@ -47,17 +49,7 @@ internal fun PortfolioRivePanel(
             val basePlanets = if (wallet.isNotEmpty() && data != null) {
                 runCatching { data.portfolio(wallet, id) }.getOrNull().orEmpty()
             } else emptyList()
-            value = customTokens.mapIndexed { index, item ->
-                val sym = item.optString("symbol")
-                val existing = basePlanets.firstOrNull { it.symbol.equals(sym, ignoreCase = true) }
-                existing ?: WalletPlanet(
-                    symbol = sym.ifBlank { "TOKEN" },
-                    value = 0.0,
-                    price = 0.0,
-                    change = 0.0,
-                    logo = data?.icon(item),
-                )
-            }
+            value = basePlanets.selectCustomTokens(customTokens, data)
             return@produceState
         }
         if (wallet.isEmpty() || data == null) return@produceState
@@ -71,6 +63,7 @@ internal fun PortfolioRivePanel(
             walletError = true
         }
     }
+    val payload = remember(id, planets, locale) { planets?.let { portfolioMosaicPayload(id, it, locale) } }
     if (walletError) {
         Text(tr(R.string.wallet_unavailable), modifier)
     } else if (wallet.isNotEmpty() && planets == null) {
@@ -80,39 +73,47 @@ internal fun PortfolioRivePanel(
     } else if (failure) {
         Text(tr(R.string.balance_load_error), modifier)
     } else if (bytes != null) {
-        key(id, wallet, planets, placement) {
-            AndroidView(
-                factory = { ctx ->
-                    RiveAnimationView(ctx).apply {
-                        setRiveBytes(
-                            bytes!!,
-                            artboardName = placement?.let { WhalePanelLayout.from(it).artboard } ?: scene.first,
-                            stateMachineName = scene.second,
-                            autoBind = true,
-                            autoplay = false,
-                            fit = if (placement == null) Fit.CONTAIN else Fit.COVER,
-                        )
-                        planets?.let { holdings ->
-                            try {
-                                bindWalletPortfolio(id, holdings)
-                                contentDescription = holdings.joinToString { it.symbol }
-                            } catch (_: Exception) {
-                                if (wallet.isNotEmpty()) walletError = true
+        BoxWithConstraints(modifier.background(riveBackgroundColor(id))) {
+            val layout = WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+            val fit = layout.fit(id, maxWidth.value, maxHeight.value)
+            key(id, bytes, layout, payload) {
+                AndroidView(
+                    factory = { ctx ->
+                        RiveAnimationView(ctx).apply {
+                            setRiveBytes(
+                                bytes!!,
+                                artboardName = layout.artboard,
+                                stateMachineName = scene.second,
+                                autoBind = true,
+                                autoplay = false,
+                                fit = fit,
+                            )
+                            val model = checkNotNull(stateMachines.firstOrNull()?.viewModelInstance)
+                            payload?.let {
+                                it.strings.forEach { (name, value) -> model.getStringProperty(name).value = value }
+                                it.numbers.forEach { (name, value) -> model.getNumberProperty(name).value = value }
+                                it.colors.forEach { (name, value) -> model.getColorProperty(name).value = value }
+                                it.logos.forEach { (name, value) ->
+                                    RiveRenderImage.fromEncoded(value)?.let { image ->
+                                        try {
+                                            model.getImageProperty(name).set(image)
+                                        } finally {
+                                            image.release()
+                                        }
+                                    }
+                                }
                             }
+                            contentDescription = planets?.joinToString { it.symbol }
                         }
-                    }
-                },
-                modifier =
-                    modifier
-                        .fillMaxSize()
-                        .background(
-                            riveBackgroundColor(id)
-                        ),
-                onRelease = { it.stop() },
-                update = { view ->
-                    if (playing && ValueAnimator.areAnimatorsEnabled()) view.play() else view.pause()
-                },
-            )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { it.stop() },
+                    update = { view ->
+                        view.fit = fit
+                        if (playing && ValueAnimator.areAnimatorsEnabled()) view.play() else view.pause()
+                    },
+                )
+            }
         }
     }
 }

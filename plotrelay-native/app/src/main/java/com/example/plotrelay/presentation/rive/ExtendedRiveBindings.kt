@@ -9,6 +9,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
+internal const val PEG_PARITY = "peg-parity-v1"
+
 internal enum class ExtendedRiveKind {
     WALLET_RICH,
     TOKEN_PULSE,
@@ -192,6 +194,14 @@ internal val extendedRiveScenes =
                                 240,
                                 210
                         ),
+                PEG_PARITY to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Peg parity",
+                                ExtendedRiveKind.WALLET_RICH,
+                                900,
+                                480
+                        ),
         )
 
 internal val walletRichScenes =
@@ -220,7 +230,9 @@ internal suspend fun buildExtendedRivePayload(
         ExtendedRiveKind.TOKEN_PULSE ->
                 buildTokenPulsePayload(id, snapshot, icons, nowClock, allowIconNetwork)
         ExtendedRiveKind.WALLET_RICH ->
-                buildWalletRichPayload(id, snapshot, icons, locale, nowClock, allowIconNetwork)
+                if (id == PEG_PARITY)
+                        buildPegParityPayload(snapshot, icons, locale, nowClock, allowIconNetwork)
+                else buildWalletRichPayload(id, snapshot, icons, locale, nowClock, allowIconNetwork)
     }
 }
 
@@ -236,6 +248,7 @@ private fun targetLogoSize(id: String): Int =
             "wallet-clock-v1" -> 48
             "lantern-pulse-v1", "liquidity-garden-v1" -> 24
             WHALE_BRIDGE -> 27
+            PEG_PARITY -> 48
             "crowd-hype-v1", "token-sentiment-stage-v1" -> 128
             else -> 18
         }
@@ -568,7 +581,14 @@ private suspend fun buildWalletRichPayload(
                 val item = items.getOrNull(n - 1)
                 val symbol = item?.optString("symbol")?.takeIf(String::isNotBlank)?.take(8) ?: "—"
                 val pct = item?.optDouble("top10Pct")?.takeIf { it.isFinite() && it in 0.0..100.0 }
-                val state = item?.optInt("state", 3)?.takeIf { it in 0..3 } ?: 3
+                val state =
+                        item?.optInt("state", -1)?.takeIf { it in 0..3 }
+                                ?: when {
+                                    pct == null -> 3
+                                    pct > 55.0 -> 2
+                                    pct >= 35.0 -> 1
+                                    else -> 0
+                                }
                 val signal =
                         when (item?.optString("signal")) {
                             "liquidity" -> if (spanish) "RETIRO" else "LP OUT"
@@ -615,4 +635,112 @@ private suspend fun buildWalletRichPayload(
         }
     }
     return RiveBindPayload(strings, numbers, booleans, logos = logos)
+}
+
+private val COVERED_STABLES = setOf("USDC", "USDT", "PYUSD", "USDG", "USDS", "FDUSD", "UXD", "DAI")
+
+private suspend fun buildPegParityPayload(
+        snapshot: JSONObject,
+        icons: WalletSessionData,
+        locale: Locale,
+        nowClock: String,
+        allowNetwork: Boolean,
+): RiveBindPayload {
+    val balances = snapshot.optJSONArray("balances")?.objects().orEmpty()
+    val stables =
+            balances
+                    .mapNotNull { asset ->
+                        val sym = asset.optString("symbol").trim().uppercase()
+                        if (sym !in COVERED_STABLES) return@mapNotNull null
+                        val amount = asset.optDouble("balance").takeIf { it.isFinite() && it > 0.0 }
+                                ?: asset.optDouble("amount").takeIf { it.isFinite() && it > 0.0 }
+                                ?: return@mapNotNull null
+                        val price = asset.optDouble("price_usd").takeIf { it.isFinite() && it > 0.0 }
+                                ?: asset.optDouble("value_usd").takeIf { it.isFinite() && it > 0.0 }?.div(amount)
+                        val valueUsd = asset.optDouble("value_usd").takeIf { it.isFinite() && it >= 0.0 }
+                                ?: price?.times(amount)
+                                ?: 0.0
+                        Triple(asset, sym, doubleArrayOf(amount, price ?: Double.NaN, valueUsd))
+                    }
+                    .sortedByDescending { it.third[2] }
+
+    var stableTotal = 0.0
+    var pegLoss = 0.0
+    var worstState = 0
+    var worstBps = 0f
+    var worstAbsBps = -1f
+    for ((_, _, nums) in stables) {
+        val amount = nums[0]
+        val price = nums[1]
+        if (!price.isFinite()) continue
+        stableTotal += amount * price
+        val impact = amount * (price - 1.0)
+        if (impact < 0.0) pegLoss += impact
+        val state =
+                when {
+                    price < 0.990 || price > 1.010 -> 2
+                    price < 0.999 || price > 1.001 -> 1
+                    else -> 0
+                }
+        val bps = ((price - 1.0) * 10_000.0).toFloat()
+        if (state > worstState || (state == worstState && abs(bps) > worstAbsBps)) {
+            worstState = state
+            worstBps = bps
+            worstAbsBps = abs(bps)
+        }
+    }
+
+    val usd =
+            NumberFormat.getCurrencyInstance(Locale.US).apply {
+                currency = Currency.getInstance("USD")
+                minimumFractionDigits = 2
+                maximumFractionDigits = 2
+            }
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val colors = linkedMapOf<String, Int>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    strings["headerTitle"] = if (locale.language == "es") "Reserva y paridad" else "Reserve & parity"
+    strings["clockText"] = nowClock
+    strings["stableTotalText"] = usd.format(stableTotal)
+    strings["pegLossText"] = if (pegLoss < -0.005) "−" + usd.format(abs(pegLoss)) else "$0.00"
+    numbers["pegState"] = worstState.toFloat()
+    numbers["pegDeviationBps"] = if (worstState == 0) 0f else worstBps
+
+    val qtyFmt = NumberFormat.getNumberInstance(Locale.US)
+    for (n in 1..4) {
+        val entry = stables.getOrNull(n - 1)
+        if (entry == null) {
+            numbers["slot${n}Visible"] = 0f
+            continue
+        }
+        val (asset, sym, nums) = entry
+        val amount = nums[0]
+        val price = nums[1]
+        qtyFmt.maximumFractionDigits = if (amount >= 100.0) 0 else 2
+        strings["slot${n}Symbol"] = sym.take(8)
+        strings["slot${n}BalanceText"] = qtyFmt.format(amount)
+        if (price.isFinite()) {
+            val impact = amount * (price - 1.0)
+            strings["slot${n}PriceText"] = "$" + String.format(Locale.US, "%.3f", price)
+            strings["slot${n}ImpactText"] =
+                    when {
+                        impact < -0.005 -> "−" + usd.format(abs(impact))
+                        impact > 0.005 -> "+" + usd.format(impact)
+                        else -> "$0.00"
+                    }
+            colors["slot${n}ImpactColor"] =
+                    if (impact < -0.005) 0xFF9B2526.toInt() else 0xFF136D4D.toInt()
+        } else {
+            strings["slot${n}PriceText"] = "—"
+            strings["slot${n}ImpactText"] = "—"
+            colors["slot${n}ImpactColor"] = 0xFF5D534A.toInt()
+        }
+        logos["slot${n}Logo"] =
+                loadSlotLogo(PEG_PARITY, icons, asset.optString("image_url"), sym, allowNetwork)
+        numbers["slot${n}Visible"] = 1f
+    }
+
+    return RiveBindPayload(strings = strings, numbers = numbers, colors = colors, logos = logos)
 }

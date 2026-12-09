@@ -45,6 +45,11 @@ internal data class WalletPanelSource(val path: String) {
         fun from(chart: JSONObject): WalletPanelSource? {
             val visualization = chart.optString("visualization")
             if (visualization == RWA_SPREAD) return WalletPanelSource("market/rwas")
+            if (visualization == PEG_PARITY) {
+                val address = chart.optString("portfolioWallet")
+                return if (address.isNotBlank()) WalletPanelSource("market/wallets/${PanelRepository.encode(address)}")
+                else null
+            }
             if (visualization == "news-flash-v1") {
                 val wallet = chart.optString("portfolioWallet")
                 val customMint = chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("mint").orEmpty()
