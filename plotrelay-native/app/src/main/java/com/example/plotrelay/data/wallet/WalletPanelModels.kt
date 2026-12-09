@@ -47,7 +47,7 @@ internal data class WalletPanelSource(val path: String) {
         fun from(chart: JSONObject): WalletPanelSource? {
             val visualization = chart.optString("visualization")
             if (visualization == RWA_SPREAD) return WalletPanelSource("market/rwas")
-            if (visualization == PEG_PARITY) {
+            if (visualization == PEG_PARITY || visualization == PEG_CALIPER) {
                 val address = chart.optString("portfolioWallet")
                 return if (address.isNotBlank()) WalletPanelSource("market/wallets/${PanelRepository.encode(address)}")
                 else null
@@ -108,6 +108,20 @@ internal data class WalletPanelSource(val path: String) {
                                 WalletPanelSource("market/wallets/${PanelRepository.encode(address)}/rich")
                             else -> null
                         }
+                    }
+                    ExtendedRiveKind.LAUNCHYARD_SNAPSHOT -> WalletPanelSource("market/launchyard")
+                    ExtendedRiveKind.DEPARTURE_BOARD_SNAPSHOT -> WalletPanelSource("market/departure-board")
+                    ExtendedRiveKind.RWA_VAULT_INSPECTION -> {
+                        val customSym = chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("symbol").orEmpty()
+                        val customMint = chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("mint").orEmpty()
+                        val sym = customSym.ifBlank { chart.optString("tokenSymbol") }
+                        val mint = customMint.ifBlank { chart.optString("tokenMint") }
+                        val params = buildList {
+                            if (sym.isNotBlank()) add("symbol=${PanelRepository.encode(sym)}")
+                            if (mint.isNotBlank()) add("mint=${PanelRepository.encode(mint)}")
+                        }
+                        val suffix = if (params.isEmpty()) "" else "?" + params.joinToString("&")
+                        WalletPanelSource("market/rwa-vault$suffix")
                     }
                 }
             }

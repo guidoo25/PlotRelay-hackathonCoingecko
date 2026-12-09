@@ -26,6 +26,12 @@ private val AMBIENT_TRIGGERS =
                 "safety-shield-v1" to listOf("burstTrigger"),
         )
 
+private val NUMERIC_PULSE_TRIGGERS =
+        mapOf(
+                RWA_GECKO_VAULT to "geckoIdleTrigger",
+                RWA_VU_CONSOLE to "consoleHumTrigger",
+        )
+
 private val FALLBACK_TRIGGERS =
         listOf(
                 "pulseTrigger",
@@ -52,6 +58,11 @@ internal fun RiveAmbientMotion(view: RiveAnimationView?, id: String, playing: Bo
                 if (model != null) {
                     for (name in triggers) {
                         runCatching { model.getTriggerProperty(name).trigger() }
+                    }
+                    NUMERIC_PULSE_TRIGGERS[id]?.let { prop ->
+                        runCatching { model.getNumberProperty(prop).value = 1f }
+                        delay(280L)
+                        runCatching { model.getNumberProperty(prop).value = 0f }
                     }
                 }
             }
@@ -90,6 +101,13 @@ private val ARTBOARD_RATIOS =
                 "token-sentiment-stage-v1" to (840f / 455f),
                 "trade-desk-v1" to (240f / 210f),
                 PEG_PARITY to (900f / 480f),
+                PEG_CALIPER to (900f / 480f),
+                LAUNCHYARD to (900f / 480f),
+                DEPARTURE_BOARD to (900f / 480f),
+                RWA_GECKO_VAULT to (900f / 490f),
+                DEPTH_COCKPIT_PANEL to (900f / 490f),
+                RWA_TICKER_RELAY to (900f / 490f),
+                RWA_VU_CONSOLE to (900f / 490f),
         )
 
 internal fun riveFitFor(id: String, widthDp: Float, heightDp: Float): Fit {
@@ -134,6 +152,13 @@ internal fun riveBackgroundColor(id: String): Color =
             "trade-desk-v1" -> Color(0xFF141B29)
             "portfolio-honeycomb-v2" -> Color(0xFF12101E)
             PEG_PARITY -> Color(0xFFF3E2C5)
+            PEG_CALIPER -> Color(0xFFD8DED1)
+            LAUNCHYARD -> Color(0xFFDEE5CE)
+            DEPARTURE_BOARD -> Color(0xFF252B2D)
+            RWA_GECKO_VAULT -> Color(0xFFEFE3CE)
+            DEPTH_COCKPIT_PANEL -> Color(0xFF232931)
+            RWA_TICKER_RELAY -> Color(0xFFF4EFE6)
+            RWA_VU_CONSOLE -> Color(0xFF1E242B)
             "wallet-protection-v1" -> Color(0xFF173439)
             "xray-wallet-v1" -> Color(0xFF3E2826)
             WHALE_BRIDGE -> Color(0xFF2A1E36)

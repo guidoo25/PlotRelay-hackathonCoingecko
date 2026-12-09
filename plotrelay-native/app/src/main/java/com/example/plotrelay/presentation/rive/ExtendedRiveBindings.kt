@@ -15,6 +15,9 @@ internal enum class ExtendedRiveKind {
     WALLET_RICH,
     TOKEN_PULSE,
     HOT_POOLS,
+    LAUNCHYARD_SNAPSHOT,
+    DEPARTURE_BOARD_SNAPSHOT,
+    RWA_VAULT_INSPECTION,
 }
 
 internal data class ExtendedRiveSpec(
@@ -202,6 +205,62 @@ internal val extendedRiveScenes =
                                 900,
                                 480
                         ),
+                PEG_CALIPER to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Peg parity",
+                                ExtendedRiveKind.WALLET_RICH,
+                                900,
+                                480
+                        ),
+                LAUNCHYARD to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Launchyard",
+                                ExtendedRiveKind.LAUNCHYARD_SNAPSHOT,
+                                900,
+                                480
+                        ),
+                DEPARTURE_BOARD to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Departure board",
+                                ExtendedRiveKind.DEPARTURE_BOARD_SNAPSHOT,
+                                900,
+                                480
+                        ),
+                RWA_GECKO_VAULT to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Gecko inspection",
+                                ExtendedRiveKind.RWA_VAULT_INSPECTION,
+                                900,
+                                490
+                        ),
+                DEPTH_COCKPIT_PANEL to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "Depth Cockpit Panel",
+                                ExtendedRiveKind.WALLET_RICH,
+                                900,
+                                490
+                        ),
+                RWA_TICKER_RELAY to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "RWA Ticker Relay",
+                                ExtendedRiveKind.RWA_VAULT_INSPECTION,
+                                900,
+                                490
+                        ),
+                RWA_VU_CONSOLE to
+                        ExtendedRiveSpec(
+                                "Card_4x2",
+                                "RWA VU Console",
+                                ExtendedRiveKind.RWA_VAULT_INSPECTION,
+                                900,
+                                490
+                        ),
         )
 
 internal val walletRichScenes =
@@ -230,9 +289,23 @@ internal suspend fun buildExtendedRivePayload(
         ExtendedRiveKind.TOKEN_PULSE ->
                 buildTokenPulsePayload(id, snapshot, icons, nowClock, allowIconNetwork)
         ExtendedRiveKind.WALLET_RICH ->
-                if (id == PEG_PARITY)
-                        buildPegParityPayload(snapshot, icons, locale, nowClock, allowIconNetwork)
-                else buildWalletRichPayload(id, snapshot, icons, locale, nowClock, allowIconNetwork)
+                when (id) {
+                    PEG_PARITY, PEG_CALIPER ->
+                            buildPegParityPayload(id, snapshot, icons, locale, nowClock, allowIconNetwork)
+                    DEPTH_COCKPIT_PANEL ->
+                            buildDepthCockpitPayload(snapshot, icons, nowClock, allowIconNetwork)
+                    else -> buildWalletRichPayload(id, snapshot, icons, locale, nowClock, allowIconNetwork)
+                }
+        ExtendedRiveKind.LAUNCHYARD_SNAPSHOT -> buildLaunchyardPayload(snapshot)
+        ExtendedRiveKind.DEPARTURE_BOARD_SNAPSHOT -> buildDepartureBoardPayload(snapshot)
+        ExtendedRiveKind.RWA_VAULT_INSPECTION ->
+                when (id) {
+                    RWA_TICKER_RELAY ->
+                            buildRwaTickerRelayPayload(snapshot, icons, allowIconNetwork)
+                    RWA_VU_CONSOLE ->
+                            buildRwaVuConsolePayload(snapshot, icons, allowIconNetwork)
+                    else -> buildRwaGeckoVaultPayload(snapshot, icons, allowIconNetwork)
+                }
     }
 }
 
@@ -243,12 +316,12 @@ private fun targetLogoSize(id: String): Int =
             "hot-pools-marquee-v1",
             "hot-pools-toaster-v1",
             "wallet-dna-v1" -> 96
-            WHALE_LAKE, "mirror-aquarium-v1", "alchemist-potion-shelf-v1" -> 32
+            WHALE_LAKE, "mirror-aquarium-v1", "alchemist-potion-shelf-v1", DEPTH_COCKPIT_PANEL, RWA_TICKER_RELAY, RWA_VU_CONSOLE -> 32
             "whale-share-v1" -> 28
             "wallet-clock-v1" -> 48
             "lantern-pulse-v1", "liquidity-garden-v1" -> 24
             WHALE_BRIDGE -> 27
-            PEG_PARITY -> 48
+            PEG_PARITY, PEG_CALIPER, RWA_GECKO_VAULT -> 48
             "crowd-hype-v1", "token-sentiment-stage-v1" -> 128
             else -> 18
         }
@@ -640,6 +713,7 @@ private suspend fun buildWalletRichPayload(
 private val COVERED_STABLES = setOf("USDC", "USDT", "PYUSD", "USDG", "USDS", "FDUSD", "UXD", "DAI")
 
 private suspend fun buildPegParityPayload(
+        id: String,
         snapshot: JSONObject,
         icons: WalletSessionData,
         locale: Locale,
@@ -701,7 +775,13 @@ private suspend fun buildPegParityPayload(
     val colors = linkedMapOf<String, Int>()
     val logos = linkedMapOf<String, ByteArray>()
 
-    strings["headerTitle"] = if (locale.language == "es") "Reserva y paridad" else "Reserve & parity"
+    strings["headerTitle"] =
+            when {
+                id == PEG_CALIPER && locale.language == "es" -> "Calibre de paridad"
+                id == PEG_CALIPER -> "Parity Caliper"
+                locale.language == "es" -> "Reserva y paridad"
+                else -> "Reserve & parity"
+            }
     strings["clockText"] = nowClock
     strings["stableTotalText"] = usd.format(stableTotal)
     strings["pegLossText"] = if (pegLoss < -0.005) "−" + usd.format(abs(pegLoss)) else "$0.00"
@@ -738,9 +818,284 @@ private suspend fun buildPegParityPayload(
             colors["slot${n}ImpactColor"] = 0xFF5D534A.toInt()
         }
         logos["slot${n}Logo"] =
-                loadSlotLogo(PEG_PARITY, icons, asset.optString("image_url"), sym, allowNetwork)
+                loadSlotLogo(id, icons, asset.optString("image_url"), sym, allowNetwork)
         numbers["slot${n}Visible"] = 1f
     }
 
     return RiveBindPayload(strings = strings, numbers = numbers, colors = colors, logos = logos)
+}
+
+private fun buildLaunchyardPayload(snapshot: JSONObject): RiveBindPayload? {
+    val lanes = snapshot.optJSONArray("lanes") ?: return null
+    val pads = snapshot.optJSONArray("pads") ?: return null
+    val strings = linkedMapOf<String, String>()
+    strings["headerTitle"] = snapshot.optString("headerTitle", "Launchyard")
+    strings["cohortText"] = snapshot.optString("cohortText", "—")
+    strings["updatedText"] = snapshot.optString("updatedText", "—")
+    strings["weekText"] = snapshot.optString("weekText", "—")
+    for (n in 1..4) {
+        strings["lane${n}CountText"] = lanes.optString(n - 1, "0")
+    }
+    for (n in 1..5) {
+        val pad = pads.optJSONObject(n - 1) ?: continue
+        strings["pad${n}Name"] = pad.optString("name", "—")
+        strings["pad${n}DayText"] = pad.optString("dayText", "—")
+        strings["pad${n}WeekText"] = pad.optString("weekText", "—")
+        strings["pad${n}MonthText"] = pad.optString("monthText", "—")
+    }
+    return RiveBindPayload(strings = strings)
+}
+
+private fun buildDepartureBoardPayload(snapshot: JSONObject): RiveBindPayload? {
+    val slots = snapshot.optJSONArray("slots") ?: return null
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    strings["headerTitle"] = snapshot.optString("headerTitle", "DEPARTURES")
+    strings["sourceText"] = snapshot.optString("sourceText", "COINGECKO DATA")
+    strings["sourceTimeText"] = snapshot.optString("sourceTimeText", "—")
+    numbers["timelineDay"] = snapshot.optDouble("timelineDay", 0.0).toFloat()
+    numbers["scrubX"] = 0f
+    for (n in 1..6) {
+        val slot = slots.optJSONObject(n - 1)
+        if (slot == null) {
+            numbers["slot${n}Visible"] = 0f
+            continue
+        }
+        strings["slot${n}Symbol"] = slot.optString("symbol", "—")
+        strings["slot${n}StatusText"] = slot.optString("statusText", "AIRBORNE")
+        strings["slot${n}WarningText"] = slot.optString("warningText", "")
+        strings["slot${n}PoolText"] = slot.optString("poolText", "—")
+        strings["slot${n}VolumeText"] = slot.optString("volumeText", "—")
+        strings["slot${n}SpreadText"] = slot.optString("spreadText", "—")
+        numbers["slot${n}Alert"] = slot.optDouble("alert", 0.0).toFloat()
+        numbers["slot${n}CancelDay"] = slot.optDouble("cancelDay", 8.0).toFloat()
+        numbers["slot${n}Visible"] = 1f
+    }
+    return RiveBindPayload(strings = strings, numbers = numbers)
+}
+
+private suspend fun buildRwaGeckoVaultPayload(
+        snapshot: JSONObject,
+        icons: WalletSessionData,
+        allowNetwork: Boolean,
+): RiveBindPayload? {
+    val slots = snapshot.optJSONArray("slots") ?: return null
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    strings["headerTitle"] = snapshot.optString("headerTitle", "Gecko Vault")
+    strings["clockText"] = snapshot.optString("clockText", "LIVE")
+    strings["underlyingSymbol"] = snapshot.optString("underlyingSymbol", "NVDA")
+    strings["sourceText"] = snapshot.optString("sourceText", "CoinGecko")
+    strings["contextText"] = snapshot.optString("contextText", "POOL SNAPSHOT")
+    strings["primaryMetricText"] = snapshot.optString("primaryMetricText", "—")
+    strings["heldPriceLabel"] = snapshot.optString("heldPriceLabel", "PRICE")
+    strings["secondaryMetricText"] = snapshot.optString("secondaryMetricText", "—")
+    strings["comparisonLabel"] = snapshot.optString("comparisonLabel", "VS PEER MEDIAN")
+
+    numbers["rwaState"] = snapshot.optDouble("rwaState", 0.0).toFloat()
+    numbers["geckoIdleTrigger"] = 0f
+
+    for (n in 1..4) {
+        val slot = slots.optJSONObject(n - 1)
+        if (slot == null) {
+            numbers["slot${n}Visible"] = 0f
+            continue
+        }
+        val symLabel = slot.optString("symbolLabel", "—")
+        strings["slot${n}Symbol"] = symLabel
+        strings["slot${n}PriceText"] = slot.optString("priceText", "—")
+        strings["slot${n}LiquidityText"] = slot.optString("liquidityText", "—")
+        numbers["slot${n}State"] = slot.optDouble("state", 0.0).toFloat()
+        numbers["slot${n}Visible"] = 1f
+        logos["slot${n}Logo"] =
+                loadSlotLogo(
+                        RWA_GECKO_VAULT,
+                        icons,
+                        slot.optString("imageUrl"),
+                        symLabel.substringBefore(' '),
+                        allowNetwork,
+                )
+    }
+    return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
+}
+
+private fun compactUsdShort(value: Double): String {
+    if (!value.isFinite() || value < 0) return "—"
+    return when {
+        value >= 1_000_000 -> String.format(Locale.US, "$%.2fM", value / 1_000_000.0)
+        value >= 1_000 -> String.format(Locale.US, "$%.0fK", value / 1_000.0)
+        else -> String.format(Locale.US, "$%,.0f", value)
+    }
+}
+
+private suspend fun buildDepthCockpitPayload(
+        snapshot: JSONObject,
+        icons: WalletSessionData,
+        nowClock: String,
+        allowNetwork: Boolean,
+): RiveBindPayload? {
+    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
+    if (items.isEmpty()) return null
+
+    data class CockpitSlot(
+            val symbol: String,
+            val imageUrl: String,
+            val valueUsd: Double,
+            val liquidityUsd: Double,
+            val volume24hUsd: Double,
+            val sharePct: Double?,
+            val state: Int,
+    )
+
+    val mapped =
+            items.map { item ->
+                val valueUsd = item.optDouble("valueUsd", 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0
+                val liq = item.optDouble("liquidityUsd", -1.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
+                val vol = item.optDouble("volume24hUsd", -1.0).takeIf { it.isFinite() && it >= 0 } ?: -1.0
+                val share = if (liq > 0.0) (100.0 * valueUsd / liq) else null
+                val state =
+                        when {
+                            share == null -> 0
+                            share > 10.0 -> 2
+                            share >= 2.0 -> 1
+                            else -> 0
+                        }
+                CockpitSlot(
+                        symbol = item.optString("symbol", "SOL").take(8),
+                        imageUrl = item.optString("imageUrl"),
+                        valueUsd = valueUsd,
+                        liquidityUsd = liq,
+                        volume24hUsd = vol,
+                        sharePct = share,
+                        state = state,
+                )
+            }
+                    .sortedWith(
+                            compareByDescending<CockpitSlot> { it.sharePct ?: -1.0 }
+                                    .thenByDescending { it.valueUsd }
+                    )
+                    .take(4)
+
+    val measured = mapped.filter { it.sharePct != null }
+    val highRiskCount = measured.count { it.state == 2 }
+    val cautionCount = measured.count { it.state == 1 }
+    val masterState = measured.maxOfOrNull { it.state } ?: 0
+    val worstShare = measured.maxOfOrNull { it.sharePct ?: 0.0 } ?: 0.0
+    val horizonRoll = ((worstShare / 15.0).coerceIn(0.0, 1.0) * 25.0).toFloat()
+
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    strings["headerTitle"] = "POSITION VS POOL"
+    strings["clockText"] = nowClock
+    strings["dataSourceText"] = ""
+    strings["summaryText"] =
+            when {
+                measured.isEmpty() -> "POOL LIQUIDITY UNAVAILABLE"
+                highRiskCount > 0 -> "$highRiskCount HIGH-RISK POSITION${if (highRiskCount > 1) "S" else ""}"
+                cautionCount > 0 -> "$cautionCount CAUTION POSITION${if (cautionCount > 1) "S" else ""}"
+                else -> "ALL POSITIONS CLEAR"
+            }
+    numbers["horizonRollAngle"] = horizonRoll
+    numbers["masterState"] = masterState.toFloat()
+
+    for (n in 1..4) {
+        val slot = mapped.getOrNull(n - 1)
+        if (slot == null) {
+            numbers["slot${n}Visible"] = 0f
+            continue
+        }
+        strings["slot${n}Symbol"] = slot.symbol
+        strings["slot${n}RatioText"] =
+                if (slot.liquidityUsd > 0.0)
+                        "${compactUsdShort(slot.valueUsd)} / ${compactUsdShort(slot.liquidityUsd)}"
+                else "${compactUsdShort(slot.valueUsd)} / —"
+        strings["slot${n}PctText"] =
+                slot.sharePct?.let { pct ->
+                    if (pct >= 1.0) String.format(Locale.US, "%.1f%% POOL", pct)
+                    else String.format(Locale.US, "%.2f%% POOL", pct)
+                } ?: "— POOL"
+        strings["slot${n}VolText"] =
+                if (slot.volume24hUsd >= 0.0) "VOL ${compactUsdShort(slot.volume24hUsd)}" else "VOL —"
+        numbers["slot${n}State"] = slot.state.toFloat()
+        numbers["slot${n}Visible"] = 1f
+        logos["slot${n}Logo"] =
+                loadSlotLogo(DEPTH_COCKPIT_PANEL, icons, slot.imageUrl, slot.symbol, allowNetwork)
+    }
+    return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
+}
+
+private suspend fun buildRwaTickerRelayPayload(
+        snapshot: JSONObject,
+        icons: WalletSessionData,
+        allowNetwork: Boolean,
+): RiveBindPayload? {
+    val slots = snapshot.optJSONArray("slots") ?: return null
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    strings["headerTitle"] = snapshot.optString("relayHeaderTitle", "NVDA · RWA ISSUERS")
+    strings["consensusText"] = snapshot.optString("consensusText", "REF —")
+    strings["clockText"] = snapshot.optString("clockText", "LIVE")
+
+    for (n in 1..4) {
+        val slot = slots.optJSONObject(n - 1) ?: continue
+        val symLabel = slot.optString("symbolLabel", "—")
+        strings["slot${n}Symbol"] = symLabel
+        strings["slot${n}StatusText"] = slot.optString("relayStatusText", "SYNCED")
+        strings["slot${n}PriceText"] = slot.optString("priceOnlyText", "—")
+        strings["slot${n}LiqText"] = slot.optString("liquidityText", "—")
+        strings["slot${n}DeltaText"] = slot.optString("deltaText", "—")
+        numbers["slot${n}State"] = slot.optDouble("relayState", 0.0).toFloat()
+        logos["slot${n}Logo"] =
+                loadSlotLogo(
+                        RWA_TICKER_RELAY,
+                        icons,
+                        slot.optString("imageUrl"),
+                        symLabel.substringBefore(' '),
+                        allowNetwork,
+                )
+    }
+    return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
+}
+
+private suspend fun buildRwaVuConsolePayload(
+        snapshot: JSONObject,
+        icons: WalletSessionData,
+        allowNetwork: Boolean,
+): RiveBindPayload? {
+    val slots = snapshot.optJSONArray("slots") ?: return null
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    strings["headerTitle"] = snapshot.optString("relayHeaderTitle", "NVDA · RWA ISSUERS")
+    strings["clockText"] = snapshot.optString("clockText", "LIVE")
+    strings["consensusText"] = snapshot.optString("consensusText", "REF —")
+    numbers["consoleHumTrigger"] = 0f
+
+    for (n in 1..4) {
+        val slot = slots.optJSONObject(n - 1) ?: continue
+        val symLabel = slot.optString("symbolLabel", "—")
+        strings["slot${n}Symbol"] = symLabel
+        strings["slot${n}PriceText"] = slot.optString("priceOnlyText", "—")
+        strings["slot${n}LiqText"] = slot.optString("liquidityText", "—")
+        strings["slot${n}DeltaText"] = slot.optString("deltaText", "—")
+        strings["slot${n}StatusText"] = slot.optString("relayStatusText", "SYNCED")
+        numbers["slot${n}State"] = slot.optDouble("relayState", 0.0).toFloat()
+        numbers["slot${n}NeedleAngle"] = slot.optDouble("needleAngle", 17.0).toFloat()
+        logos["slot${n}Logo"] =
+                loadSlotLogo(
+                        RWA_VU_CONSOLE,
+                        icons,
+                        slot.optString("imageUrl"),
+                        symLabel.substringBefore(' '),
+                        allowNetwork,
+                )
+    }
+    return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
 }

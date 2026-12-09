@@ -21,7 +21,13 @@ export class SocialService {
   constructor(readonly db: DataSource) {}
   cards(actor: string | null, filter: Browse, author: string | null = null) {
     return this.db.query(`SELECT d.id,d.title,d.spec,d."publishedAt",d."originalId",
-      json_build_object('id',p.id,'name',p.name,'wallet',CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END,'verified',(p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$')) AS author,
+      json_build_object(
+        'id', p.id,
+        'name', p.name,
+        'wallet', CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END,
+        'verified', (p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$'),
+        'isFollowing', EXISTS(SELECT FROM following WHERE actor=$1 AND target=p.id)
+      ) AS author,
       (SELECT count(*)::int FROM reaction WHERE panel=d.id AND kind='like') AS "likeCount",
       (SELECT count(*)::int FROM panel_comment WHERE panel=d.id) AS "commentCount",
       EXISTS(SELECT FROM reaction WHERE panel=d.id AND actor=$1 AND kind='like') AS liked,

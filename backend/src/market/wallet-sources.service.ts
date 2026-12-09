@@ -402,6 +402,7 @@ export class WalletSources {
         ?? t.imageUrl;
       const h24 = decimal(tAttrs?.price_change_percentage?.h24) ?? decimal(poolAttrs?.price_change_percentage?.h24) ?? 0;
       const reserveUsd = decimal(poolAttrs?.reserve_in_usd);
+      const volume24hUsd = decimal(poolAttrs?.volume_usd?.h24) ?? decimal(tAttrs?.volume_usd?.h24);
       const mcapUsd = decimal(tAttrs?.market_cap_usd);
       const gtScore = decimal(iAttrs?.gt_score);
       const top10Pct = decimal(iAttrs?.holders?.top_10_holders_percentage);
@@ -422,6 +423,7 @@ export class WalletSources {
         isBroken,
         top10Pct: top10Pct !== null ? Math.round(top10Pct) : null,
         liquidityUsd: reserveUsd !== null ? Math.round(reserveUsd) : null,
+        volume24hUsd: volume24hUsd !== null ? Math.round(volume24hUsd) : null,
         liquidityHealth: liqHealth,
         category,
       };

@@ -13,6 +13,8 @@ import { CoinGeckoClient } from './coingecko.client';
 import { TokenPulse, type PulseTimeframe } from './token-pulse.service';
 import { HotPoolsService } from './hot-pools.service';
 import { NewsFlashService } from './news-flash.service';
+import { ShedGeckoService } from './shedgecko.service';
+import { RwaVaultService } from './rwa-vault.service';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
 class Pool { @Matches(new RegExp('^' + poolPattern + '$')) address!: string; }
@@ -36,6 +38,10 @@ class NewsFlashQuery {
   @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) wallet?: string;
   @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) mint?: string;
 }
+class RwaVaultQuery {
+  @IsOptional() @IsString() @Length(1, 24) symbol?: string;
+  @IsOptional() @IsString() @Length(1, 64) mint?: string;
+}
 
 function stableIndex(seed: string, size: number): number {
   let hash = 2166136261;
@@ -57,6 +63,8 @@ class MarketController {
     private readonly tokenPulse: TokenPulse,
     private readonly hotPools: HotPoolsService,
     private readonly newsFlash: NewsFlashService,
+    private readonly shedGecko: ShedGeckoService,
+    private readonly rwaVault: RwaVaultService,
   ) { }
   @Get('tokens/:address/price-comparison')
   priceComparison(@Param() token: Pool) {
@@ -301,6 +309,18 @@ class MarketController {
       mint: query.mint,
     });
   }
+  @Get('launchyard')
+  getLaunchyard() {
+    return this.shedGecko.getLaunchyard();
+  }
+  @Get('departure-board')
+  getDepartureBoard() {
+    return this.shedGecko.getDepartureBoard();
+  }
+  @Get('rwa-vault')
+  getRwaVault(@Query() query: RwaVaultQuery) {
+    return this.rwaVault.inspect({ symbol: query.symbol, mint: query.mint });
+  }
 }
-@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService], exports: [CoinGeckoClient] })
+@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService], exports: [CoinGeckoClient] })
 export class MarketModule { }

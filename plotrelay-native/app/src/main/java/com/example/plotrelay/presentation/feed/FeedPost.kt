@@ -77,7 +77,7 @@ internal fun isVerifiedWalletAddress(wallet: String): Boolean =
 internal fun shortWalletAddress(wallet: String): String =
     if (wallet.length > 12) wallet.take(5) + "…" + wallet.takeLast(4) else wallet
 
-private fun panelMatchesAuthorWallet(spec: JSONObject, authorWallet: String): Boolean {
+internal fun panelMatchesAuthorWallet(spec: JSONObject, authorWallet: String): Boolean {
     if (authorWallet.isBlank()) return false
     val wallets = mutableListOf<String>()
     spec.optJSONArray("charts")?.objects()?.forEach { chart ->

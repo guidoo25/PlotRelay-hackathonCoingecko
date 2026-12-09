@@ -440,16 +440,26 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 is PanelEvent.Follow -> {
+                    val targetId = event.profile.getString("id")
+                    val nextFollowing = !event.profile.optBoolean("isFollowing")
                     repository.request(
-                        "profiles/${event.profile.getString("id")}/follow",
-                        if (event.profile.optBoolean("isFollowing")) "DELETE" else "PUT",
+                        "profiles/$targetId/follow",
+                        if (nextFollowing) "PUT" else "DELETE",
                     )
+                    fun List<JSONObject>.withFollow(): List<JSONObject> = map { post ->
+                        val author = post.optJSONObject("author")
+                        if (author?.optString("id") == targetId) {
+                            post.copyJson().put("author", author.copyJson().put("isFollowing", nextFollowing))
+                        } else post
+                    }
                     mutable.update {
                         it.copy(
                             viewedProfile =
-                                event.profile
-                                    .copyJson()
-                                    .put("isFollowing", !event.profile.optBoolean("isFollowing"))
+                                if (it.viewedProfile?.optString("id") == targetId)
+                                    it.viewedProfile.copyJson().put("isFollowing", nextFollowing)
+                                else it.viewedProfile,
+                            posts = it.posts.withFollow(),
+                            communityPosts = it.communityPosts.withFollow(),
                         )
                     }
                 }

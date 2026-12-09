@@ -75,7 +75,7 @@ internal fun ExtendedRivePanel(
         contentAlignment = Alignment.Center,
     ) {
         val whaleLayout = if (id.usesMosaicRiveLayout()) {
-            WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
+            WhalePanelLayout.forVisualization(id, WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value))
         } else null
         val adaptiveFit = if (whaleLayout != null) whaleLayout.fit(id, maxWidth.value, maxHeight.value) else riveFitFor(id, maxWidth.value, maxHeight.value)
         val loaded = bytes

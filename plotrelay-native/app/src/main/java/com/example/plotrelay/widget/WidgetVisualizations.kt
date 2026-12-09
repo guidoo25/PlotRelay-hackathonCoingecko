@@ -26,7 +26,7 @@ internal object WidgetVisualizations {
         val source = WalletPanelSource.from(chart)
         val walletKey = WalletWidgetFrames.key(chart)
         val layout = if (id.usesMosaicRiveLayout()) {
-            WhalePanelLayout.from(placement, bounds.width(), bounds.height())
+            WhalePanelLayout.forVisualization(id, WhalePanelLayout.from(placement, bounds.width(), bounds.height()))
         } else null
         val walletFrame = layout?.let { images["$walletKey:${it.artboard}"] } ?: images[walletKey]
         if (id == "balance-v1" && walletFrame == null) return false
@@ -67,6 +67,13 @@ internal object WidgetVisualizations {
                 "trade-desk-v1" -> 0xFF141B29.toInt()
                 "portfolio-honeycomb-v2" -> 0xFF12101E.toInt()
                 PEG_PARITY -> 0xFFF3E2C5.toInt()
+                PEG_CALIPER -> 0xFFD8DED1.toInt()
+                LAUNCHYARD -> 0xFFDEE5CE.toInt()
+                DEPARTURE_BOARD -> 0xFF252B2D.toInt()
+                RWA_GECKO_VAULT -> 0xFFEFE3CE.toInt()
+                DEPTH_COCKPIT_PANEL -> 0xFF232931.toInt()
+                RWA_TICKER_RELAY -> 0xFFF4EFE6.toInt()
+                RWA_VU_CONSOLE -> 0xFF1E242B.toInt()
                 "wallet-protection-v1" -> 0xFF173439.toInt()
                 "xray-wallet-v1" -> 0xFF3E2826.toInt()
                 PNL_HARVEST -> 0xFFFAF7FD.toInt()

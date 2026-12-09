@@ -5,6 +5,13 @@ import org.json.JSONArray
 
 internal const val WHALE_LAKE = "whale-lake-v1"
 internal const val WHALE_BRIDGE = "whale-bridge-v1"
+internal const val PEG_CALIPER = "peg-caliper-v1"
+internal const val RWA_GECKO_VAULT = "rwa-gecko-vault-v1"
+internal const val LAUNCHYARD = "launchyard-v1"
+internal const val DEPARTURE_BOARD = "departure-board-v1"
+internal const val DEPTH_COCKPIT_PANEL = "depth-cockpit-panel-v1"
+internal const val RWA_TICKER_RELAY = "rwa-ticker-relay-v1"
+internal const val RWA_VU_CONSOLE = "rwa-vu-console-v1"
 
 internal fun String.usesWhaleLayout() = this == WHALE_LAKE || this == WHALE_BRIDGE
 
@@ -32,6 +39,14 @@ internal enum class WhalePanelLayout(val artboard: String, val width: Int, val h
     }
 
     companion object {
+        fun forVisualization(id: String, layout: WhalePanelLayout): WhalePanelLayout =
+            when (id) {
+                LAUNCHYARD -> if (layout == Small || layout == Wide || layout == Strip) Strip else Large
+                DEPARTURE_BOARD, DEPTH_COCKPIT_PANEL, RWA_TICKER_RELAY, RWA_VU_CONSOLE ->
+                    if (layout == Tall) Large else layout
+                else -> layout
+            }
+
         fun from(placement: MosaicPlacement?, width: Float = 0f, height: Float = 0f): WhalePanelLayout {
             if (placement != null) {
                 return when {
@@ -59,9 +74,13 @@ internal enum class WhalePanelLayout(val artboard: String, val width: Int, val h
                         cell.optString("split", "none") == "none"
                     ) MosaicGrid.placement(cell) else null
                     listOfNotNull(cell.optJSONObject("chart"), cell.optJSONObject("miniChart")).forEach { chart ->
-                        if (chart.optString("visualization").usesMosaicRiveLayout()) {
+                        val vizId = chart.optString("visualization")
+                        if (vizId.usesMosaicRiveLayout()) {
                             variants.getOrPut(WalletWidgetFrames.key(chart)) { linkedSetOf() }
-                                .addAll(if (placement == null) entries else listOf(from(placement)))
+                                .addAll(
+                                    if (placement == null) entries.map { forVisualization(vizId, it) }
+                                    else listOf(forVisualization(vizId, from(placement)))
+                                )
                         }
                     }
                 }
@@ -78,4 +97,6 @@ internal val recomposedMosaicRives = portfolioRiveScenes.keys + setOf(
     "hot-pools-marquee-v1", "hot-pools-toaster-v1", "price-fairness-v1", "prism-yield-v1",
     "safety-shield-v1", "token-pulse-reactor-v1", "token-pulse-tug-of-war-v1",
     "token-sentiment-stage-v1", "trade-desk-v1", "wallet-dna-v1", PEG_PARITY,
+    PEG_CALIPER, RWA_GECKO_VAULT, LAUNCHYARD, DEPARTURE_BOARD,
+    DEPTH_COCKPIT_PANEL, RWA_TICKER_RELAY, RWA_VU_CONSOLE,
 )

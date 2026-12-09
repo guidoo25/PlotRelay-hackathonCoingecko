@@ -400,5 +400,75 @@
     "dataSource": "market/wallets/:address",
     "assetUrl": "https://rives.593ec.net/peg-parity-v1.riv",
     "thumbnailUrl": "visualization-assets/peg-parity-v1.png"
+  },
+  {
+    "id": "peg-caliper-v1",
+    "label": "Calibre de Paridad",
+    "labelEn": "Parity Caliper",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/peg-caliper-v1.riv",
+    "thumbnailUrl": "visualization-assets/peg-caliper-v1.png"
+  },
+  {
+    "id": "rwa-gecko-vault-v1",
+    "label": "Bóveda RWA Gecko",
+    "labelEn": "Gecko RWA Vault",
+    "engine": "rive",
+    "category": "rwa",
+    "dataSource": "market/rwa-vault",
+    "assetUrl": "https://rives.593ec.net/rwa-gecko-vault-v1.riv",
+    "thumbnailUrl": "visualization-assets/rwa-gecko-vault-v1.png"
+  },
+  {
+    "id": "launchyard-v1",
+    "label": "Patio de Lanzamientos",
+    "labelEn": "Launchyard",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/launchyard",
+    "assetUrl": "https://rives.593ec.net/launchyard-v1.riv",
+    "thumbnailUrl": "visualization-assets/launchyard-v1.png"
+  },
+  {
+    "id": "departure-board-v1",
+    "label": "Tablero de Salidas",
+    "labelEn": "Departure Board",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/departure-board",
+    "assetUrl": "https://rives.593ec.net/departure-board-v1.riv",
+    "thumbnailUrl": "visualization-assets/departure-board-v1.png"
+  },
+  {
+    "id": "depth-cockpit-panel-v1",
+    "label": "Panel de Profundidad",
+    "labelEn": "Depth Cockpit Panel",
+    "engine": "rive",
+    "category": "liquidity",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/depth-cockpit-panel-v1.riv",
+    "thumbnailUrl": "visualization-assets/depth-cockpit-panel-v1.png"
+  },
+  {
+    "id": "rwa-ticker-relay-v1",
+    "label": "Relevo de Emisores RWA",
+    "labelEn": "RWA Ticker Relay",
+    "engine": "rive",
+    "category": "rwa",
+    "dataSource": "market/rwa-vault",
+    "assetUrl": "https://rives.593ec.net/rwa-ticker-relay-v1.riv",
+    "thumbnailUrl": "visualization-assets/rwa-ticker-relay-v1.png"
+  },
+  {
+    "id": "rwa-vu-console-v1",
+    "label": "Consola VU RWA",
+    "labelEn": "RWA VU Console",
+    "engine": "rive",
+    "category": "rwa",
+    "dataSource": "market/rwa-vault",
+    "assetUrl": "https://rives.593ec.net/rwa-vu-console-v1.riv",
+    "thumbnailUrl": "visualization-assets/rwa-vu-console-v1.png"
   }
 ]

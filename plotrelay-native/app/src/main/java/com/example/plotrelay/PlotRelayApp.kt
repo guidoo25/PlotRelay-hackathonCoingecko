@@ -96,20 +96,27 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                         { wallet -> bloc.dispatch(PanelEvent.Demo(wallet)) },
                     )
                 else {
-                    ShellHeader(
-                        state,
-                        onBack = { bloc.dispatch(PanelEvent.Load("home")) },
-                        onAgent = { agent = true },
-                        onSearch = { bloc.dispatch(PanelEvent.Load("explore")) },
-                        onWallet = {
-                            if (state.profile != null) bloc.dispatch(PanelEvent.Load("profile"))
-                            else connect()
-                        },
-                        onSettings = { settings = true },
-                    )
+                    if (state.route != "home") {
+                        ShellHeader(
+                            state,
+                            onBack = { bloc.dispatch(PanelEvent.Load("home")) },
+                            onAgent = { agent = true },
+                            onSearch = { bloc.dispatch(PanelEvent.Load("explore")) },
+                            onWallet = {
+                                if (state.profile != null) bloc.dispatch(PanelEvent.Load("profile"))
+                                else connect()
+                            },
+                            onSettings = { settings = true },
+                        )
                         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                    }
                         when (state.route) {
-                            "home" -> FeedScreen(state, bloc)
+                            "home" -> FeedScreen(
+                                state = state,
+                                bloc = bloc,
+                                onAgent = { agent = true },
+                                onSearch = { bloc.dispatch(PanelEvent.Load("explore")) },
+                            )
                             "editor" -> Editor(state, bloc)
                             "comments" -> Comments(state, bloc)
                             "detail" ->
