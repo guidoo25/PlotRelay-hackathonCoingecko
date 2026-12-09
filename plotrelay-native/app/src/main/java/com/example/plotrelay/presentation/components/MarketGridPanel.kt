@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 @Composable
-internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, visible: Boolean) {
+internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, visible: Boolean, placement: MosaicPlacement?) {
     val context = LocalContext.current
     val locale = LanguageSettings.current(context).locale
     val id = chart.optString("visualization")
@@ -63,17 +63,19 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
         snapshot == null || asset == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        else -> key(id, source, snapshot) {
+        else -> key(id, source, snapshot, placement) {
             var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
             RiveAmbientMotion(riveView, id, visible)
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
+                val layout = if (id.usesMosaicRiveLayout()) WhalePanelLayout.from(placement) else null
+                val adaptiveFit = if (layout != null) app.rive.runtime.kotlin.core.Fit.COVER
+                    else riveFitFor(id, maxWidth.value, maxHeight.value)
                 AndroidView(
                     factory = { ctx ->
                         RiveAnimationView(ctx).apply {
                             riveView = this
                             try {
-                                setRiveBytes(asset, artboardName = scene.artboard, stateMachineName = scene.machine,
+                                setRiveBytes(asset, artboardName = layout?.artboard ?: scene.artboard, stateMachineName = scene.machine,
                                     autoplay = false, autoBind = true, fit = adaptiveFit)
                                 val model = checkNotNull(stateMachines.firstOrNull()?.viewModelInstance)
                                 (snapshot.labels + clock).forEach { (name, value) -> model.getStringProperty(name).value = value }
@@ -106,11 +108,15 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
                     Canvas(Modifier.fillMaxSize()) {
                         drawIntoCanvas { output ->
                             val canvas = output.nativeCanvas
-                            val scale = minOf(size.width / scene.width, size.height / scene.height)
                             val restore = canvas.save()
-                            canvas.translate((size.width - scene.width * scale) / 2,
-                                (size.height - scene.height * scale) / 2)
-                            canvas.scale(scale, scale)
+                            val scale = if (layout == null) 1f else maxOf(size.width / layout.width, size.height / layout.height)
+                            if (layout == null) {
+                                canvas.fitOriginalArtboard(size.width, size.height, scene.width, scene.height)
+                            } else {
+                                canvas.translate((size.width - layout.width * scale) / 2, (size.height - layout.height * scale) / 2)
+                                canvas.scale(scale, scale)
+                                canvas.fitOriginalArtboard(layout.width.toFloat(), layout.height.toFloat(), scene.width, scene.height)
+                            }
                             drawClockEmptySlots(canvas, snapshot.hiddenSlots)
                             canvas.restoreToCount(restore)
                         }

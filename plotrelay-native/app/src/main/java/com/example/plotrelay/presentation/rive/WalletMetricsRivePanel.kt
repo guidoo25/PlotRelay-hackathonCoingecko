@@ -18,7 +18,8 @@ import org.json.JSONObject
 internal fun WalletMetricsRivePanel(
         chart: JSONObject,
         repository: PanelRepository,
-        playing: Boolean
+        playing: Boolean,
+        placement: MosaicPlacement?,
 ) {
     val source = WalletPanelSource.from(chart)
     val context = LocalContext.current
@@ -102,22 +103,28 @@ internal fun WalletMetricsRivePanel(
                             null
                     else WalletPnl.from(attributes)
             if (visualization == RWA_SPREAD && rwa != null) {
-                WalletRwaRive(visualization, rwa, playing)
+                WalletRwaRive(visualization, rwa, repository.walletData, playing, placement)
             } else if (visualization == WALLET_PROTECTION && protection != null) {
-                WalletProtectionRive(visualization, protection, playing)
+                WalletProtectionRive(visualization, protection, repository.walletData, playing, placement)
             } else if (visualization == XRAY_WALLET && xray != null) {
-                WalletXRayRive(visualization, xray, playing)
+                WalletXRayRive(visualization, xray, playing, placement)
             } else if (pnl == null || visualization == PNL_HIVE && pnl.profitableTokens == null) {
                 Text(tr(R.string.wallet_unavailable))
             } else {
-                WalletPnlRive(visualization, pnl, locale, playing)
+                WalletPnlRive(visualization, pnl, repository.walletData, locale, playing, placement)
             }
         }
     }
 }
 
 @Composable
-private fun WalletProtectionRive(id: String, data: WalletProtectionData, playing: Boolean) {
+private fun WalletProtectionRive(
+        id: String,
+        data: WalletProtectionData,
+        icons: WalletSessionData,
+        playing: Boolean,
+        placement: MosaicPlacement?,
+) {
     val context = LocalContext.current
     var failed by remember(id, data) { mutableStateOf(false) }
     val bytes by
@@ -125,15 +132,37 @@ private fun WalletProtectionRive(id: String, data: WalletProtectionData, playing
                 value = RiveAssets.load(context, id)
                 failed = value == null
             }
+    val logos by
+            produceState<Map<String, ByteArray>>(emptyMap(), id, data, icons) {
+                val map = linkedMapOf<String, ByteArray>()
+                data.slots.forEachIndexed { idx, slot ->
+                    val raw =
+                            if (!slot.imageUrl.isNullOrBlank()) {
+                                runCatching {
+                                            icons.icon(JSONObject().put("image_url", slot.imageUrl))
+                                        }
+                                        .getOrNull()
+                            } else null
+                    map["slot${idx + 1}Logo"] =
+                            gridLogo(raw, slot.ticker, size = 18, circular = true)
+                }
+                value = map
+            }
     val asset = bytes
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
-            key(id, data) {
-                val (artboard, machine) = pnlScenes.getValue(id)
-                var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
-                RiveAmbientMotion(riveView, id, playing)
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                val usesMosaic = id.usesMosaicRiveLayout()
+                val (legacyArtboard, machine) = pnlScenes.getValue(id)
+                val artboard =
+                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
+                        else legacyArtboard
+                val adaptiveFit =
+                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
+                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                key(id, data, logos, artboard) {
+                    var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
+                    RiveAmbientMotion(riveView, id, playing)
                     AndroidView(
                             factory = { ctx ->
                                 RiveAnimationView(ctx).apply {
@@ -165,6 +194,22 @@ private fun WalletProtectionRive(id: String, data: WalletProtectionData, playing
                                                     slot.scoreText
                                             model.getBooleanProperty("slot${n}IsBroken").value =
                                                     slot.isBroken
+                                            logos["slot${n}Logo"]?.let { logoBytes ->
+                                                app.rive.runtime.kotlin.core.RiveRenderImage
+                                                        .fromEncoded(logoBytes)
+                                                        ?.let { img ->
+                                                            try {
+                                                                runCatching {
+                                                                    model.getImageProperty(
+                                                                                    "slot${n}Logo"
+                                                                            )
+                                                                            .set(img)
+                                                                }
+                                                            } finally {
+                                                                img.release()
+                                                            }
+                                                        }
+                                            }
                                         }
                                         setOnClickListener {
                                             model.getTriggerProperty("pulseTrigger").trigger()
@@ -182,7 +227,13 @@ private fun WalletProtectionRive(id: String, data: WalletProtectionData, playing
 }
 
 @Composable
-private fun WalletRwaRive(id: String, rwa: RwaSpreadData, playing: Boolean) {
+private fun WalletRwaRive(
+        id: String,
+        rwa: RwaSpreadData,
+        icons: WalletSessionData,
+        playing: Boolean,
+        placement: MosaicPlacement?,
+) {
     val context = LocalContext.current
     var failed by remember(id, rwa) { mutableStateOf(false) }
     val bytes by
@@ -190,13 +241,35 @@ private fun WalletRwaRive(id: String, rwa: RwaSpreadData, playing: Boolean) {
                 value = RiveAssets.load(context, id)
                 failed = value == null
             }
+    val logos by
+            produceState<Map<String, ByteArray>>(emptyMap(), id, rwa, icons) {
+                val map = linkedMapOf<String, ByteArray>()
+                rwa.slots.forEachIndexed { idx, slot ->
+                    val raw =
+                            if (!slot.imageUrl.isNullOrBlank()) {
+                                runCatching {
+                                            icons.icon(JSONObject().put("image_url", slot.imageUrl))
+                                        }
+                                        .getOrNull()
+                            } else null
+                    map["slot${idx + 1}Logo"] =
+                            gridLogo(raw, slot.ticker, size = 32, circular = true)
+                }
+                value = map
+            }
     val asset = bytes
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
-            key(id, rwa) {
-                val (artboard, machine) = pnlScenes.getValue(id)
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                val usesMosaic = id.usesMosaicRiveLayout()
+                val (legacyArtboard, machine) = pnlScenes.getValue(id)
+                val artboard =
+                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
+                        else legacyArtboard
+                val adaptiveFit =
+                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
+                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                key(id, rwa, logos, artboard) {
                     AndroidView(
                             factory = { ctx ->
                                 RiveAnimationView(ctx).apply {
@@ -227,6 +300,22 @@ private fun WalletRwaRive(id: String, rwa: RwaSpreadData, playing: Boolean) {
                                                     slot.spreadText
                                             model.getBooleanProperty("slot${n}IsPremium").value =
                                                     slot.isPremium
+                                            logos["slot${n}Logo"]?.let { logoBytes ->
+                                                app.rive.runtime.kotlin.core.RiveRenderImage
+                                                        .fromEncoded(logoBytes)
+                                                        ?.let { img ->
+                                                            try {
+                                                                runCatching {
+                                                                    model.getImageProperty(
+                                                                                    "slot${n}Logo"
+                                                                            )
+                                                                            .set(img)
+                                                                }
+                                                            } finally {
+                                                                img.release()
+                                                            }
+                                                        }
+                                            }
                                         }
                                     } catch (_: Exception) {
                                         failed = true
@@ -241,7 +330,14 @@ private fun WalletRwaRive(id: String, rwa: RwaSpreadData, playing: Boolean) {
 }
 
 @Composable
-private fun WalletPnlRive(id: String, pnl: WalletPnl, locale: java.util.Locale, playing: Boolean) {
+private fun WalletPnlRive(
+        id: String,
+        pnl: WalletPnl,
+        icons: WalletSessionData,
+        locale: java.util.Locale,
+        playing: Boolean,
+        placement: MosaicPlacement?,
+) {
     val context = LocalContext.current
     var failed by remember(id, pnl) { mutableStateOf(false) }
     val bytes by
@@ -249,15 +345,38 @@ private fun WalletPnlRive(id: String, pnl: WalletPnl, locale: java.util.Locale, 
                 value = RiveAssets.load(context, id)
                 failed = value == null
             }
+    val harvestLogos by
+            produceState<Map<String, ByteArray>>(emptyMap(), id, pnl, icons) {
+                if (id != PNL_HARVEST || pnl.slots.isEmpty()) return@produceState
+                val map = linkedMapOf<String, ByteArray>()
+                pnl.slots.take(12).forEachIndexed { idx, slot ->
+                    val raw =
+                            if (!slot.imageUrl.isNullOrBlank()) {
+                                runCatching {
+                                            icons.icon(JSONObject().put("image_url", slot.imageUrl))
+                                        }
+                                        .getOrNull()
+                            } else null
+                    val key = String.format(java.util.Locale.US, "slotLogo%02d", idx + 1)
+                    map[key] = gridLogo(raw, slot.symbol, size = 24, circular = true)
+                }
+                value = map
+            }
     val asset = bytes
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
-            key(id, pnl, locale) {
-                val (artboard, machine) = pnlScenes.getValue(id)
-                var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
-                RiveAmbientMotion(riveView, id, playing)
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                val usesMosaic = id.usesMosaicRiveLayout()
+                val (legacyArtboard, machine) = pnlScenes.getValue(id)
+                val artboard =
+                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
+                        else legacyArtboard
+                val adaptiveFit =
+                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
+                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                key(id, pnl, locale, artboard, harvestLogos) {
+                    var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
+                    RiveAmbientMotion(riveView, id, playing)
                     AndroidView(
                             factory = { ctx ->
                                 RiveAnimationView(ctx).apply {
@@ -285,21 +404,40 @@ private fun WalletPnlRive(id: String, pnl: WalletPnl, locale: java.util.Locale, 
                                                     pnl.hasStreakBonus
                                             model.getStringProperty("pnlSummaryText").value =
                                                     pnl.localizedSummary(locale)
+                                            harvestLogos.forEach { (field, logoBytes) ->
+                                                app.rive.runtime.kotlin.core.RiveRenderImage
+                                                        .fromEncoded(logoBytes)
+                                                        ?.let { img ->
+                                                            try {
+                                                                runCatching {
+                                                                    model.getImageProperty(field)
+                                                                            .set(img)
+                                                                }
+                                                            } finally {
+                                                                img.release()
+                                                            }
+                                                        }
+                                            }
                                             setOnClickListener {
                                                 model.getTriggerProperty("harvestTrigger").trigger()
                                             }
                                         } else if (id == PNL_RING || id == PNL_EYE) {
-                                            val totalTrades = (pnl.winCount + pnl.lossCount).coerceAtLeast(1)
-                                            val winArc = (100f * pnl.winCount / totalTrades).coerceIn(0f, 100f)
+                                            val totalTrades =
+                                                    (pnl.winCount + pnl.lossCount).coerceAtLeast(1)
+                                            val winArc =
+                                                    (100f * pnl.winCount / totalTrades).coerceIn(
+                                                            0f,
+                                                            100f
+                                                    )
                                             val liquidFill =
-                                                if (pnl.net >= 0) winArc.coerceIn(45f, 95f)
-                                                else (100f - winArc).coerceIn(10f, 55f)
+                                                    if (pnl.net >= 0) winArc.coerceIn(45f, 95f)
+                                                    else (100f - winArc).coerceIn(10f, 55f)
                                             model.getNumberProperty("liquidFill").value = liquidFill
                                             model.getNumberProperty("realizedArc").value = winArc
                                             model.getNumberProperty("waveSpeed").value =
-                                                if (pnl.hasStreakBonus) 2.0f else 1.1f
+                                                    if (pnl.hasStreakBonus) 2.0f else 1.1f
                                             model.getStringProperty("netPnl").value =
-                                                walletUsd(pnl.net, locale)
+                                                    walletUsd(pnl.net, locale)
                                         } else {
                                             pnl.labels(id, locale).forEach { (name, value) ->
                                                 model.getStringProperty(name).value = value
@@ -334,7 +472,12 @@ private fun WalletPnlRive(id: String, pnl: WalletPnl, locale: java.util.Locale, 
 }
 
 @Composable
-private fun WalletXRayRive(id: String, data: WalletXRayData, playing: Boolean) {
+private fun WalletXRayRive(
+        id: String,
+        data: WalletXRayData,
+        playing: Boolean,
+        placement: MosaicPlacement?,
+) {
     val context = LocalContext.current
     var failed by remember(id, data) { mutableStateOf(false) }
     val bytes by
@@ -345,12 +488,18 @@ private fun WalletXRayRive(id: String, data: WalletXRayData, playing: Boolean) {
     val asset = bytes
     if (failed) Text(tr(R.string.balance_load_error))
     else if (asset != null)
-            key(id, data) {
-                val (artboard, machine) = pnlScenes.getValue(id)
-                var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
-                RiveAmbientMotion(riveView, id, playing)
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val adaptiveFit = riveFitFor(id, maxWidth.value, maxHeight.value)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                val usesMosaic = id.usesMosaicRiveLayout()
+                val (legacyArtboard, machine) = pnlScenes.getValue(id)
+                val artboard =
+                        if (usesMosaic) WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value).artboard
+                        else legacyArtboard
+                val adaptiveFit =
+                        if (usesMosaic) app.rive.runtime.kotlin.core.Fit.COVER
+                        else riveFitFor(id, maxWidth.value, maxHeight.value)
+                key(id, data, artboard) {
+                    var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
+                    RiveAmbientMotion(riveView, id, playing)
                     AndroidView(
                             factory = { ctx ->
                                 RiveAnimationView(ctx).apply {

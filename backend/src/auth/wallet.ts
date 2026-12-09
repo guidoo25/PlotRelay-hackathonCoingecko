@@ -57,6 +57,21 @@ export class WalletAuth implements OnModuleInit {
     if (!session) throw new UnauthorizedException();
     return session.profile_id;
   }
+  async optionalOwner(header?: string): Promise<string | null> {
+    if (!header) return null;
+    const tokenDigest = this.credential(header);
+    const [wallet] = await this.db.query(
+      'SELECT profile_id FROM wallet_session WHERE digest=$1 AND expires>now()',
+      [tokenDigest],
+    );
+    if (wallet) return wallet.profile_id;
+    const [guest] = await this.db.query(
+      'SELECT 1 FROM guest_session WHERE digest=$1 AND expires>now()',
+      [tokenDigest],
+    );
+    if (guest) return null;
+    throw new UnauthorizedException();
+  }
   async requireAnySession(header?: string): Promise<void> {
     const tokenDigest = this.credential(header);
     const [row] = await this.db.query(

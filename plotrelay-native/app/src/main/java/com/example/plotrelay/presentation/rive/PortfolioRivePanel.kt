@@ -10,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import app.rive.runtime.kotlin.RiveAnimationView
@@ -30,6 +29,7 @@ internal fun PortfolioRivePanel(
     id: String, modifier: Modifier = Modifier, playing: Boolean = true,
     wallet: String = "", data: WalletSessionData? = null,
     customTokens: List<org.json.JSONObject> = emptyList(),
+    placement: MosaicPlacement? = null,
 ) {
     val context = LocalContext.current
     val scene = portfolioRiveScenes.getValue(id)
@@ -80,17 +80,17 @@ internal fun PortfolioRivePanel(
     } else if (failure) {
         Text(tr(R.string.balance_load_error), modifier)
     } else if (bytes != null) {
-        key(id, wallet, planets) {
+        key(id, wallet, planets, placement) {
             AndroidView(
                 factory = { ctx ->
                     RiveAnimationView(ctx).apply {
                         setRiveBytes(
                             bytes!!,
-                            artboardName = scene.first,
+                            artboardName = placement?.let { WhalePanelLayout.from(it).artboard } ?: scene.first,
                             stateMachineName = scene.second,
                             autoBind = true,
                             autoplay = false,
-                            fit = Fit.CONTAIN,
+                            fit = if (placement == null) Fit.CONTAIN else Fit.COVER,
                         )
                         planets?.let { holdings ->
                             try {
@@ -106,7 +106,7 @@ internal fun PortfolioRivePanel(
                     modifier
                         .fillMaxSize()
                         .background(
-                            if (id == "orbit-halo-v1") Color(0xFFFBF8FF) else Color(0xFF12101E)
+                            riveBackgroundColor(id)
                         ),
                 onRelease = { it.stop() },
                 update = { view ->

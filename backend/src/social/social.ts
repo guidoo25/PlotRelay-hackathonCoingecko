@@ -49,7 +49,9 @@ export class SocialService {
 export class SocialController {
   constructor(private readonly social: SocialService, private readonly auth: WalletAuth, private readonly panels: PanelsService) {}
   @Get('feed') async feed(@Query() query: Browse,@Headers('authorization') header?: string) {
-    const actor = header || (query.scope && query.scope !== 'all') ? await this.auth.owner(header) : null;
+    const actor = (query.scope && query.scope !== 'all')
+      ? await this.auth.owner(header)
+      : await this.auth.optionalOwner(header);
     return this.social.cards(actor,query);
   }
   @Get('me') async me(@Headers('authorization') header?: string) { return this.social.profile(await this.auth.owner(header)); }
@@ -59,11 +61,11 @@ export class SocialController {
     return this.social.profile(id);
   }
   @Get('profiles/:id') async profile(@Param('id',ParseUUIDPipe) id:string,@Headers('authorization') header?: string) {
-    const actor = header ? await this.auth.owner(header) : null;
+    const actor = await this.auth.optionalOwner(header);
     return this.social.profile(id, actor);
   }
   @Get('profiles/:id/posts') async posts(@Param('id',ParseUUIDPipe) id:string,@Query() query: Browse,@Headers('authorization') header?: string) {
-    const actor = header ? await this.auth.owner(header) : null;
+    const actor = await this.auth.optionalOwner(header);
     return this.social.cards(actor,query,id);
   }
   @Put('profiles/:id/follow') async follow(@Param('id',ParseUUIDPipe) id:string,@Headers('authorization') h:string) {

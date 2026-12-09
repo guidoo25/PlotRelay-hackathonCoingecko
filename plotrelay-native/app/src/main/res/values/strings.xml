@@ -247,6 +247,7 @@
     <string name="trade_pool_simulated">Simulated pool price · before fees</string>
     <string name="trade_pool_spot">CoinGecko pool spot price · before fees</string>
     <string name="trade_pool_attribution">Pool spot price and reference by CoinGecko</string>
+    <string name="widget_bg_permission_badge">Home Screen Widgets</string>
     <string name="widget_bg_permission_title">Keep your widgets updated</string>
     <string name="widget_bg_permission_body">Allow PlotRelay to run in the background without battery restrictions so your Home Screen widgets can refresh prices and data automatically.</string>
     <string name="widget_bg_permission_allow">Allow</string>

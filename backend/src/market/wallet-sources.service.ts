@@ -62,7 +62,7 @@ export class WalletSources {
     const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
       networks: 'solana',
     });
-    const rawBalances: { address?: string; token_type?: string; value_usd?: unknown }[] =
+    const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
       balancesRes?.data?.attributes?.balances ?? [];
 
     const mintOf = (asset: (typeof rawBalances)[number]) =>
@@ -73,6 +73,8 @@ export class WalletSources {
     const top12 = rawBalances
       .map((asset) => ({
         mint: mintOf(asset),
+        symbol: (asset.symbol ?? '').trim(),
+        imageUrl: asset.image_url ?? null,
         valueUsd: decimal(asset.value_usd) ?? 0,
       }))
       .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
@@ -90,6 +92,7 @@ export class WalletSources {
         hasStreakBonus: false,
         pnlSummaryText: '$0 (24h) · 0 UP / 0 DOWN',
         totalUsd: 0,
+        slots: [],
       };
     }
 
@@ -104,9 +107,16 @@ export class WalletSources {
       }
     }
     const h24ByMint = new Map<string, number>();
+    const metaByMint = new Map<string, { symbol?: string; imageUrl?: string }>();
     for (const item of multiRes?.data ?? []) {
       const attrs = item?.attributes;
       const addr = attrs?.address;
+      if (typeof addr === 'string') {
+        metaByMint.set(addr, {
+          symbol: typeof attrs?.symbol === 'string' ? attrs.symbol.trim() : undefined,
+          imageUrl: typeof attrs?.image_url === 'string' ? attrs.image_url : undefined,
+        });
+      }
       let h24 = decimal(attrs?.price_change_percentage?.h24);
       if (h24 === null) {
         const poolId = item?.relationships?.top_pools?.data?.[0]?.id;
@@ -123,13 +133,25 @@ export class WalletSources {
     let lossCount = 0;
     let totalUsd = 0;
     let change24hUsd = 0;
+    const wins: { symbol: string; imageUrl: string | null }[] = [];
+    const losses: { symbol: string; imageUrl: string | null }[] = [];
 
     for (const token of top12) {
       totalUsd += token.valueUsd;
       const h24 = h24ByMint.get(token.mint);
       if (h24 === undefined) continue;
-      if (h24 >= 0) winCount++;
-      else lossCount++;
+      const meta = metaByMint.get(token.mint);
+      const slot = {
+        symbol: (token.symbol || meta?.symbol || token.mint.slice(0, 4)).toUpperCase(),
+        imageUrl: meta?.imageUrl ?? token.imageUrl,
+      };
+      if (h24 >= 0) {
+        winCount++;
+        wins.push(slot);
+      } else {
+        lossCount++;
+        losses.push(slot);
+      }
       if (100 + h24 > 0) {
         change24hUsd += token.valueUsd * (h24 / (100 + h24));
       }
@@ -151,6 +173,7 @@ export class WalletSources {
       hasStreakBonus,
       pnlSummaryText,
       totalUsd: Number(totalUsd.toFixed(2)),
+      slots: [...wins, ...losses],
     };
   }
 

@@ -50,7 +50,7 @@ internal fun ExtendedRivePanel(
             if (value == null) failure = true
         }
 
-    val refresh = id == WHALE_LAKE && playing
+    val refresh = id.usesWhaleLayout() && playing
     val payload by
         produceState<RiveBindPayload?>(null, id, source, customKey, repository, locale, refresh) {
             value = null
@@ -75,8 +75,8 @@ internal fun ExtendedRivePanel(
         modifier.background(riveBackgroundColor(id)),
         contentAlignment = Alignment.Center,
     ) {
-        val whaleLayout = if (id == WHALE_LAKE) {
-            WhaleLakeLayout.from(placement, maxWidth.value, maxHeight.value)
+        val whaleLayout = if (id.usesMosaicRiveLayout()) {
+            WhalePanelLayout.from(placement, maxWidth.value, maxHeight.value)
         } else null
         val adaptiveFit = if (whaleLayout != null) Fit.COVER else riveFitFor(id, maxWidth.value, maxHeight.value)
         val loaded = bytes

@@ -310,7 +310,7 @@ class PanelRepository(private val context: Context) {
                     }
                 }
                 WalletWidgetFrames.load(context, charts, walletSources, images, walletData,
-                    whaleLayouts = WhaleLakeLayout.usedBy(layout(spec)))
+                    whaleLayouts = WhalePanelLayout.usedBy(layout(spec)))
                 val candleJson = JSONObject()
                 candles.forEach { (pool, rows) ->
                     candleJson.put(pool, JSONArray(rows.map { JSONArray(it.toList()) }))

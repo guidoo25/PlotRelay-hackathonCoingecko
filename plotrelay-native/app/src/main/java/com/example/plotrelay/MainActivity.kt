@@ -10,13 +10,41 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
 
 class MainActivity : ComponentActivity() {
@@ -33,25 +61,12 @@ class MainActivity : ComponentActivity() {
             LanguageProvider(languageBloc) {
                 PlotRelayApp(bloc, ::connect)
                 if (showBackgroundPermissionDialog) {
-                    AlertDialog(
-                        onDismissRequest = { dismissBackgroundPermissionPrompt() },
-                        title = { Text(stringResource(R.string.widget_bg_permission_title)) },
-                        text = { Text(stringResource(R.string.widget_bg_permission_body)) },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    dismissBackgroundPermissionPrompt()
-                                    openBatteryOptimizationSettings()
-                                }
-                            ) {
-                                Text(stringResource(R.string.widget_bg_permission_allow))
-                            }
+                    BatteryOptimizationModal(
+                        onAllow = {
+                            dismissBackgroundPermissionPrompt()
+                            openBatteryOptimizationSettings()
                         },
-                        dismissButton = {
-                            TextButton(onClick = { dismissBackgroundPermissionPrompt() }) {
-                                Text(stringResource(R.string.widget_bg_permission_later))
-                            }
-                        },
+                        onLater = { dismissBackgroundPermissionPrompt() },
                     )
                 }
             }
@@ -111,6 +126,135 @@ class MainActivity : ComponentActivity() {
     private fun connect() {
         bloc.task {
             bloc.authenticated(authenticator.authenticate(applicationContext, sender, bloc.repository))
+        }
+    }
+}
+
+@Composable
+private fun BatteryOptimizationModal(
+    onAllow: () -> Unit,
+    onLater: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onLater,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFFFCFCFF),
+            shadowElevation = 18.dp,
+            border = BorderStroke(1.dp, Color(0xFFE6E8F0)),
+        ) {
+            Column {
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .background(Color(0xFF252630))
+                            .padding(horizontal = 22.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF7552CC).copy(alpha = 0.24f),
+                        border = BorderStroke(1.dp, Color(0xFFB8FF8D).copy(alpha = 0.45f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Bolt,
+                                contentDescription = null,
+                                tint = Color(0xFFB8FF8D),
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = tr(R.string.widget_bg_permission_badge),
+                                color = Color(0xFFB8FF8D),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(46.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            color = Color(0xFF7552CC),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Widgets,
+                                    contentDescription = null,
+                                    tint = Color(0xFFB8FF8D),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = tr(R.string.widget_bg_permission_title),
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Text(
+                        text = tr(R.string.widget_bg_permission_body),
+                        color = Color(0xFF474A59),
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onLater,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, Color(0xFFD9DCE6)),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = tr(R.string.widget_bg_permission_later),
+                                color = Color(0xFF252630),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Button(
+                            onClick = onAllow,
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF7552CC),
+                                    contentColor = Color.White,
+                                ),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = tr(R.string.widget_bg_permission_allow),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

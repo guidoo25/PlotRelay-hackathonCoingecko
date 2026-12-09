@@ -17,11 +17,12 @@ import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
 
 @Composable
-fun YieldPrismPanel(
+internal fun YieldPrismPanel(
     chart: org.json.JSONObject,
     modifier: Modifier = Modifier,
     playing: Boolean = true,
     stakeCaption: String? = null,
+    placement: MosaicPlacement? = null,
 ) {
     val context = LocalContext.current
     val progress = chart.optDouble("stakingProgress", 64.0).toFloat().coerceIn(0f, 100f)
@@ -36,42 +37,44 @@ fun YieldPrismPanel(
             failure = value == null
         }
 
-    Box(modifier.background(Color(0xFF151124)), contentAlignment = Alignment.Center) {
+    Box(modifier.background(riveBackgroundColor("prism-yield-v1")), contentAlignment = Alignment.Center) {
         if (failure) {
             Text(tr(R.string.balance_load_error), color = Color(0xFF6A607E), fontSize = 11.sp)
         } else if (bytes == null) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Violet)
         } else {
-            AndroidView(
-                factory = { ctx ->
-                    RiveAnimationView(ctx).apply {
-                        setRiveBytes(
-                            bytes!!,
-                            artboardName = "PrismaYield",
-                            stateMachineName = "Prism motion",
-                            autoBind = true,
-                            fit = Fit.CONTAIN,
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-                onRelease = { it.stop() },
-                update = { view ->
-                    runCatching {
-                            val model = view.stateMachines.first().viewModelInstance!!
-                            model.getNumberProperty("progress").value = progress
-                            model.getNumberProperty("stakingDays").value = stakingDays
-                            model.getNumberProperty("rewardsSol").value = rewardsSol
-                            model.getBooleanProperty("isUnstaking").value = isUnstaking
-                            model.getStringProperty("tokenSymbol").value =
-                                chart.optString("stakingTokenSymbol", "SOL")
-                            if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
-                            else view.pause()
+            key(placement) {
+                AndroidView(
+                    factory = { ctx ->
+                        RiveAnimationView(ctx).apply {
+                            setRiveBytes(
+                                bytes!!,
+                                artboardName = placement?.let { WhalePanelLayout.from(it).artboard } ?: "PrismaYield",
+                                stateMachineName = "Prism motion",
+                                autoBind = true,
+                                fit = if (placement == null) Fit.CONTAIN else Fit.COVER,
+                            )
                         }
-                        .onFailure { failure = true }
-                    view.contentDescription = context.getString(R.string.yield_prism_accessibility)
-                },
-            )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { it.stop() },
+                    update = { view ->
+                        runCatching {
+                                val model = view.stateMachines.first().viewModelInstance!!
+                                model.getNumberProperty("progress").value = progress
+                                model.getNumberProperty("stakingDays").value = stakingDays
+                                model.getNumberProperty("rewardsSol").value = rewardsSol
+                                model.getBooleanProperty("isUnstaking").value = isUnstaking
+                                model.getStringProperty("tokenSymbol").value =
+                                    chart.optString("stakingTokenSymbol", "SOL")
+                                if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
+                                else view.pause()
+                            }
+                            .onFailure { failure = true }
+                        view.contentDescription = context.getString(R.string.yield_prism_accessibility)
+                    },
+                )
+            }
         }
         if (stakeCaption != null && !failure && bytes != null) {
             Text(stakeCaption, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),

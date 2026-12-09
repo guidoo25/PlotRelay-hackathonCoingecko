@@ -290,7 +290,7 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
         runBlocking {
             WalletWidgetFrames.load(applicationContext, charts, walletSources, bitmapsByKey,
                 PanelRepository(applicationContext).walletData, allowIconNetwork = !cachedOnly,
-                whaleLayouts = WhaleLakeLayout.usedBy(blocks))
+                whaleLayouts = WhalePanelLayout.usedBy(blocks))
         }
         val renderLocale = LanguageSettings.current(applicationContext).locale
         val rendered =

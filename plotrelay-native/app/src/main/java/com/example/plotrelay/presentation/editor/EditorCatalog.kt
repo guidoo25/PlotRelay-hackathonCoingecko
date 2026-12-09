@@ -166,7 +166,7 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
                                     .getOrNull()
                             bundled
                                 ?: java.net
-                                    .URL(repository.base + "/" + item.getString("thumbnailUrl"))
+                                    .URL(java.net.URL(repository.base.trimEnd('/') + "/"), item.getString("thumbnailUrl"))
                                     .openConnection()
                                     .apply {
                                         connectTimeout = 8000

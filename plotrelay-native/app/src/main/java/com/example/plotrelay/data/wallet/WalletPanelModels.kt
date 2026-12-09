@@ -58,7 +58,7 @@ internal data class WalletPanelSource(val path: String) {
                     }
                 return WalletPanelSource("market/news-flash$query")
             }
-            if (visualization == WHALE_LAKE) {
+            if (visualization.usesWhaleLayout()) {
                 val mints = chart.optJSONArray("customTokens")?.objects().orEmpty()
                     .map { it.optString("mint") }.filter(String::isNotBlank).distinct().take(6)
                     .ifEmpty { listOf(chart.optString("tokenMint")).filter(String::isNotBlank) }
@@ -121,6 +121,11 @@ internal data class WalletPanelSource(val path: String) {
     }
 }
 
+internal data class WalletPnlSlot(
+        val symbol: String,
+        val imageUrl: String?,
+)
+
 internal data class WalletPnl(
         val realized: Double,
         val floating: Double,
@@ -129,6 +134,7 @@ internal data class WalletPnl(
         val lossCount: Int = 0,
         val hasStreakBonus: Boolean = winCount >= 8,
         val pnlSummaryText: String? = null,
+        val slots: List<WalletPnlSlot> = emptyList(),
 ) {
     val net
         get() = realized + floating
@@ -149,7 +155,16 @@ internal data class WalletPnl(
             val losses = json.optInt("lossCount", 0).coerceAtLeast(0)
             val bonus = json.optBoolean("hasStreakBonus", wins >= 8)
             val summary = json.optString("pnlSummaryText", "").takeIf { it.isNotEmpty() }
-            return WalletPnl(realized, floating, profitable, wins, losses, bonus, summary)
+            val slotsArr = json.optJSONArray("slots")
+            val slots =
+                if (slotsArr != null) {
+                    (0 until minOf(12, slotsArr.length())).mapNotNull { i ->
+                        val obj = slotsArr.optJSONObject(i) ?: return@mapNotNull null
+                        val sym = obj.optString("symbol").ifBlank { return@mapNotNull null }
+                        WalletPnlSlot(sym, obj.optString("imageUrl").ifBlank { null })
+                    }
+                } else emptyList()
+            return WalletPnl(realized, floating, profitable, wins, losses, bonus, summary, slots)
         }
     }
 }
@@ -158,6 +173,7 @@ internal data class RwaSlot(
         val ticker: String,
         val spreadText: String,
         val isPremium: Boolean,
+        val imageUrl: String? = null,
 )
 
 internal data class RwaSpreadData(
@@ -198,7 +214,7 @@ internal data class RwaSpreadData(
                         val sign = if (spreadPct >= 0) "+" else ""
                         val spreadText =
                                 String.format(java.util.Locale.US, "%s%.2f%%", sign, spreadPct)
-                        RwaSlot(ticker, spreadText, isPremium)
+                        RwaSlot(ticker, spreadText, isPremium, obj.optString("imageUrl").ifBlank { null })
                     }
             if (slots.isEmpty()) return null
             val (clock, status) = nyseStatus(locale)
@@ -213,6 +229,7 @@ internal data class WalletProtectionSlot(
         val gtScore: Float,
         val scoreText: String,
         val isBroken: Boolean,
+        val imageUrl: String? = null,
 )
 
 internal data class WalletProtectionData(
@@ -233,7 +250,7 @@ internal data class WalletProtectionData(
                         val gtScore = obj.optDouble("gtScore", 0.0).toFloat().coerceIn(0f, 100f)
                         val scoreText = obj.optString("scoreText", "GT ${gtScore.toInt()}")
                         val isBroken = obj.optBoolean("isBroken", gtScore < 40f)
-                        WalletProtectionSlot(ticker, gtScore, scoreText, isBroken)
+                        WalletProtectionSlot(ticker, gtScore, scoreText, isBroken, obj.optString("imageUrl").ifBlank { null })
                     }
             if (slots.isEmpty()) return null
             val header = json.optString("headerTitle", "${slots.size}/4 auditados")

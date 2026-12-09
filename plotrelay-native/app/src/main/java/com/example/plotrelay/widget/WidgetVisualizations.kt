@@ -49,19 +49,41 @@ internal object WidgetVisualizations {
         paint.color =
             when (id) {
                 WHALE_LAKE -> 0xFF0E7490.toInt()
-                "news-flash-v1" -> 0xFFEFEAD8.toInt()
-                "orbit-halo-v1",
-                "pnl-honeycomb-v1",
-                "trade-harvest-v1",
-                "order-flow-grid-v1",
-                "alchemist-potion-shelf-v1",
-                "lantern-pulse-v1",
-                "liquidity-garden-v1",
-                "mirror-aquarium-v1",
-                "price-fairness-v1" -> 0xFFFFFFFF.toInt()
-                "wallet-protection-v1",
-                "xray-wallet-v1",
-                "rwa-spread-v1" -> 0xFF1A1D26.toInt()
+                "whale-share-v1" -> 0xFF16465D.toInt()
+                "wallet-clock-v1" -> 0xFF111318.toInt()
+                "lantern-pulse-v1" -> 0xFF121933.toInt()
+                "liquidity-garden-v1" -> 0xFF263D33.toInt()
+                "alchemist-potion-shelf-v1" -> 0xFF34251F.toInt()
+                "crowd-hype-v1" -> 0xFF30263C.toInt()
+                "wallet-dna-v1" -> 0xFF263745.toInt()
+                "safety-shield-v1" -> 0xFF183238.toInt()
+                "token-pulse-reactor-v1" -> 0xFF17343C.toInt()
+                "token-pulse-tug-of-war-v1" -> 0xFF253A43.toInt()
+                "token-sentiment-stage-v1" -> 0xFF371C2C.toInt()
+                "hot-pools-marquee-v1" -> 0xFF7A1822.toInt()
+                "hot-pools-toaster-v1" -> 0xFF1B4347.toInt()
+                "pnl-honeycomb-v1" -> 0xFFFAF7FD.toInt()
+                "pnl-two-layer-tide-v1" -> 0xFF153543.toInt()
+                WHALE_BRIDGE -> 0xFF2A1E36.toInt()
+                "buy-fairness-v1" -> 0xFFF6EFE2.toInt()
+                "buy-hero-panel-v1" -> 0xFFF6EFE2.toInt()
+                "gm-rekt-clock-v1" -> 0xFF0B0E14.toInt()
+                "news-flash-v1" -> 0xFFF4EFE6.toInt()
+                "orbit-assets-v1" -> 0xFF12101E.toInt()
+                "orbit-halo-v1" -> 0xFFFBF8FF.toInt()
+                "orbit-multi-v1" -> 0xFF12101E.toInt()
+                "orbit-radar-v1" -> 0xFF0C282D.toInt()
+                "pnl-segmented-ring-v1" -> 0xFF151124.toInt()
+                "pnl-tide-eye-v1" -> 0xFF142D39.toInt()
+                "price-fairness-v1" -> 0xFF13261E.toInt()
+                "prism-yield-v1" -> 0xFF241932.toInt()
+                "rwa-spread-v1" -> 0xFF0F1219.toInt()
+                "trade-desk-v1" -> 0xFF141B29.toInt()
+                "portfolio-honeycomb-v2" -> 0xFF12101E.toInt()
+                "wallet-protection-v1" -> 0xFF173439.toInt()
+                "xray-wallet-v1" -> 0xFF3E2826.toInt()
+                PNL_HARVEST -> 0xFFFAF7FD.toInt()
+                "order-flow-grid-v1", "mirror-aquarium-v1" -> 0xFFFFFFFF.toInt()
                 else -> 0xFF151124.toInt()
             }
         canvas.drawRoundRect(bounds, 18f, 18f, paint)
@@ -69,14 +91,14 @@ internal object WidgetVisualizations {
         canvas.clipRect(bounds)
         val source = WalletPanelSource.from(chart)
         val walletKey = WalletWidgetFrames.key(chart)
-        val walletFrame = if (id == WHALE_LAKE) {
-            val layout = WhaleLakeLayout.from(placement, bounds.width(), bounds.height())
-            images["$walletKey:${layout.artboard}"]
+        val walletFrame = if (id.usesMosaicRiveLayout()) {
+            val layout = WhalePanelLayout.from(placement, bounds.width(), bounds.height())
+            images["$walletKey:${layout.artboard}"] ?: images[walletKey]
         } else images[walletKey]
         if (walletFrame != null) {
             val sx = bounds.width() / walletFrame.width
             val sy = bounds.height() / walletFrame.height
-            val scale = if (id == WHALE_LAKE) maxOf(sx, sy) else min(sx, sy)
+            val scale = if (id.usesMosaicRiveLayout()) maxOf(sx, sy) else min(sx, sy)
             val width = walletFrame.width * scale / 2
             val height = walletFrame.height * scale / 2
             canvas.drawBitmap(walletFrame, null, RectF(bounds.centerX() - width, bounds.centerY() - height,

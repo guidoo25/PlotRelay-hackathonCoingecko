@@ -86,7 +86,7 @@ internal suspend fun prepareMarketGrid(
             }
         }
         val bytes = if (allowNetwork) data.icon(asset) else null
-        logos["${field}Logo"] = gridLogo(bytes, symbol)
+        logos["${field}Logo"] = if (id == ORDER_FLOW_GRID) gridLogo(bytes, symbol, size = 32, circular = true) else gridLogo(bytes, symbol)
     }
     if (flow) {
         labels["footerText"] = if (spanish) "$buyCount COMPRA · $sellCount VENTA" else "$buyCount BUY · $sellCount SELL"
@@ -126,24 +126,36 @@ internal fun drawClockEmptySlots(canvas: Canvas, hidden: List<Int>) {
     }
 }
 
-internal fun gridLogo(bytes: ByteArray?, symbol: String): ByteArray {
-    val result = Bitmap.createBitmap(18, 18, Bitmap.Config.ARGB_8888)
+internal fun gridLogo(
+    bytes: ByteArray?,
+    symbol: String,
+    size: Int = 18,
+    circular: Boolean = false,
+): ByteArray {
+    val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(result)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val half = size / 2f
+    if (circular) {
+        val clip = android.graphics.Path().apply {
+            addCircle(half, half, half, android.graphics.Path.Direction.CW)
+        }
+        canvas.clipPath(clip)
+    }
     val source = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
     if (source != null) {
-        val scale = 18f / maxOf(source.width, source.height)
-        val x = source.width * scale / 2
-        val y = source.height * scale / 2
-        canvas.drawBitmap(source, null, RectF(9 - x, 9 - y, 9 + x, 9 + y), paint)
+        val scale = size.toFloat() / minOf(source.width, source.height).coerceAtLeast(1)
+        val x = source.width * scale / 2f
+        val y = source.height * scale / 2f
+        canvas.drawBitmap(source, null, RectF(half - x, half - y, half + x, half + y), paint)
         source.recycle()
     } else {
         paint.color = Color.GRAY
-        canvas.drawCircle(9f, 9f, 9f, paint)
+        canvas.drawCircle(half, half, half, paint)
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 8f
-        canvas.drawText(symbol.take(2), 9f, 12f, paint)
+        paint.textSize = (size * 0.44f).coerceAtLeast(8f)
+        canvas.drawText(symbol.take(2), half, half + paint.textSize * 0.35f, paint)
     }
     return try {
         ByteArrayOutputStream().use { output ->
@@ -153,4 +165,11 @@ internal fun gridLogo(bytes: ByteArray?, symbol: String): ByteArray {
     } finally {
         result.recycle()
     }
+}
+
+
+internal fun Canvas.fitOriginalArtboard(width: Float, height: Float, originalWidth: Int, originalHeight: Int) {
+    val scale = minOf(width / originalWidth, height / originalHeight)
+    translate((width - originalWidth * scale) / 2, (height - originalHeight * scale) / 2)
+    scale(scale, scale)
 }

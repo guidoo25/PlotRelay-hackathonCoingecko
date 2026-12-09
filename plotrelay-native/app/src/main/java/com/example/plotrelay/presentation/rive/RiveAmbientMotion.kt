@@ -17,7 +17,8 @@ private val AMBIENT_TRIGGERS =
                 "pnl-honeycomb-v1" to listOf("dripTrigger"),
                 "trade-harvest-v1" to listOf("harvestTrigger"),
                 "xray-wallet-v1" to listOf("siftTrigger"),
-                "whale-lake-v1" to listOf("waterRippleTrigger"),
+                WHALE_LAKE to listOf("waterRippleTrigger"),
+                WHALE_BRIDGE to listOf("bridgeSwayTrigger"),
                 "news-flash-v1" to listOf("rustleTrigger"),
                 "liquidity-garden-v1" to listOf("breezeTrigger"),
                 "mirror-aquarium-v1" to listOf("swimTrigger"),
@@ -44,7 +45,7 @@ internal fun RiveAmbientMotion(view: RiveAnimationView?, id: String, playing: Bo
     LaunchedEffect(view, id, playing) {
         if (view == null || !playing || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
         val triggers = AMBIENT_TRIGGERS[id] ?: FALLBACK_TRIGGERS
-        delay(Random.nextLong(350L, 1400L))
+        delay(Random.nextLong(80L, 260L))
         while (true) {
             runCatching {
                 val model = view.stateMachines.firstOrNull()?.viewModelInstance
@@ -54,7 +55,7 @@ internal fun RiveAmbientMotion(view: RiveAnimationView?, id: String, playing: Bo
                     }
                 }
             }
-            delay(Random.nextLong(2600L, 4800L))
+            delay(Random.nextLong(2400L, 4200L))
         }
     }
 }
@@ -68,7 +69,6 @@ private val ARTBOARD_RATIOS =
                 "xray-wallet-v1" to (760f / 480f),
                 "rwa-spread-v1" to (840f / 420f),
                 "order-flow-grid-v1" to (660f / 490f),
-                "trade-harvest-v1" to (560f / 440f),
                 "pnl-honeycomb-v1" to 1.0f,
                 "pnl-segmented-ring-v1" to 1.0f,
                 "pnl-tide-eye-v1" to 1.0f,
@@ -101,18 +101,43 @@ internal fun riveFitFor(id: String, widthDp: Float, heightDp: Float): Fit {
 
 internal fun riveBackgroundColor(id: String): Color =
         when (id) {
-            "news-flash-v1" -> Color(0xFFEFEAD8)
+            PNL_HARVEST -> Color(0xFFFAF7FD)
+            "whale-share-v1" -> Color(0xFF16465D)
+            "wallet-clock-v1" -> Color(0xFF111318)
+            "lantern-pulse-v1" -> Color(0xFF121933)
+            "liquidity-garden-v1" -> Color(0xFF263D33)
+            "alchemist-potion-shelf-v1" -> Color(0xFF34251F)
+            "crowd-hype-v1" -> Color(0xFF30263C)
+            "wallet-dna-v1" -> Color(0xFF263745)
+            "safety-shield-v1" -> Color(0xFF183238)
+            "token-pulse-reactor-v1" -> Color(0xFF17343C)
+            "token-pulse-tug-of-war-v1" -> Color(0xFF253A43)
+            "token-sentiment-stage-v1" -> Color(0xFF371C2C)
+            "hot-pools-marquee-v1" -> Color(0xFF7A1822)
+            "hot-pools-toaster-v1" -> Color(0xFF1B4347)
+            "pnl-honeycomb-v1" -> Color(0xFFFAF7FD)
+            "pnl-two-layer-tide-v1" -> Color(0xFF153543)
+            "buy-fairness-v1" -> Color(0xFFF6EFE2)
+            "buy-hero-panel-v1" -> Color(0xFFF6EFE2)
+            "gm-rekt-clock-v1" -> Color(0xFF0B0E14)
+            "news-flash-v1" -> Color(0xFFF4EFE6)
+            "orbit-assets-v1" -> Color(0xFF12101E)
+            "orbit-halo-v1" -> Color(0xFFFBF8FF)
+            "orbit-multi-v1" -> Color(0xFF12101E)
+            "orbit-radar-v1" -> Color(0xFF0C282D)
+            "pnl-segmented-ring-v1" -> Color(0xFF151124)
+            "pnl-tide-eye-v1" -> Color(0xFF142D39)
+            "price-fairness-v1" -> Color(0xFF13261E)
+            "prism-yield-v1" -> Color(0xFF241932)
+            "rwa-spread-v1" -> Color(0xFF0F1219)
+            "trade-desk-v1" -> Color(0xFF141B29)
+            "portfolio-honeycomb-v2" -> Color(0xFF12101E)
+            "wallet-protection-v1" -> Color(0xFF173439)
+            "xray-wallet-v1" -> Color(0xFF3E2826)
+            WHALE_BRIDGE -> Color(0xFF2A1E36)
             "balance-v1",
-            "orbit-halo-v1",
-            "pnl-honeycomb-v1",
-            "trade-harvest-v1",
             "order-flow-grid-v1",
             "whale-lake-v1",
-            "alchemist-potion-shelf-v1",
-            "lantern-pulse-v1",
-            "liquidity-garden-v1",
-            "mirror-aquarium-v1",
-            "price-fairness-v1" -> Color.White
-            "wallet-protection-v1", "xray-wallet-v1", "rwa-spread-v1" -> Color(0xFF1A1D26)
+            "mirror-aquarium-v1" -> Color.White
             else -> Color(0xFF151124)
         }

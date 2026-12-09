@@ -4,7 +4,7 @@ import { WalletAuth } from './auth/wallet';
 import { LayoutInput, SavePanel } from './panel.dto';
 @Controller()
 export class PanelsController {
-  constructor(private readonly panels: PanelsService, private readonly auth: WalletAuth) {}
+  constructor(private readonly panels: PanelsService, private readonly auth: WalletAuth) { }
 
   @Post('dashboards')
   async create(@Body() input: SavePanel, @Headers('authorization') auth?: string) {
@@ -13,7 +13,7 @@ export class PanelsController {
 
   @Get('dashboards/:id')
   async read(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') auth?: string) {
-    return this.panels.read(id, auth ? await this.auth.owner(auth) : undefined);
+    return this.panels.read(id, (await this.auth.optionalOwner(auth)) ?? undefined);
   }
 
   @Put('dashboards/:id')
@@ -23,7 +23,7 @@ export class PanelsController {
 
   @Get('dashboards/:id/layout')
   async layout(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') auth?: string) {
-    return this.panels.layout(id, auth ? await this.auth.owner(auth) : undefined);
+    return this.panels.layout(id, (await this.auth.optionalOwner(auth)) ?? undefined);
   }
 
   @Put('dashboards/:id/layout')
