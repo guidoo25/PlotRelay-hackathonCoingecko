@@ -3,6 +3,7 @@ package com.example.plotrelay
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,10 +24,75 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val VerifiedGreen = Color(0xFF15803D)
+private val VerifiedTint = Color(0xFFECFDF5)
+private val VerifiedBorder = Color(0xFFBBF7D0)
+
+@Composable
+internal fun VerifiedWalletIcon(size: Dp = 15.dp) {
+    Icon(
+        imageVector = Icons.Filled.Verified,
+        contentDescription = tr(R.string.verified_wallet),
+        tint = VerifiedGreen,
+        modifier = Modifier.size(size),
+    )
+}
+
+@Composable
+internal fun VerifiedWalletPill(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = VerifiedTint,
+        border = BorderStroke(1.dp, VerifiedBorder),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            VerifiedWalletIcon(size = 13.dp)
+            Text(
+                text = text,
+                color = VerifiedGreen,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+internal fun isVerifiedWalletAddress(wallet: String): Boolean =
+    wallet.matches(Regex("([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})"))
+
+internal fun shortWalletAddress(wallet: String): String =
+    if (wallet.length > 12) wallet.take(5) + "…" + wallet.takeLast(4) else wallet
+
+private fun panelMatchesAuthorWallet(spec: JSONObject, authorWallet: String): Boolean {
+    if (authorWallet.isBlank()) return false
+    val wallets = mutableListOf<String>()
+    spec.optJSONArray("charts")?.objects()?.forEach { chart ->
+        chart.optString("portfolioWallet").takeIf { it.isNotBlank() }?.let(wallets::add)
+    }
+    spec.optJSONArray("blocks")?.objects()?.forEach { block ->
+        block.optJSONArray("cells")?.objects()?.forEach { cell ->
+            cell.optJSONObject("chart")?.optString("portfolioWallet")
+                ?.takeIf { it.isNotBlank() }?.let(wallets::add)
+            cell.optJSONObject("miniChart")?.optString("portfolioWallet")
+                ?.takeIf { it.isNotBlank() }?.let(wallets::add)
+        }
+    }
+    return wallets.isNotEmpty() && wallets.all { it == authorWallet }
+}
 
 @Composable
 internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
@@ -91,32 +158,63 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp)) {
+            val author = post.optJSONObject("author")
+            val authorId = author?.optString("id").orEmpty()
+            val authorWallet =
+                if (author == null || author.isNull("wallet")) "" else author.optString("wallet")
+            val authorVerified =
+                author != null &&
+                    !author.optBoolean("isGuest") &&
+                    (author.optBoolean("verified") || isVerifiedWalletAddress(authorWallet))
+            val ownsPanelWallet = authorVerified && panelMatchesAuthorWallet(spec, authorWallet)
+            val openAuthor = runCatching { java.util.UUID.fromString(authorId) }.isSuccess
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val author = post.optJSONObject("author")
-                Avatar(author?.optString("name") ?: "PL", 40)
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(
-                        author?.optString("name") ?: "Plotter",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        listOfNotNull(
-                                Intl.date(
-                                    post.optString("publishedAt"),
-                                    LocalAppLanguage.current.locale,
-                                ) ?: tr(R.string.just_now),
-                                if (!post.isNull("originalId")) "Remix" else null,
-                                metric.takeIf { mosaic == null },
+                Row(
+                    Modifier.weight(1f).then(
+                        if (openAuthor) Modifier.clickable { bloc.dispatch(PanelEvent.Profile(authorId)) }
+                        else Modifier
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(author?.optString("name") ?: "PL", 40)
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                author?.optString("name") ?: "Plotter",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .joinToString(" · "),
-                        fontSize = 11.sp,
-                        color = Color(0xFF625C71),
-                        maxLines = 1,
-                    )
+                            if (authorVerified) VerifiedWalletIcon(size = 15.dp)
+                        }
+                        Text(
+                            listOfNotNull(
+                                    Intl.date(
+                                        post.optString("publishedAt"),
+                                        LocalAppLanguage.current.locale,
+                                    ) ?: tr(R.string.just_now),
+                                    if (ownsPanelWallet)
+                                        "${tr(R.string.own_verified_wallet)} · ${shortWalletAddress(authorWallet)}"
+                                    else if (authorVerified)
+                                        tr(R.string.verified_wallet)
+                                    else null,
+                                    if (!post.isNull("originalId")) "Remix" else null,
+                                    metric.takeIf { mosaic == null && !ownsPanelWallet },
+                                )
+                                .joinToString(" · "),
+                            fontSize = 11.sp,
+                            color = if (ownsPanelWallet) VerifiedGreen else Color(0xFF625C71),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 IconButton(onClick = { bloc.dispatch(PanelEvent.React(post, "save")) }) {
                     Icon(

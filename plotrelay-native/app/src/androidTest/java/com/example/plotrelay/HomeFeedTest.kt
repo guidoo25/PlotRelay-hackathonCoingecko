@@ -24,7 +24,7 @@ class HomeFeedTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val bloc = PanelBloc(activity.application)
-                bloc.dispatch(PanelEvent.Demo)
+                bloc.dispatch(PanelEvent.Demo())
                 activity.setContent {
                     LanguageProvider(LanguageBloc(activity.application)) {
                         PlotRelayApp(bloc, connect = {})

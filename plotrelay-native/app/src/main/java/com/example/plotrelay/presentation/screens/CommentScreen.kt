@@ -32,11 +32,21 @@ internal fun Comments(state: PanelState, bloc: PanelBloc) {
             }
         }
         LazyColumn {
-            items(state.comments) {
-                Text(
-                    it.optString("name") + " · " + it.optString("body"),
-                    Modifier.padding(vertical = 12.dp),
-                )
+            items(state.comments) { comment ->
+                Row(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        comment.optString("name"),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                    if (comment.optBoolean("verified")) {
+                        VerifiedWalletIcon(size = 14.dp)
+                    }
+                    Text("· " + comment.optString("body"))
+                }
             }
         }
     }

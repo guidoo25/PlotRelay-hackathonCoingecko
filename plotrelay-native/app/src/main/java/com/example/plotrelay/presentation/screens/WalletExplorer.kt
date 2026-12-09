@@ -25,8 +25,6 @@ import java.util.Currency
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-private const val LongtailWallet = "4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs"
-
 internal fun LazyListScope.walletExplorer(bloc: PanelBloc) {
     item(key = "wallet") { WalletLookup(bloc) }
 }
@@ -34,11 +32,17 @@ internal fun LazyListScope.walletExplorer(bloc: PanelBloc) {
 @Composable
 private fun WalletLookup(bloc: PanelBloc) {
     val repository = bloc.repository
-    var address by rememberSaveable { mutableStateOf("") }
-    var submitted by rememberSaveable { mutableStateOf("") }
-    var request by rememberSaveable { mutableIntStateOf(0) }
-    var holdings by remember { mutableStateOf<JSONObject?>(null) }
-    var error by remember { mutableIntStateOf(0) }
+    val state by bloc.state.collectAsState()
+    val sessionWallet = state.profile?.optString("wallet").orEmpty().takeIf(::isValidSolanaAddress)
+        ?: state.previewWallet?.takeIf(::isValidSolanaAddress).orEmpty()
+    val initialWallet = sessionWallet.ifBlank {
+        state.publicWallet?.optString("wallet_address").orEmpty().takeIf(::isValidSolanaAddress).orEmpty()
+    }
+    var address by rememberSaveable(sessionWallet) { mutableStateOf(initialWallet) }
+    var submitted by rememberSaveable(sessionWallet) { mutableStateOf(initialWallet) }
+    var request by rememberSaveable(sessionWallet) { mutableIntStateOf(0) }
+    var holdings by remember(sessionWallet) { mutableStateOf<JSONObject?>(null) }
+    var error by rememberSaveable(sessionWallet) { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var asset by remember { mutableStateOf<JSONObject?>(null) }
     var tradeAsset by remember { mutableStateOf<JSONObject?>(null) }
@@ -46,6 +50,11 @@ private fun WalletLookup(bloc: PanelBloc) {
 
     LaunchedEffect(submitted, request) {
         if (submitted.isEmpty()) return@LaunchedEffect
+        val existing = state.publicWallet?.takeIf { it.optString("wallet_address") == submitted }
+        if (existing != null && request == 0) {
+            holdings = existing
+            return@LaunchedEffect
+        }
         loading = true
         holdings = null
         error = 0
@@ -66,8 +75,7 @@ private fun WalletLookup(bloc: PanelBloc) {
             label = { Text(tr(R.string.wallet_address_hint)) })
         Button(enabled = address.isNotBlank(), onClick = {
             val candidate = address.trim()
-            val valid = candidate.matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}"))
-            if (valid) {
+            if (isValidSolanaAddress(candidate)) {
                 submitted = candidate
                 request++
             } else {
@@ -75,12 +83,21 @@ private fun WalletLookup(bloc: PanelBloc) {
             }
         }) { Text(tr(R.string.wallet_lookup)) }
         if (holdings == null && !loading) {
-            TextButton(onClick = {
-                address = LongtailWallet
-                submitted = LongtailWallet
-                request++
-            }) {
-                Text(tr(R.string.wallet_try_longtail))
+            androidx.compose.foundation.lazy.LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(PRESET_TEST_WALLETS.size) { idx ->
+                    val preset = PRESET_TEST_WALLETS[idx]
+                    FilterChip(
+                        selected = submitted == preset.address,
+                        onClick = {
+                            address = preset.address
+                            submitted = preset.address
+                            request++
+                        },
+                        label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
             }
         }
         TextButton(onClick = { tradeDemo = true }) { Text(tr(R.string.trade_try)) }

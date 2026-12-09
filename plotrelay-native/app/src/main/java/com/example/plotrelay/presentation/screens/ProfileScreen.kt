@@ -44,22 +44,70 @@ internal fun Profile(profile: JSONObject?, bloc: PanelBloc, own: Boolean, connec
                     tint = Color.White,
                 )
         }
+        val wallet = if (profile == null || profile.isNull("wallet")) "" else profile.optString("wallet")
+        val short = shortWalletAddress(wallet)
+        val isVerified =
+            profile != null &&
+                !profile.optBoolean("isGuest") &&
+                (profile.optBoolean("verified") || isVerifiedWalletAddress(wallet))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                name.ifBlank { tr(R.string.your_profile) },
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (isVerified) VerifiedWalletIcon(size = 20.dp)
+        }
+        val bioLine =
+            if (profile?.has("demoBioResource") == true) tr(profile.getInt("demoBioResource"))
+            else bio.ifBlank { tr(R.string.creator) }
         Text(
-            name.ifBlank { tr(R.string.your_profile) },
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        val wallet = profile?.optString("wallet").orEmpty()
-        val short = if (wallet.length > 12) wallet.take(5) + "…" + wallet.takeLast(4) else wallet
-        Text(
-            "@$short · " +
-                (if (profile?.has("demoBioResource") == true) tr(profile.getInt("demoBioResource"))
-                else bio.ifBlank { tr(R.string.creator) }),
+            if (short.isNotBlank()) "@$short · $bioLine" else bioLine,
             fontSize = 12.5.sp,
             color = Color.Gray,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        if (isVerified) {
+            VerifiedWalletPill(
+                if (short.isNotBlank()) "${tr(R.string.verified_wallet)} · $short"
+                else tr(R.string.verified_wallet)
+            )
+        } else if (profile != null && ((own && state.demo) || profile.optBoolean("isGuest"))) {
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFFF3F4F6),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE5E7EB)),
+            ) {
+                Text(
+                    tr(R.string.unverified_guest_account),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    fontSize = 11.sp,
+                    color = Color(0xFF625C71),
+                )
+            }
+        }
+        val preview = state.previewWallet?.takeIf { it.isNotBlank() }
+        if (own && state.demo && preview != null) {
+            val previewShort =
+                if (preview.length > 12) preview.take(5) + "…" + preview.takeLast(4) else preview
+            Text(
+                tr(R.string.preview_wallet_tag, previewShort),
+                fontSize = 12.sp,
+                color = Violet,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
         if (profile == null) Button(connect) { Text(tr(R.string.connect_wallet)) }
+        else if (own && state.demo)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(connect) { Text(tr(R.string.link_real_wallet)) }
+                OutlinedButton(onClick = { bloc.dispatch(PanelEvent.Logout) }) {
+                    Text(tr(R.string.sign_out), color = MaterialTheme.colorScheme.error)
+                }
+            }
         else if (!own)
             Button(
                 onClick = { bloc.dispatch(PanelEvent.Follow(profile)) },

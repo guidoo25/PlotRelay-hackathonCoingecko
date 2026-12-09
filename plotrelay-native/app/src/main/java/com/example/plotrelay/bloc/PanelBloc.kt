@@ -28,6 +28,8 @@ data class PanelState(
     val draft: JSONObject = PanelRepository.starter(),
     val draftTitle: String = "",
     val demo: Boolean = false,
+    val offlineDemo: Boolean = false,
+    val previewWallet: String? = null,
     val homeFollowing: Boolean = false,
     val publicWallet: JSONObject? = null,
 )
@@ -57,10 +59,21 @@ sealed interface PanelEvent {
 
     data object Publish : PanelEvent
 
-    data object Demo : PanelEvent
+    data class Demo(val walletAddress: String = "") : PanelEvent
 
     data object Logout : PanelEvent
 }
+
+internal data class TestWalletPreset(val label: String, val address: String)
+
+internal val PRESET_TEST_WALLETS = listOf(
+    TestWalletPreset("xStock Trader", "4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs"),
+    TestWalletPreset("Stock & Stablecoin", "E9LBfA9FkqXnNF86WqN4fQJmDNUEevJruvGUJ1tPDA8E"),
+    TestWalletPreset("Meme Degen Whale", "6QJzieMYfp7yr3EdrePaQoG3Ghxs2wM98xSLRu8Xh56U"),
+)
+
+internal fun isValidSolanaAddress(value: String): Boolean =
+    value.trim().matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}"))
 
 class PanelBloc(application: Application) : AndroidViewModel(application) {
     val repository = PanelRepository(application)
@@ -72,12 +85,24 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
     private val demoPublishedPosts = mutableListOf<JSONObject>()
 
     init {
-        if (repository.token != null && !repository.isGuest)
+        val savedDemoWallet = repository.demoWallet?.takeIf(::isValidSolanaAddress)
+        if (repository.token != null && !repository.isGuest) {
+            repository.demoWallet = null
+            repository.deviceSecret = null
             task {
-                val me = repository.json("me")
-                mutable.update { it.copy(profile = me, route = "home") }
-                load("home", "")
+                val me = runCatching { repository.json("me") }.getOrNull()
+                if (me == null) {
+                    repository.clearSession()
+                    mutable.value = PanelState()
+                } else {
+                    mutable.value = PanelState(profile = me, demo = false, tab = "home", route = "home")
+                    load("home", "")
+                    preloadWallet(me.optString("wallet"), expectedDemo = false)
+                }
             }
+        } else if (repository.isGuest && (!repository.deviceSecret.isNullOrBlank() || savedDemoWallet != null)) {
+            task { startDemo(savedDemoWallet.orEmpty()) }
+        }
     }
 
     fun clearError() {
@@ -99,12 +124,70 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
 
     suspend fun authenticated(session: JSONObject) {
+        loadJob?.cancel()
+        val profile = session.getJSONObject("profile")
+        repository.walletData.clear()
+        repository.demoWallet = null
+        repository.deviceSecret = null
         repository.isGuest = false
         repository.token = session.getString("token")
-        mutable.update {
-            it.copy(profile = session.getJSONObject("profile"), demo = false, route = "home")
-        }
+        demoSavedPosts.clear()
+        demoPublishedPosts.clear()
+        mutable.value = PanelState(profile = profile, demo = false, offlineDemo = false, previewWallet = null, tab = "home", route = "home")
         load("home", "")
+        preloadWallet(profile.optString("wallet"), expectedDemo = false)
+    }
+
+    private fun preloadWallet(address: String, expectedDemo: Boolean) {
+        val clean = address.trim()
+        if (!isValidSolanaAddress(clean)) return
+        viewModelScope.launch {
+            val wallet = runCatching { repository.walletData.wallet(clean) }.getOrNull() ?: return@launch
+            mutable.update { state ->
+                val expectedAddress =
+                    if (expectedDemo) state.previewWallet else state.profile?.optString("wallet")
+                val matches =
+                    state.route != "login" &&
+                        state.demo == expectedDemo &&
+                        expectedAddress == clean &&
+                        state.publicWallet == null
+                if (matches) state.copy(publicWallet = wallet) else state
+            }
+        }
+    }
+
+    private suspend fun startDemo(rawWallet: String) {
+        loadJob?.cancel()
+        val wallet = rawWallet.trim().takeIf(::isValidSolanaAddress)
+        repository.walletData.clear()
+        demoSavedPosts.clear()
+        demoPublishedPosts.clear()
+        repository.isGuest = true
+        repository.demoWallet = wallet
+        val session = runCatching { repository.ensureDeviceSession() }.getOrNull()
+        val offlineDemo = session == null
+        val profile =
+            if (session != null) {
+                session.getJSONObject("profile")
+            } else {
+                ensureDemoFallbackPosts()
+                JSONObject()
+                    .put("name", "Demo")
+                    .put("id", "demo")
+                    .put("bio", Intl.text(getApplication(), R.string.demo_bio))
+                    .put("demoBioResource", R.string.demo_bio)
+            }
+        mutable.value =
+            PanelState(
+                demo = true,
+                offlineDemo = offlineDemo,
+                previewWallet = wallet,
+                profile = profile,
+                tab = "home",
+                route = "home",
+            )
+        load("home", "")
+        if (wallet != null) preloadWallet(wallet, expectedDemo = true)
     }
 
     private fun ensureDemoFallbackPosts() {
@@ -174,7 +257,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         } else {
             val isCommunityFeed = tab == "home" && query != "@following"
             val posts =
-                if (s.demo) {
+                if (s.offlineDemo) {
                     when {
                         tab == "saved" -> demoSavedPosts.toList()
                         tab == "profile" -> demoPublishedPosts.toList()
@@ -215,7 +298,14 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
     }
 
     fun usePublicWallet(wallet: JSONObject) {
-        mutable.update { it.copy(publicWallet = wallet) }
+        val address = wallet.optString("wallet_address").takeIf(::isValidSolanaAddress)
+        mutable.update { state ->
+            if (state.demo && address != null) repository.demoWallet = address
+            state.copy(
+                publicWallet = wallet,
+                previewWallet = if (state.demo && address != null) address else state.previewWallet,
+            )
+        }
     }
 
     fun createPanelFromWallet(asset: JSONObject) {
@@ -257,29 +347,11 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         task {
             val s = mutable.value
             when (event) {
-                PanelEvent.Demo -> {
-                    repository.ensureGuestSession()
-                    ensureDemoFallbackPosts()
-                    mutable.update {
-                        it.copy(
-                            demo = true,
-                            homeFollowing = false,
-                            profile =
-                                JSONObject()
-                                    .put("name", "Demo")
-                                    .put("id", "demo")
-                                    .put("bio", Intl.text(getApplication(), R.string.demo_bio))
-                                    .put("demoBioResource", R.string.demo_bio),
-                            tab = "home",
-                            route = "home",
-                        )
-                    }
-                    load("home", "")
-                }
+                is PanelEvent.Demo -> startDemo(event.walletAddress)
                 PanelEvent.Logout -> {
+                    loadJob?.cancel()
                     runCatching { repository.request("auth/session", "DELETE") }
-                    repository.token = null
-                    repository.isGuest = false
+                    repository.clearSession()
                     demoSavedPosts.clear()
                     demoPublishedPosts.clear()
                     mutable.value = PanelState()
@@ -287,7 +359,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 is PanelEvent.Open -> {
                     val isUuid = runCatching { java.util.UUID.fromString(event.id) }.isSuccess
                     val post =
-                        demoPosts.firstOrNull { s.demo && it.optString("id") == event.id }
+                        demoPosts.firstOrNull { s.offlineDemo && it.optString("id") == event.id }
                             ?: if (!isUuid) {
                                 WidgetPanels.findPanel(getApplication(), event.id)
                                     ?: demoPosts.firstOrNull { it.optString("id") == event.id }
@@ -304,7 +376,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     val post = event.post.copyJson()
                     val flag = if (event.kind == "like") "liked" else "saved"
                     val active = post.optBoolean(flag)
-                    if (!s.demo)
+                    if (!s.offlineDemo)
                         repository.request(
                             "dashboards/${post.getString("id")}/actions/${event.kind}",
                             if (active) "DELETE" else "PUT",
@@ -321,7 +393,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     val pubIndex =
                         demoPublishedPosts.indexOfFirst { it.optString("id") == post.optString("id") }
                     if (pubIndex >= 0) demoPublishedPosts[pubIndex] = post
-                    if (s.demo && event.kind == "save") {
+                    if (s.offlineDemo && event.kind == "save") {
                         demoSavedPosts.removeAll { it.optString("id") == post.optString("id") }
                         if (!active) demoSavedPosts.add(0, post)
                     }
@@ -351,7 +423,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 is PanelEvent.Comment -> {
                     check(event.body.isNotBlank()) { Intl.text(getApplication(),R.string.write_comment) }
                     val comment =
-                        if (s.demo) JSONObject().put("name", "Demo").put("body", event.body)
+                        if (s.offlineDemo) JSONObject().put("name", "Demo").put("body", event.body)
                         else
                             repository.request(
                                 "dashboards/${s.selected!!.getString("id")}/comments",
@@ -384,7 +456,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 is PanelEvent.EditProfile -> {
                     val body = JSONObject().put("name", event.name).put("bio", event.bio)
                     val me =
-                        if (s.demo)
+                        if (s.offlineDemo)
                             s.profile!!.copyJson().put("name", event.name).put("bio", event.bio)
                         else repository.request("me", "PATCH", body) as JSONObject
                     mutable.update { it.copy(profile = me) }
@@ -402,7 +474,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     check(s.draftTitle.isNotBlank()) { Intl.text(getApplication(),R.string.add_title) }
                     val body = JSONObject().put("title", s.draftTitle).put("spec", s.draft)
                     val post =
-                        if (s.demo)
+                        if (s.offlineDemo)
                             body
                                 .put("id", "demo-${System.currentTimeMillis()}")
                                 .put("author", s.profile)
@@ -424,7 +496,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                                 "POST",
                             ) as JSONObject
                         }
-                    if (s.demo) demoPublishedPosts.add(0, post)
+                    if (s.offlineDemo) demoPublishedPosts.add(0, post)
                     mutable.update { it.copy(tab = "home", route = "home", homeFollowing = false, selected = null) }
                     load("home", "")
                 }

@@ -252,4 +252,15 @@
     <string name="widget_bg_permission_body">Allow PlotRelay to run in the background without battery restrictions so your Home Screen widgets can refresh prices and data automatically.</string>
     <string name="widget_bg_permission_allow">Allow</string>
     <string name="widget_bg_permission_later">Later</string>
+    <string name="guest_mode">Test / Guest mode</string>
+    <string name="guest_mode_subtitle">Paste a Solana wallet to try its tokens and widgets, or choose a preset below:</string>
+    <string name="guest_connect_wallet">Connect this wallet</string>
+    <string name="guest_browse_only">Explore without wallet</string>
+    <string name="guest_presets_title">Quick test wallets</string>
+    <string name="connect_own_wallet">Connect my wallet</string>
+    <string name="link_real_wallet">Link my real wallet</string>
+    <string name="preview_wallet_tag">Preview wallet: %1$s</string>
+    <string name="verified_wallet">Verified wallet</string>
+    <string name="own_verified_wallet">Verified owner wallet</string>
+    <string name="unverified_guest_account">Guest account · Wallet not linked</string>
 </resources>

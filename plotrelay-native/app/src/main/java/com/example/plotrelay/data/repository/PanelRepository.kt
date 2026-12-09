@@ -40,6 +40,49 @@ class PanelRepository(private val context: Context) {
             prefs.edit().putBoolean("is_guest", value).apply()
         }
 
+    var demoWallet: String?
+        get() = prefs.getString("demo_wallet", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value.isNullOrBlank()) remove("demo_wallet")
+                else putString("demo_wallet", value)
+            }.apply()
+        }
+
+    var deviceSecret: String?
+        get() = prefs.getString("device_secret", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value.isNullOrBlank()) remove("device_secret")
+                else putString("device_secret", value)
+            }.apply()
+        }
+
+    fun getOrCreateDeviceSecret(): String =
+        deviceSecret?.takeIf { it.length >= 32 } ?: run {
+            val bytes = ByteArray(32)
+            java.security.SecureRandom().nextBytes(bytes)
+            bytes.joinToString("") { "%02x".format(it) }.also { deviceSecret = it }
+        }
+
+    suspend fun ensureDeviceSession(): JSONObject {
+        val secret = getOrCreateDeviceSecret()
+        val session = request("auth/device", "POST", JSONObject().put("deviceSecret", secret)) as JSONObject
+        token = session.getString("token")
+        isGuest = true
+        return session
+    }
+
+    fun clearSession() {
+        prefs.edit()
+            .remove("token")
+            .remove("is_guest")
+            .remove("demo_wallet")
+            .remove("device_secret")
+            .apply()
+        walletData.clear()
+    }
+
     suspend fun ensureGuestSession(forceRefresh: Boolean = false): String? =
         guestLock.withLock {
             val current = token

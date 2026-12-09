@@ -47,7 +47,7 @@ export class PerksService {
   async eligibility(id: string, actor: string) {
     let perk = await this.read(id);
     const [profile] = await this.db.query('SELECT wallet FROM profile WHERE id=$1', [actor]);
-    if (!profile || profile.wallet.startsWith('0x')) throw new BadRequestException('Connect a Solana wallet');
+    if (!profile?.wallet || profile.wallet.startsWith('0x')) throw new BadRequestException('Connect a Solana wallet');
     if (!perk.active) return { campaignId: id, eligible: false, reason: 'campaign_inactive' };
     const balance = await this.holdings.balance(profile.wallet, perk.tokenMint);
     // Recheck campaign state after the external request, which may cross its deadline.

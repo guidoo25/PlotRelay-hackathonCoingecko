@@ -252,4 +252,15 @@
     <string name="widget_bg_permission_body">Permite que PlotRelay se ejecute en segundo plano sin restricciones de batería para que tus widgets de inicio actualicen sus precios y datos automáticamente.</string>
     <string name="widget_bg_permission_allow">Permitir</string>
     <string name="widget_bg_permission_later">Más tarde</string>
+    <string name="guest_mode">Modo prueba / invitado</string>
+    <string name="guest_mode_subtitle">Pega una wallet de Solana para probar sus monedas y widgets, o selecciona una de prueba:</string>
+    <string name="guest_connect_wallet">Entrar con esta wallet</string>
+    <string name="guest_browse_only">Explorar sin wallet</string>
+    <string name="guest_presets_title">Opciones de prueba</string>
+    <string name="connect_own_wallet">Conectar mi wallet</string>
+    <string name="link_real_wallet">Vincular mi wallet real</string>
+    <string name="preview_wallet_tag">Wallet de prueba: %1$s</string>
+    <string name="verified_wallet">Wallet verificada</string>
+    <string name="own_verified_wallet">Wallet verificada del autor</string>
+    <string name="unverified_guest_account">Cuenta de prueba · Wallet sin verificar</string>
 </resources>

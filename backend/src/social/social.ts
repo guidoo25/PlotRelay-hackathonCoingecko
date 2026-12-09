@@ -21,7 +21,7 @@ export class SocialService {
   constructor(readonly db: DataSource) {}
   cards(actor: string | null, filter: Browse, author: string | null = null) {
     return this.db.query(`SELECT d.id,d.title,d.spec,d."publishedAt",d."originalId",
-      json_build_object('id',p.id,'name',p.name) AS author,
+      json_build_object('id',p.id,'name',p.name,'wallet',CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END,'verified',(p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$')) AS author,
       (SELECT count(*)::int FROM reaction WHERE panel=d.id AND kind='like') AS "likeCount",
       (SELECT count(*)::int FROM panel_comment WHERE panel=d.id) AS "commentCount",
       EXISTS(SELECT FROM reaction WHERE panel=d.id AND actor=$1 AND kind='like') AS liked,
@@ -35,7 +35,8 @@ export class SocialService {
       [actor,author,'%'+(filter.q || '')+'%',filter.scope || 'all',Number(filter.offset || 0)]);
   }
   async profile(id: string, actor: string | null = null) {
-    const [profile] = await this.db.query(`SELECT p.*,
+    const [profile] = await this.db.query(`SELECT p.id, CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END AS wallet, p.name, p.bio, p.is_guest AS "isGuest",
+      (p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$') AS verified,
       (SELECT count(*)::int FROM dashboard WHERE "ownerHash"=p.id::text AND "publishedAt" IS NOT NULL) AS "postCount",
       (SELECT count(*)::int FROM following WHERE target=p.id) AS followers,
       (SELECT count(*)::int FROM following WHERE actor=p.id) AS following,
@@ -88,13 +89,13 @@ export class SocialController {
   }
   @Get('dashboards/:id/comments') async comments(@Param('id',ParseUUIDPipe) id:string,@Query() query: Browse) {
     await this.panels.read(id);
-    return this.social.db.query('SELECT c.*,p.name FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE panel=$1 ORDER BY created DESC,c.id LIMIT 30 OFFSET $2',[id,Number(query.offset || 0)]);
+    return this.social.db.query('SELECT c.*,p.name,(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE panel=$1 ORDER BY created DESC,c.id LIMIT 30 OFFSET $2',[id,Number(query.offset || 0)]);
   }
   @Post('dashboards/:id/comments') async comment(@Param('id',ParseUUIDPipe) id:string,@Body() input:CommentInput,@Headers('authorization') h:string) {
     const actor=await this.auth.owner(h);
     await this.panels.read(id);
     const [inserted]=await this.social.db.query('INSERT INTO panel_comment(panel,actor,body) VALUES ($1,$2,$3) RETURNING id',[id,actor,input.body]);
-    const [comment]=await this.social.db.query('SELECT c.*,p.name FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
+    const [comment]=await this.social.db.query('SELECT c.*,p.name,(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
     return comment;
   }
 }

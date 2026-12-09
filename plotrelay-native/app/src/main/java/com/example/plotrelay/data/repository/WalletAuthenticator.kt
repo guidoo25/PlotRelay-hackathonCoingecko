@@ -41,14 +41,16 @@ internal class WalletAuthenticator {
                         arrayOf(account),
                     )
                 val signature = signed.messages.first().signatures.first()
-                session =
-                    repository.request(
-                        "auth/verify",
-                        "POST",
-                        JSONObject()
-                            .put("challengeId", challenge.getString("challengeId"))
-                            .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP)),
-                    ) as JSONObject
+                val verifyBody =
+                    JSONObject()
+                        .put("challengeId", challenge.getString("challengeId"))
+                        .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP))
+                if (repository.isGuest) {
+                    repository.deviceSecret?.takeIf { it.length >= 32 }?.let {
+                        verifyBody.put("deviceSecret", it)
+                    }
+                }
+                session = repository.request("auth/verify", "POST", verifyBody) as JSONObject
             }
         return when (result) {
             is TransactionResult.Success -> checkNotNull(session)

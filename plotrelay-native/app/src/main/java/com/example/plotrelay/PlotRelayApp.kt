@@ -93,8 +93,7 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                     Login(
                         state.busy,
                         connect,
-                        { bloc.dispatch(PanelEvent.Demo) },
-                        { bloc.dispatch(PanelEvent.Demo) },
+                        { wallet -> bloc.dispatch(PanelEvent.Demo(wallet)) },
                     )
                 else {
                     ShellHeader(

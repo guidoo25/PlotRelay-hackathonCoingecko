@@ -6,7 +6,9 @@ import java.util.Locale
 import org.json.JSONObject
 
 internal fun PanelState.walletSourceAddress(): String? =
-        (publicWallet?.optString("wallet_address") ?: profile?.optString("wallet"))?.takeIf {
+        (publicWallet?.optString("wallet_address")
+                ?: previewWallet
+                ?: profile?.optString("wallet"))?.takeIf {
             it.matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}"))
         }
 

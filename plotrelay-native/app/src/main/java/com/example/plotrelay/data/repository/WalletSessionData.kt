@@ -28,6 +28,13 @@ internal class WalletSessionData(private val repository: PanelRepository) {
     private val candleLock = Mutex()
     private val iconLock = Mutex()
 
+    fun clear() {
+        wallets.evictAll()
+        sources.evictAll()
+        candles.evictAll()
+        whaleUpdatedAt.evictAll()
+    }
+
     suspend fun wallet(address: String): JSONObject = walletLock.withLock {
         val key = "${repository.base}:$address"
         wallets[key] ?: repository.json("market/wallets/${PanelRepository.encode(address)}")
