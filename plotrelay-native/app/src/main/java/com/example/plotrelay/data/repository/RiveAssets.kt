@@ -29,13 +29,14 @@ internal object RiveAssets {
     private val failedAt = ConcurrentHashMap<String, Long>()
 
     suspend fun load(context: Context, id: String): ByteArray? = withContext(Dispatchers.IO) {
+        val assetId = if (id == PNL_SMOKE_TABLE_WEEKLY) PNL_SMOKE_TABLE else id
         if (!ids.matches(id)) return@withContext null
-        if (origin.isEmpty()) return@withContext bundled(context, id)
+        if (origin.isEmpty()) return@withContext bundled(context, assetId)
 
         // The recomposed portfolio cards have an extended ViewModel contract.
         // A separate object key keeps older APKs on the artboards they were built for.
-        val objectId = if (id in recomposedMosaicRives) "$id-mosaic-v2" else id
-        locks.getOrPut(id, ::Mutex).withLock {
+        val objectId = if (assetId in recomposedMosaicRives) "$assetId-mosaic-v2" else assetId
+        locks.getOrPut(assetId, ::Mutex).withLock {
             val cache = AtomicFile(File(context.cacheDir, "rive/$cacheDirectory/$objectId.riv"))
             val now = System.currentTimeMillis()
             val cached = try {
@@ -46,17 +47,17 @@ internal object RiveAssets {
             if (cached != null && now - cache.baseFile.lastModified() in 0 until cacheDurationMs) {
                 return@withLock cached
             }
-            val recentFailure = failedAt[id]?.let { now - it in 0 until retryDelayMs } == true
+            val recentFailure = failedAt[assetId]?.let { now - it in 0 until retryDelayMs } == true
             if (!recentFailure) {
                 val remote = fetch(objectId)
                 if (remote != null) {
-                    failedAt.remove(id)
+                    failedAt.remove(assetId)
                     cache.save(remote)
                     return@withLock remote
                 }
-                failedAt[id] = System.currentTimeMillis()
+                failedAt[assetId] = System.currentTimeMillis()
             }
-            cached ?: bundled(context, id)
+            cached ?: bundled(context, assetId)
         }
     }
 

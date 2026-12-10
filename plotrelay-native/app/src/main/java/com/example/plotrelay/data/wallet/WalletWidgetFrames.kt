@@ -407,6 +407,9 @@ internal object WalletWidgetFrames {
                                                     payload.booleans.forEach { (k, v) ->
                                                         runCatching { model.setBoolean(k, v) }
                                                     }
+                                                    payload.enums.forEach { (k, v) ->
+                                                        runCatching { model.setEnum(k, v) }
+                                                    }
                                                     payload.colors.forEach { (k, v) ->
                                                         runCatching { model.setColor(k, v) }
                                                     }
@@ -429,6 +432,9 @@ internal object WalletWidgetFrames {
                                     payload.booleans.forEach { (k, v) ->
                                         runCatching { model.setBoolean(k, v) }
                                     }
+                                    payload.enums.forEach { (k, v) ->
+                                        runCatching { model.setEnum(k, v) }
+                                    }
                                     payload.colors.forEach { (k, v) ->
                                         runCatching { model.setColor(k, v) }
                                     }
@@ -441,7 +447,7 @@ internal object WalletWidgetFrames {
                                     val holdings = portfolioAssets(snapshot, id)
                                         .toWalletPlanets(icons, allowIconNetwork)
                                         .selectCustomTokens(custom, icons, allowIconNetwork)
-                                    portfolioMosaicPayload(id, holdings, locale)
+                                    portfolioMosaicPayload(id, holdings, locale, assetOrbitTotalUsd(snapshot, id))
                                 } else RiveBindPayload()
                                 renderAdaptive(context, chart, id, scene.first, scene.second, images, whaleLayouts, payload.logos) { model ->
                                     payload.strings.forEach(model::setString)

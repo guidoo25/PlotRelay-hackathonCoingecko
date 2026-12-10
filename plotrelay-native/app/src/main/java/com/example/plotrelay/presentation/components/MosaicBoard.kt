@@ -76,7 +76,7 @@ internal fun Board(
             val scaleX = maxWidth.value / width
             val scaleY = (if (maxHeight.value.isFinite()) maxHeight.value else height / 2f) / height
             slots.forEachIndexed { index, slot ->
-                key(index, slot.chart.optString("pool"), slot.chart.optString("visualization")) {
+                key(index, slot.chart.optString("pool"), slot.chart.optString("visualization"), slot.placement) {
                     val visualization = slot.chart.optString("visualization")
                     val isRive = visualization.isNotEmpty() && visualization != "classic"
                     var visible by remember { mutableStateOf(false) }

@@ -231,6 +231,9 @@ export class WalletSources {
         gtScore: gtScore !== null ? Math.round(gtScore) : 0,
         scoreText: gtScore !== null ? `GT ${Math.round(gtScore)}` : 'GT --',
         isBroken,
+        hasMintAuth,
+        hasFreezeAuth,
+        top10Pct: top10Pct !== null ? Math.round(top10Pct) : null,
         imageUrl: (typeof attrs?.image_url === 'string' ? attrs.image_url : null) ?? token.imageUrl,
       };
     });
@@ -313,7 +316,7 @@ export class WalletSources {
     };
   }
 
-  async richInsights(address?: string, customMints?: string[]) {
+  async richInsights(address?: string, customMints?: string[], period?: '7d') {
     let baseTokens: { mint: string; symbol: string; valueUsd: number; imageUrl: string | null }[] = [];
 
     if (customMints && customMints.length > 0) {
@@ -391,6 +394,27 @@ export class WalletSources {
       if (infoList[idx]) infoByMint.set(mint, infoList[idx]);
     });
 
+    const weeklyByCoinId = new Map<string, number>();
+    if (period === '7d' && !customMints?.length) {
+      const coinIds = [...new Set(uniqueMints.flatMap((mint) => {
+        const id = tokenAttrsByMint.get(mint)?.coingecko_coin_id ?? infoByMint.get(mint)?.coingecko_coin_id;
+        return typeof id === 'string' && id ? [id] : [];
+      }))].sort();
+      if (coinIds.length) {
+        const markets = await this.market.getV3('coins/markets', {
+          vs_currency: 'usd',
+          ids: coinIds.join(','),
+          price_change_percentage: '7d',
+        }).catch(() => null);
+        if (Array.isArray(markets)) {
+          for (const coin of markets) {
+            const change = decimal(coin?.price_change_percentage_7d_in_currency);
+            if (typeof coin?.id === 'string' && change !== null && change > -100) weeklyByCoinId.set(coin.id, change);
+          }
+        }
+      }
+    }
+
     const totalUsd = baseTokens.reduce((sum, t) => sum + t.valueUsd, 0);
     const items = baseTokens.map((t) => {
       const tAttrs = tokenAttrsByMint.get(t.mint);
@@ -419,6 +443,7 @@ export class WalletSources {
         valueUsd: Number(t.valueUsd.toFixed(2)),
         weightPct: Number(weightPct.toFixed(1)),
         h24: Number(h24.toFixed(2)),
+        ...(period === '7d' ? { d7: weeklyByCoinId.get(tAttrs?.coingecko_coin_id ?? iAttrs?.coingecko_coin_id) ?? null } : {}),
         gtScore: gtScore !== null ? Math.round(gtScore) : null,
         isBroken,
         top10Pct: top10Pct !== null ? Math.round(top10Pct) : null,
@@ -453,6 +478,186 @@ export class WalletSources {
         walletState,
       },
       items,
+    };
+  }
+
+  async pnlDays(address: string) {
+    const wallet = canonicalWallet(address);
+    const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
+      networks: 'solana',
+    });
+    const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
+      balancesRes?.data?.attributes?.balances ?? [];
+
+    const mintOf = (asset: (typeof rawBalances)[number]) =>
+      asset.token_type === 'native'
+        ? 'So11111111111111111111111111111111111111112'
+        : (asset.address ?? '');
+
+    const topTokens = rawBalances
+      .map((asset) => ({
+        mint: mintOf(asset),
+        symbol: (asset.symbol ?? '').trim(),
+        imageUrl: asset.image_url ?? null,
+        valueUsd: decimal(asset.value_usd) ?? 0,
+      }))
+      .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+      .sort((a, b) => b.valueUsd - a.valueUsd)
+      .slice(0, 8);
+
+    const dayMs = 86_400_000;
+    const todayEpochDay = Math.floor(Date.now() / dayMs);
+    const epochDays = Array.from({ length: 15 }, (_, i) => todayEpochDay - (14 - i));
+
+    const emptyDays = epochDays.map((ed) => {
+      const d = new Date(ed * dayMs);
+      const label = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
+      return { label, pnlUsd: 0, value: 0 };
+    });
+
+    if (topTokens.length === 0) {
+      return {
+        periodDays: 15,
+        netPnlUsd: 0,
+        winCount: 0,
+        lossCount: 0,
+        streak: 0,
+        bestDayIndex: 1,
+        worstDayIndex: 1,
+        moverSymbol: 'SOL',
+        moverPnlUsd: 0,
+        moverLogo: null,
+        moverDayIndex: 1,
+        days: emptyDays,
+      };
+    }
+
+    const nonStables = topTokens.filter((t) => classifyDnaCategory(t.symbol) !== 'STABLE').slice(0, 5);
+    const multiRes = nonStables.length
+      ? await this.market.get('networks/solana/tokens/multi/' + nonStables.map((t) => t.mint).join(','), {
+          include: 'top_pools',
+        }).catch(() => null)
+      : null;
+
+    const poolIdByMint = new Map<string, string>();
+    const metaByMint = new Map<string, { symbol?: string; imageUrl?: string }>();
+    for (const item of multiRes?.data ?? []) {
+      const addr = item?.attributes?.address;
+      if (typeof addr !== 'string') continue;
+      metaByMint.set(addr, {
+        symbol: typeof item?.attributes?.symbol === 'string' ? item.attributes.symbol.trim() : undefined,
+        imageUrl: typeof item?.attributes?.image_url === 'string' ? item.attributes.image_url : undefined,
+      });
+      const rawPoolId = item?.relationships?.top_pools?.data?.[0]?.id;
+      if (typeof rawPoolId === 'string') {
+        poolIdByMint.set(addr, rawPoolId.replace(/^solana_/, ''));
+      }
+    }
+
+    const ohlcvResults = await Promise.all(
+      nonStables.map(async (token) => {
+        const poolAddr = poolIdByMint.get(token.mint);
+        if (!poolAddr) return { token, candles: [] as number[][] };
+        const res = await this.market
+          .get('networks/solana/pools/' + poolAddr + '/ohlcv/day', { limit: '16' })
+          .catch(() => null);
+        const list = Array.isArray(res?.data?.attributes?.ohlcv_list) ? res.data.attributes.ohlcv_list : [];
+        return { token, candles: list as number[][] };
+      }),
+    );
+
+    const dailyPnl = new Array<number>(15).fill(0);
+    let moverSymbol = (nonStables[0]?.symbol || topTokens[0]?.symbol || 'SOL').toUpperCase();
+    let moverLogo: string | null = nonStables[0]?.imageUrl ?? topTokens[0]?.imageUrl ?? null;
+    let moverPnlUsd = 0;
+    let moverAbsPnl = -1;
+    let moverDayIndex = 15;
+
+    for (const { token, candles } of ohlcvResults) {
+      if (candles.length < 2) continue;
+      const closeByDay = new Map<number, number>();
+      for (const c of candles) {
+        if (!Array.isArray(c) || c.length < 5) continue;
+        const ed = Math.floor(Number(c[0]) / 86400);
+        const close = Number(c[4]);
+        if (Number.isFinite(ed) && Number.isFinite(close) && close > 0) {
+          closeByDay.set(ed, close);
+        }
+      }
+      const meta = metaByMint.get(token.mint);
+      const sym = (token.symbol || meta?.symbol || token.mint.slice(0, 4)).toUpperCase();
+      const logo = meta?.imageUrl ?? token.imageUrl ?? null;
+
+      for (let i = 0; i < epochDays.length; i++) {
+        const ed = epochDays[i];
+        const closeToday = closeByDay.get(ed);
+        const closePrev = closeByDay.get(ed - 1);
+        if (!closeToday || !closePrev || closePrev <= 0) continue;
+        const pct = (closeToday - closePrev) / closePrev;
+        const pnl = token.valueUsd * pct;
+        dailyPnl[i] += pnl;
+        if (Math.abs(pnl) > moverAbsPnl) {
+          moverAbsPnl = Math.abs(pnl);
+          moverSymbol = sym;
+          moverLogo = logo;
+          moverPnlUsd = pnl;
+          moverDayIndex = i + 1;
+        }
+      }
+    }
+
+    const netPnlUsd = dailyPnl.reduce((s, v) => s + v, 0);
+    let winCount = 0;
+    let lossCount = 0;
+    let bestDayIndex = 1;
+    let worstDayIndex = 1;
+    let bestVal = -Infinity;
+    let worstVal = Infinity;
+    let maxAbs = 1;
+    for (let i = 0; i < 15; i++) {
+      const v = dailyPnl[i];
+      if (v > 0.01) winCount++;
+      else if (v < -0.01) lossCount++;
+      if (v > bestVal) {
+        bestVal = v;
+        bestDayIndex = i + 1;
+      }
+      if (v < worstVal) {
+        worstVal = v;
+        worstDayIndex = i + 1;
+      }
+      if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+    }
+
+    let streak = 0;
+    const lastSign = dailyPnl[14] >= 0 ? 1 : -1;
+    for (let i = 14; i >= 0; i--) {
+      if (lastSign > 0 && dailyPnl[i] > 0.01) streak++;
+      else if (lastSign < 0 && dailyPnl[i] < -0.01) streak--;
+      else break;
+    }
+
+    const days = epochDays.map((ed, i) => {
+      const d = new Date(ed * dayMs);
+      const label = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
+      const pnlUsd = Number(dailyPnl[i].toFixed(2));
+      const value = Math.max(-100, Math.min(100, Math.round((dailyPnl[i] / maxAbs) * 100)));
+      return { label, pnlUsd, value };
+    });
+
+    return {
+      periodDays: 15,
+      netPnlUsd: Number(netPnlUsd.toFixed(2)),
+      winCount,
+      lossCount,
+      streak,
+      bestDayIndex,
+      worstDayIndex,
+      moverSymbol,
+      moverPnlUsd: Number(moverPnlUsd.toFixed(2)),
+      moverLogo,
+      moverDayIndex,
+      days,
     };
   }
 }

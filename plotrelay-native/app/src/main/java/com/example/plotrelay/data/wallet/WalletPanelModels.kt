@@ -37,6 +37,7 @@ internal fun String.acceptsWalletSource() =
                 this in pnlScenes ||
                 this in marketGridScenes ||
                 this in walletRichScenes ||
+                this == CONTRACT_PASSPORT_BOARD ||
                 this == "news-flash-v1" ||
                 this == "prism-yield-v1"
 
@@ -102,6 +103,10 @@ internal data class WalletPanelSource(val path: String) {
                                 .orEmpty()
                         val address = chart.optString("portfolioWallet")
                         when {
+                            visualization == PNL_SMOKE_TABLE_WEEKLY ->
+                                address.takeIf(String::isNotBlank)?.let {
+                                    WalletPanelSource("market/wallets/${PanelRepository.encode(it)}/rich?period=7d")
+                                }
                             customMints.isNotEmpty() ->
                                 WalletPanelSource("market/tokens/rich?mints=${PanelRepository.encode(customMints.joinToString(","))}")
                             address.isNotEmpty() ->
@@ -122,6 +127,19 @@ internal data class WalletPanelSource(val path: String) {
                         }
                         val suffix = if (params.isEmpty()) "" else "?" + params.joinToString("&")
                         WalletPanelSource("market/rwa-vault$suffix")
+                    }
+                    ExtendedRiveKind.SECTOR_RACE -> WalletPanelSource("market/sector-race")
+                    ExtendedRiveKind.CONTRACT_PASSPORT -> {
+                        val address = chart.optString("portfolioWallet")
+                        if (address.isNotBlank()) {
+                            WalletPanelSource("market/wallets/${PanelRepository.encode(address)}/protection")
+                        } else null
+                    }
+                    ExtendedRiveKind.PNL_DAYS -> {
+                        val address = chart.optString("portfolioWallet")
+                        if (address.isNotBlank()) {
+                            WalletPanelSource("market/wallets/${PanelRepository.encode(address)}/pnl-days")
+                        } else null
                     }
                 }
             }

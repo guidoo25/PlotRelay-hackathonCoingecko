@@ -123,6 +123,9 @@ internal fun ExtendedRivePanel(
                                         ready.booleans.forEach { (k, v) ->
                                             runCatching { model.getBooleanProperty(k).value = v }
                                         }
+                                        ready.enums.forEach { (k, v) ->
+                                            runCatching { model.getEnumProperty(k).value = v }
+                                        }
                                         ready.colors.forEach { (k, v) ->
                                             runCatching { model.getColorProperty(k).value = v }
                                         }

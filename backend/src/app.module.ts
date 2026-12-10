@@ -8,6 +8,7 @@ import { VisualizationsService } from './visualizations/visualizations.service';
 import { PanelsService } from './panels.service';
 import {Module} from '@nestjs/common';
 import {MarketModule} from './market/market.module';
+import {AiModule} from './ai/ai.module';
 import {PanelsController} from './panels.controller';
 import {CatalogController} from './catalog.controller';
 import { ChallengesController } from './challenges/challenges.controller';
@@ -18,7 +19,7 @@ import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
 import { PaymentGateway } from './payments/payment-gateway';
 @Module({
-  imports: [AuthModule, MarketModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
+  imports: [AuthModule, MarketModule, AiModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
   controllers: [CatalogController, PanelsController, SocialController, ChallengesController, PerksController, PaymentsController],
   providers: [PanelsService, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
 })

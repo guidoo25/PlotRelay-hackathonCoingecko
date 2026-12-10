@@ -470,5 +470,145 @@
     "dataSource": "market/rwa-vault",
     "assetUrl": "https://rives.593ec.net/rwa-vu-console-v1.riv",
     "thumbnailUrl": "visualization-assets/rwa-vu-console-v1.png"
+  },
+  {
+    "id": "contract-breaker-v1",
+    "label": "Disyuntor de Contrato",
+    "labelEn": "Contract Breaker",
+    "engine": "rive",
+    "category": "security",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/contract-breaker-v1.riv",
+    "thumbnailUrl": "visualization-assets/contract-breaker-v1.png"
+  },
+  {
+    "id": "contract-passport-board-v1",
+    "label": "Control de Pasaporte",
+    "labelEn": "Contract Passport Board",
+    "engine": "rive",
+    "category": "security",
+    "dataSource": "market/wallets/:address/protection",
+    "assetUrl": "https://rives.593ec.net/contract-passport-board-v1.riv",
+    "thumbnailUrl": "visualization-assets/contract-passport-board-v1.png"
+  },
+  {
+    "id": "contract-printer-v1",
+    "label": "Impresora de Contrato",
+    "labelEn": "Contract Printer",
+    "engine": "rive",
+    "category": "security",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/contract-printer-v1.riv",
+    "thumbnailUrl": "visualization-assets/contract-printer-v1.png"
+  },
+  {
+    "id": "hot-pools-grill-v1",
+    "label": "Parrilla de Pools",
+    "labelEn": "Hot Pools Grill",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools/hot-marquee",
+    "assetUrl": "https://rives.593ec.net/hot-pools-grill-v1.riv",
+    "thumbnailUrl": "visualization-assets/hot-pools-grill-v1.png"
+  },
+  {
+    "id": "hot-pools-poker-v1",
+    "label": "Mesa Poker de Pools",
+    "labelEn": "Hot Pools Poker",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools/hot-marquee",
+    "assetUrl": "https://rives.593ec.net/hot-pools-poker-v1.riv",
+    "thumbnailUrl": "visualization-assets/hot-pools-poker-v1.png"
+  },
+  {
+    "id": "pnl-smoke-table-v2",
+    "label": "Mesa Lounge PnL 24h",
+    "labelEn": "P&L Smoke Table",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/pnl-smoke-table-v2.riv",
+    "thumbnailUrl": "visualization-assets/pnl-smoke-table-v2.png"
+  },
+  {
+    "id": "pnl-smoke-table-7d-v1",
+    "label": "Mesa Lounge PnL 7 días",
+    "labelEn": "P&L Smoke Table · 7 Days",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/rich?period=7d",
+    "assetUrl": "https://rives.593ec.net/pnl-smoke-table-v2.riv",
+    "thumbnailUrl": "visualization-assets/pnl-smoke-table-v2.png"
+  },
+  {
+    "id": "portfolio-arrivals-v1",
+    "label": "Llegadas de Portafolio",
+    "labelEn": "Portfolio Arrivals",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/portfolio-arrivals-v1.riv",
+    "thumbnailUrl": "visualization-assets/portfolio-arrivals-v1.png"
+  },
+  {
+    "id": "sector-race-v1",
+    "label": "Carrera de Sectores",
+    "labelEn": "Sector Race",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/sector-race",
+    "assetUrl": "https://rives.593ec.net/sector-race-v1.riv",
+    "thumbnailUrl": "visualization-assets/sector-race-v1.png"
+  },
+  {
+    "id": "token-pet-v1",
+    "label": "Mascota de Token",
+    "labelEn": "Token Pet",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/token-pet-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-pet-v1.png"
+  },
+  {
+    "id": "pnl-marina-days-v1",
+    "label": "Marina PnL 15 días",
+    "labelEn": "P&L Marina · 15 Days",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl-days",
+    "assetUrl": "https://rives.593ec.net/pnl-marina-days-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-marina-days-v1.png"
+  },
+  {
+    "id": "pnl-neighborhood-days-v1",
+    "label": "Barrio PnL 15 días",
+    "labelEn": "P&L Neighborhood · 15 Days",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/pnl-days",
+    "assetUrl": "https://rives.593ec.net/pnl-neighborhood-days-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-neighborhood-days-v1.png"
+  },
+  {
+    "id": "pnl-ranch-v1",
+    "label": "Rancho PnL 24h",
+    "labelEn": "P&L Ranch",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/pnl-ranch-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-ranch-v1.png"
+  },
+  {
+    "id": "pnl-sushi-belt-v1",
+    "label": "Cinta Sushi PnL 24h",
+    "labelEn": "P&L Sushi Belt",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/pnl-sushi-belt-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-sushi-belt-v1.png"
   }
 ]

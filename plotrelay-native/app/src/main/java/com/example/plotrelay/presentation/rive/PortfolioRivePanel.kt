@@ -44,17 +44,23 @@ internal fun PortfolioRivePanel(
         }
     var walletError by remember(wallet, id) { mutableStateOf(false) }
     val customKey = customTokens.joinToString(",") { it.optString("symbol") + ":" + it.optString("mint") }
-    val planets by produceState<List<WalletPlanet>?>(null, wallet, id, data, customKey) {
+    val portfolio by produceState<WalletPortfolio?>(null, wallet, id, data, customKey) {
+        value = null
+        walletError = false
         if (customTokens.isNotEmpty()) {
-            val basePlanets = if (wallet.isNotEmpty() && data != null) {
-                runCatching { data.portfolio(wallet, id) }.getOrNull().orEmpty()
-            } else emptyList()
-            value = basePlanets.selectCustomTokens(customTokens, data)
+            val base = if (wallet.isNotEmpty() && data != null) {
+                try {
+                    data.portfolio(wallet, id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            value = WalletPortfolio(base?.planets.orEmpty().selectCustomTokens(customTokens, data), base?.totalUsd)
             return@produceState
         }
         if (wallet.isEmpty() || data == null) return@produceState
-        value = null
-        walletError = false
         try {
             value = data.portfolio(wallet, id)
         } catch (cancelled: CancellationException) {
@@ -63,7 +69,10 @@ internal fun PortfolioRivePanel(
             walletError = true
         }
     }
-    val payload = remember(id, planets, locale) { planets?.let { portfolioMosaicPayload(id, it, locale) } }
+    val planets = portfolio?.planets
+    val payload = remember(id, portfolio, locale) {
+        portfolio?.let { portfolioMosaicPayload(id, it.planets, locale, it.totalUsd) }
+    }
     if (walletError) {
         Text(tr(R.string.wallet_unavailable), modifier)
     } else if (wallet.isNotEmpty() && planets == null) {

@@ -6,7 +6,15 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,10 +28,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,10 +52,21 @@ import kotlinx.coroutines.isActive
 fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
     val chat: AgentChatBloc = viewModel()
     val state by chat.state.collectAsState()
+    val panelState by bloc.state.collectAsState()
     val list = rememberLazyListState()
     var voiceError by remember { mutableStateOf(false) }
     val language = LocalAppLanguage.current
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    val repository = remember(context) { PanelRepository(context) }
+
+    val activeWallet =
+        remember(panelState.previewWallet, panelState.profile, panelState.publicWallet) {
+            panelState.previewWallet?.takeIf { it.isNotBlank() }
+                ?: panelState.profile?.optString("wallet")?.takeIf { it.isNotBlank() }
+                ?: panelState.publicWallet?.optString("wallet_address")?.takeIf { it.isNotBlank() }
+        }
+
     val filePicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let { chat.dispatch(AgentChatEvent.Attach(it)) }
@@ -53,8 +80,9 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                     ?.firstOrNull()
                     ?.let { chat.dispatch(AgentChatEvent.Prompt(it)) }
         }
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) list.animateScrollToItem(state.messages.lastIndex)
+    LaunchedEffect(state.messages.size, state.busy) {
+        val last = if (state.busy) state.messages.size else state.messages.lastIndex
+        if (last >= 0) list.animateScrollToItem(last)
     }
     ModalBottomSheet(
         onDismissRequest = dismiss,
@@ -80,7 +108,7 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                 LanguagePicker(compact = true, contentColor = Violet)
                 IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, tr(R.string.close)) }
             }
-            if (state.messages.isEmpty())
+            if (state.messages.isEmpty() && !state.busy)
                 Column(
                     Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.Center,
@@ -92,6 +120,26 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                         Modifier.padding(vertical = 12.dp),
                         color = Color.Gray,
                     )
+                    val quickLabel =
+                        if (activeWallet != null) tr(R.string.ai_generate_wallet)
+                        else tr(R.string.ai_generate_market)
+                    Button(
+                        onClick = {
+                            chat.dispatch(
+                                AgentChatEvent.GenerateForWallet(
+                                    wallet = activeWallet,
+                                    language = language.tag,
+                                    label = quickLabel,
+                                )
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Violet),
+                        shape = CircleShape,
+                    ) {
+                        Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(quickLabel)
+                    }
                 }
             else
                 LazyColumn(
@@ -113,44 +161,61 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                             }
                         else
                             message.draft?.let { draft ->
+                                val spec = draft.getJSONObject("spec")
+                                val layout = remember(spec) { PanelRepository.layout(spec) }
+                                val mosaicHeight = remember(layout) {
+                                    (PlotRelayMosaicRenderer.blockBottoms(layout).lastOrNull() ?: 276).coerceAtLeast(245)
+                                }
                                 Surface(shape = RoundedCornerShape(20.dp), color = Color.White) {
                                     Column(
                                         Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         Text(
                                             tr(R.string.chat_draft_ready),
                                             fontWeight = FontWeight.Bold,
                                         )
-                                        Text(draft.getString("title"), fontSize = 14.sp)
-                                        Text(
-                                            plural(
-                                                R.plurals.chart_count,
-                                                draft
-                                                    .getJSONObject("spec")
-                                                    .getJSONArray("charts")
-                                                    .length(),
-                                            ),
-                                            fontSize = 12.sp,
-                                            color = Color.Gray,
-                                        )
+                                        Text(draft.optString("title"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        draft.optString("summary").takeIf { it.isNotBlank() }?.let { summary ->
+                                            Text(summary, fontSize = 12.sp, color = Color(0xFF5A5E6B))
+                                        }
+                                        Box(
+                                            Modifier.fillMaxWidth()
+                                                .aspectRatio(
+                                                    PlotRelayMosaicRenderer.MOSAIC_WIDTH.toFloat() / mosaicHeight
+                                                )
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Color(0xFF14161D))
+                                        ) {
+                                            Board(
+                                                spec = spec,
+                                                repository = repository,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                         Button(
                                             onClick = {
                                                 bloc.dispatch(
                                                     PanelEvent.Draft(
-                                                        draft.getJSONObject("spec").copyJson(),
-                                                        draft.getString("title"),
+                                                        spec.copyJson(),
+                                                        draft.optString("title"),
                                                     )
                                                 )
                                                 bloc.dispatch(PanelEvent.Navigate("editor"))
                                                 dismiss()
-                                            }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
                                         ) {
                                             Text(tr(R.string.chat_open_editor))
                                         }
                                     }
                                 }
                             }
+                    }
+                    if (state.busy) {
+                        item {
+                            PlotRelayLogoFillLoader()
+                        }
                     }
                 }
             state.error?.let {
@@ -169,6 +234,11 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                 )
             ChatComposer(
                 state,
+                onSend = {
+                    chat.dispatch(
+                        AgentChatEvent.Send(wallet = activeWallet, language = language.tag)
+                    )
+                },
                 onEvent = chat::dispatch,
                 onAttach = { filePicker.launch(arrayOf("text/plain", "application/json")) },
                 onVoice = {
@@ -187,7 +257,7 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                 },
             )
             Text(
-                tr(R.string.agent_local),
+                tr(R.string.ai_powered_by),
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 fontSize = 10.sp,
                 color = Color.Gray,
@@ -197,8 +267,59 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
 }
 
 @Composable
+private fun PlotRelayLogoFillLoader() {
+    val transition = rememberInfiniteTransition(label = "logo-fill")
+    val progress by transition.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "logo-fill-progress",
+    )
+    val grayscale = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painterResource(R.drawable.plotrelay_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = grayscale,
+                alpha = 0.25f,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Image(
+                painter = painterResource(R.drawable.plotrelay_logo),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().drawWithContent {
+                    val top = size.height * (1f - progress)
+                    clipRect(left = 0f, top = top, right = size.width, bottom = size.height) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+            )
+        }
+        Text(
+            tr(R.string.ai_generating),
+            fontSize = 13.sp,
+            color = Color(0xFF5A5E6B),
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
 private fun ChatComposer(
     state: AgentChatState,
+    onSend: () -> Unit,
     onEvent: (AgentChatEvent) -> Unit,
     onAttach: () -> Unit,
     onVoice: () -> Unit,
@@ -263,7 +384,7 @@ private fun ChatComposer(
                     Icon(Icons.Outlined.Mic, tr(R.string.chat_voice), Modifier.size(20.dp))
                 }
                 FilledIconButton(
-                    onClick = { onEvent(AgentChatEvent.Send) },
+                    onClick = onSend,
                     enabled = !state.busy && state.prompt.isNotBlank(),
                     colors =
                         IconButtonDefaults.filledIconButtonColors(

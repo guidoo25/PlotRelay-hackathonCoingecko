@@ -28,10 +28,20 @@ internal data class WalletPlanet(
     val mint: String? = null,
 )
 
-internal suspend fun WalletSessionData.portfolio(address: String, visualization: String): List<WalletPlanet> {
-    val assets = portfolioAssets(wallet(address), visualization)
-    return assets.toWalletPlanets(this)
+internal data class WalletPortfolio(val planets: List<WalletPlanet>, val totalUsd: Double? = null)
+
+internal suspend fun WalletSessionData.portfolio(address: String, visualization: String): WalletPortfolio {
+    val snapshot = wallet(address)
+    return WalletPortfolio(
+        portfolioAssets(snapshot, visualization).toWalletPlanets(this),
+        assetOrbitTotalUsd(snapshot, visualization),
+    )
 }
+
+internal fun assetOrbitTotalUsd(snapshot: JSONObject, visualization: String): Double? =
+    if (visualization != "orbit-assets-v1") null else snapshot.optJSONArray("balances")?.objects()?.sumOf {
+        it.optDouble("value_usd").takeIf { value -> value.isFinite() && value > 0.0 } ?: 0.0
+    }
 
 internal suspend fun List<JSONObject>.toWalletPlanets(icons: WalletSessionData, allowIconNetwork: Boolean = true) =
     map { asset ->
@@ -58,12 +68,17 @@ internal suspend fun List<WalletPlanet>.selectCustomTokens(
                 if (allowIconNetwork) icons?.icon(token) else null, mint)
     }
 
-internal fun portfolioMosaicPayload(id: String, planets: List<WalletPlanet>, locale: Locale): RiveBindPayload {
+internal fun portfolioMosaicPayload(
+    id: String,
+    planets: List<WalletPlanet>,
+    locale: Locale,
+    totalUsd: Double? = null,
+): RiveBindPayload {
     val strings = mutableMapOf<String, String>()
     val numbers = mutableMapOf<String, Float>()
     val logos = mutableMapOf<String, ByteArray>()
     val colors = mutableMapOf<String, Int>()
-    val total = planets.sumOf { it.value }
+    val total = totalUsd ?: planets.sumOf { it.value }
     strings["totalLabel"] = walletUsd(total, locale, signed = false)
     val count = when (id) {
         "orbit-assets-v1" -> 3

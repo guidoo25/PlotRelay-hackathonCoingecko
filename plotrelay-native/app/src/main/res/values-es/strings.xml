@@ -263,4 +263,8 @@
     <string name="verified_wallet">Wallet verificada</string>
     <string name="own_verified_wallet">Wallet verificada del autor</string>
     <string name="unverified_guest_account">Cuenta de prueba · Wallet sin verificar</string>
+    <string name="ai_generate_wallet">Generar mosaico para mi wallet</string>
+    <string name="ai_generate_market">Generar mosaico de mercado</string>
+    <string name="ai_generating">Analizando wallet y armando tu mosaico…</string>
+    <string name="ai_powered_by">Impulsado por DeepSeek IA + datos en vivo de CoinGecko.</string>
 </resources>

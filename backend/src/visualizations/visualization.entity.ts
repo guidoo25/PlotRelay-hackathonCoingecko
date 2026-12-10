@@ -14,6 +14,9 @@ export class Visualization {
   @Column({ type: 'varchar', length: 32, default: 'rive' })
   engine!: string;
 
+  @Column({ type: 'varchar', length: 32, default: 'wallet' })
+  scope!: string;
+
   @Column({ type: 'varchar', length: 48 })
   category!: string;
 
@@ -25,6 +28,18 @@ export class Visualization {
 
   @Column({ type: 'jsonb', default: () => "'[]'" })
   supportedTokenTypes!: string[];
+
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  supportedSizes!: string[];
+
+  @Column({ type: 'varchar', length: 16, default: '4x2' })
+  recommendedSize!: string;
+
+  @Column({ type: 'int', default: 4 })
+  maxSlots!: number;
+
+  @Column({ type: 'boolean', default: true })
+  aiSelectable!: boolean;
 
   @Column({ type: 'text' })
   purpose!: string;

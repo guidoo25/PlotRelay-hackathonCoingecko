@@ -263,4 +263,8 @@
     <string name="verified_wallet">Verified wallet</string>
     <string name="own_verified_wallet">Verified owner wallet</string>
     <string name="unverified_guest_account">Guest account · Wallet not linked</string>
+    <string name="ai_generate_wallet">Generate mosaic for my wallet</string>
+    <string name="ai_generate_market">Generate market mosaic</string>
+    <string name="ai_generating">Analyzing wallet and building mosaic…</string>
+    <string name="ai_powered_by">Powered by DeepSeek AI + live CoinGecko data.</string>
 </resources>

@@ -108,6 +108,20 @@ private val ARTBOARD_RATIOS =
                 DEPTH_COCKPIT_PANEL to (900f / 490f),
                 RWA_TICKER_RELAY to (900f / 490f),
                 RWA_VU_CONSOLE to (900f / 490f),
+                CONTRACT_BREAKER to (900f / 490f),
+                CONTRACT_PASSPORT_BOARD to (900f / 490f),
+                CONTRACT_PRINTER to (900f / 480f),
+                HOT_POOLS_GRILL to (900f / 490f),
+                HOT_POOLS_POKER to (900f / 490f),
+                PNL_SMOKE_TABLE to (900f / 480f),
+                PNL_SMOKE_TABLE_WEEKLY to (900f / 480f),
+                PNL_MARINA_DAYS to (900f / 490f),
+                PNL_NEIGHBORHOOD_DAYS to (900f / 490f),
+                PNL_RANCH to (900f / 490f),
+                PNL_SUSHI_BELT to (900f / 480f),
+                PORTFOLIO_ARRIVALS to (900f / 490f),
+                SECTOR_RACE to (900f / 480f),
+                TOKEN_PET to (900f / 480f),
         )
 
 internal fun riveFitFor(id: String, widthDp: Float, heightDp: Float): Fit {
@@ -159,6 +173,18 @@ internal fun riveBackgroundColor(id: String): Color =
             DEPTH_COCKPIT_PANEL -> Color(0xFF232931)
             RWA_TICKER_RELAY -> Color(0xFFF4EFE6)
             RWA_VU_CONSOLE -> Color(0xFF1E242B)
+            CONTRACT_BREAKER -> Color(0xFF232931)
+            CONTRACT_PASSPORT_BOARD -> Color(0xFF272F39)
+            CONTRACT_PRINTER -> Color(0xFFF1E3C8)
+            HOT_POOLS_GRILL -> Color(0xFFF4EFE6)
+            HOT_POOLS_POKER -> Color(0xFF4D2E23)
+            PNL_SMOKE_TABLE, PNL_SMOKE_TABLE_WEEKLY -> Color(0xFF232931)
+            PNL_MARINA_DAYS -> Color(0xFF3FB8D9)
+            PNL_NEIGHBORHOOD_DAYS, PNL_RANCH -> Color(0xFF8DC95A)
+            PNL_SUSHI_BELT -> Color(0xFFE8BC85)
+            PORTFOLIO_ARRIVALS -> Color(0xFF26313B)
+            SECTOR_RACE -> Color(0xFF9ED0D2)
+            TOKEN_PET -> Color(0xFFA75D52)
             "wallet-protection-v1" -> Color(0xFF173439)
             "xray-wallet-v1" -> Color(0xFF3E2826)
             WHALE_BRIDGE -> Color(0xFF2A1E36)

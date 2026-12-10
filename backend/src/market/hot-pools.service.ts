@@ -10,7 +10,8 @@ type Resource = {
     image_url?: string;
     pool_created_at?: string;
     reserve_in_usd?: string;
-    volume_usd?: { h1?: string; h6?: string };
+    volume_usd?: { h1?: string; h6?: string; h24?: string };
+    price_change_percentage?: { h24?: string };
   };
   relationships?: { base_token?: { data?: { id: string } } };
 };
@@ -51,14 +52,30 @@ export class HotPoolsService {
       if (reserve === null || reserve < 25_000 || !Number.isFinite(age) || age < 0 || age > 48) return [];
       const h1 = amount(attrs.volume_usd?.h1);
       const h6 = amount(attrs.volume_usd?.h6);
+      const h24 = amount(attrs.volume_usd?.h24);
+      const chg24 = Number(attrs.price_change_percentage?.h24);
       const token = tokens.get(base);
+      const volDisplay = h24 ?? h6;
+      const isPopping = age < 6 || Math.max(h1 ?? 0, h6 ?? 0) > 2 * reserve;
+      const poolState =
+        Number.isFinite(chg24) && chg24 <= -15
+          ? 2
+          : reserve < 50_000
+            ? 2
+            : isPopping
+              ? 0
+              : 1;
       return [{
         poolAddress: attrs.address,
         tokenMint: token?.address ?? base.slice('solana_'.length),
         imageUrl: token?.image_url ?? null,
         symbol: token?.symbol?.trim() || attrs.name?.split(' / ')[0]?.trim() || base.slice(7, 13),
         metric: `${h6 === null ? '—' : money.format(h6)} · ${age < 1 ? '<1' : Math.floor(age)}H`,
-        isPopping: age < 6 || Math.max(h1 ?? 0, h6 ?? 0) > 2 * reserve,
+        volText: volDisplay === null ? '— VOL' : `${money.format(volDisplay)} VOL`,
+        liqText: `LIQ ${money.format(reserve)}`,
+        changeText: Number.isFinite(chg24) ? `${chg24 >= 0 ? '+' : ''}${chg24.toFixed(1)}%` : '—',
+        poolState,
+        isPopping,
         h6VolumeUsd: h6,
       }];
     });

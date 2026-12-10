@@ -31,7 +31,13 @@ sealed interface AgentChatEvent {
 
     data object ToggleSearch : AgentChatEvent
 
-    data object Send : AgentChatEvent
+    data class Send(val wallet: String? = null, val language: String = "es") : AgentChatEvent
+
+    data class GenerateForWallet(
+        val wallet: String?,
+        val language: String,
+        val label: String,
+    ) : AgentChatEvent
 
     data class Attach(val uri: Uri) : AgentChatEvent
 }
@@ -81,57 +87,43 @@ class AgentChatBloc(application: Application) : AndroidViewModel(application) {
                         mutable.update { it.copy(error = e.message) }
                     }
                 }
-            AgentChatEvent.Send -> send()
+            is AgentChatEvent.Send -> send(event.wallet, event.language, null)
+            is AgentChatEvent.GenerateForWallet -> send(event.wallet, event.language, event.label)
         }
     }
 
-    private fun send() {
+    private fun send(wallet: String?, language: String, quickPrompt: String?) {
         val input = mutable.value
-        if (input.busy || input.prompt.isBlank()) return
-        mutable.update { it.copy(busy = true, error = null) }
+        val promptText = (quickPrompt ?: input.prompt).trim()
+        if (input.busy || promptText.isBlank()) return
+        mutable.update {
+            it.copy(
+                prompt = if (quickPrompt == null) "" else it.prompt,
+                busy = true,
+                error = null,
+                messages = it.messages + ChatMessage(prompt = promptText),
+            )
+        }
         viewModelScope.launch {
             try {
-                val draft = PanelRepository.draft(input.prompt)
-                draft.put("title",draft.getString("title").take(120))
-                val charts = draft.getJSONObject("spec").getJSONArray("charts")
-                if (input.deepSearch) {
-                    val ticker =
-                        Regex("\\$?\\b[A-Z][A-Z0-9]{1,9}\\b")
-                            .findAll(input.prompt)
-                            .map { it.value.removePrefix("$") }
-                            .firstOrNull { it !in listOf("USD", "USDC", "DEX", "AI", "IA") }
-                    val result =
-                        repository.json(
-                            "market/search?q=${PanelRepository.encode(ticker ?: input.prompt.trim().take(100))}"
-                        )
-                    val pool =
-                        result
-                            .optJSONArray("data")
-                            ?.optJSONObject(0)
-                            ?.optJSONObject("attributes")
-                            ?.optString("address")
-                    check(!pool.isNullOrBlank()) {
-                        Intl.text(getApplication(), R.string.chat_no_pool)
+                val draft =
+                    runCatching {
+                        val body =
+                            JSONObject().apply {
+                                if (!wallet.isNullOrBlank()) put("wallet", wallet)
+                                put("prompt", promptText.take(1500))
+                                put("language", if (language == "en") "en" else "es")
+                            }
+                        repository.request("ai/mosaic", "POST", body) as JSONObject
+                    }.getOrElse {
+                        PanelRepository.draft(promptText).apply {
+                            put("title", getString("title").take(120))
+                        }
                     }
-                    charts.getJSONObject(0).put("pool", pool)
-                }
-                if (
-                    input.think &&
-                        charts.objects().none { it.optString("metric") == "pool_delta_summary" } &&
-                        charts.length() < 12
-                ) {
-                    charts.put(
-                        charts.getJSONObject(0).copyJson().put("metric", "pool_delta_summary")
-                    )
-                }
                 mutable.update {
                     it.copy(
-                        prompt = "",
                         busy = false,
-                        messages =
-                            it.messages +
-                                ChatMessage(prompt = input.prompt) +
-                                ChatMessage(draft = draft),
+                        messages = it.messages + ChatMessage(draft = draft),
                     )
                 }
             } catch (e: CancellationException) {

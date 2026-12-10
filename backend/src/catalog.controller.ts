@@ -51,8 +51,19 @@ export class CatalogController {
     @Query('walletType') walletType?: string,
     @Query('tokenType') tokenType?: string,
     @Query('category') category?: string,
+    @Query('scope') scope?: string,
+    @Query('size') size?: string,
+    @Query('aiSelectable') aiSelectable?: string,
     @Query('inAppEditor') inAppEditor?: string,
   ) {
-    return this.visualizationsService.listContext({ walletType, tokenType, category, inAppEditor });
+    return this.visualizationsService.listContext({
+      walletType,
+      tokenType,
+      category,
+      scope,
+      size,
+      aiSelectable,
+      inAppEditor,
+    });
   }
 }
