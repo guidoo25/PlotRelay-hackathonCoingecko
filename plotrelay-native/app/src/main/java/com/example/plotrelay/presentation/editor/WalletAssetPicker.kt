@@ -6,8 +6,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
 internal fun JSONObject.walletAssetMint(): String? {
@@ -23,7 +27,14 @@ internal fun JSONObject.useWalletAsset(asset: JSONObject) {
     put("tokenMint", mint)
     put("tokenSymbol", asset.optString("symbol").take(24))
     put("metric", "base_token_price_usd")
-    remove("visualization")
+    val price = asset.optDouble("price_usd", 0.0)
+    if (price.isFinite() && price > 0.0) {
+        put("entryPriceUsd", price)
+        put("createdAtMs", System.currentTimeMillis())
+    }
+    if (optString("visualization").acceptsWalletSource()) {
+        remove("visualization")
+    }
     remove("portfolioWallet")
 }
 
@@ -66,28 +77,45 @@ internal fun WalletAssetPicker(
             }
     val address = wallet.optString("wallet_address")
     val label = tr(R.string.wallet_choose_asset)
-    AlertDialog(
+    BlackDialog(
             onDismissRequest = dismiss,
-            title = { Text(label) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    item { Text(address.take(6) + "…" + address.takeLast(6)) }
-                    if (assets.isEmpty()) item { Text(tr(R.string.wallet_empty)) }
-                    items(assets) { asset ->
-                        TextButton(
-                                onClick = { select(asset) },
-                                modifier = Modifier.fillMaxWidth()
+            title = label,
+            subtitle = address.take(6) + "…" + address.takeLast(6),
+    ) {
+        BlackModalCard {
+            LazyColumn(
+                Modifier.heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (assets.isEmpty()) {
+                    item { Text(tr(R.string.wallet_empty), color = BlackMuted, fontSize = 13.sp) }
+                }
+                items(assets) { asset ->
+                    Surface(
+                        onClick = { select(asset) },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        color = BlackButtonBg,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BlackBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             WalletTokenIcon(data, asset)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                    asset.optString("symbol") + " · " + asset.optString("name"),
-                                    Modifier.weight(1f)
+                                asset.optString("symbol") + " · " + asset.optString("name"),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = dismiss) { Text(tr(R.string.close)) } },
-    )
+            }
+        }
+        BlackSecondaryButton(text = tr(R.string.close), onClick = dismiss)
+    }
 }

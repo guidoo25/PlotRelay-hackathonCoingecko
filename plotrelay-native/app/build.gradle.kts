@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 val riveAssetsBaseUrl = providers.gradleProperty("riveAssetsBaseUrl")
@@ -27,7 +28,7 @@ android {
     namespace = "com.example.plotrelay"
     compileSdk = 36
     defaultConfig {
-        applicationId = "xyz.plotrelay.nativeapp"
+        applicationId = "com.plotrelay.guido"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -63,6 +64,8 @@ dependencies {
     implementation("app.rive:rive-android:11.17.1")
     implementation("com.solanamobile:mobile-wallet-adapter-clientlib-ktx:2.0.7")
     implementation("io.github.funkatronics:multimult:0.2.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
+    implementation("com.google.firebase:firebase-messaging")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     debugImplementation("androidx.compose.ui:ui-tooling")

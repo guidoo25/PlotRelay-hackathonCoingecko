@@ -91,6 +91,8 @@ internal object WidgetVisualizations {
                 HOLDERS_STADIUM -> 0xFFC9CDD2.toInt()
                 TOKEN_PET -> 0xFFA75D52.toInt()
                 TOKEN_LIQUIDITY_DIVER -> 0xFF167589.toInt()
+                PRICE_TARGET_ASCENT -> 0xFFF3CA9E.toInt()
+                PRICE_TARGET_DARKROOM -> 0xFF513958.toInt()
                 "wallet-protection-v1" -> 0xFF173439.toInt()
                 "xray-wallet-v1" -> 0xFF3E2826.toInt()
                 PNL_HARVEST -> 0xFFFAF7FD.toInt()

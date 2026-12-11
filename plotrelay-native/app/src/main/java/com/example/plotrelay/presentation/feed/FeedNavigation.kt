@@ -19,7 +19,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
@@ -46,10 +48,13 @@ internal fun FloatingNavigation(
     bloc: PanelBloc,
     modifier: Modifier = Modifier,
     onAgent: () -> Unit = {},
+    onEditProfile: () -> Unit = {},
 ) {
     var createExpanded by remember { mutableStateOf(false) }
+    var profileExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(state.route) {
         createExpanded = false
+        profileExpanded = false
     }
 
     val boltScale by animateFloatAsState(
@@ -68,6 +73,80 @@ internal fun FloatingNavigation(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        AnimatedVisibility(
+            visible = profileExpanded && state.route != "editor",
+            enter = fadeIn(tween(160)) +
+                slideInVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetY = { it / 2 },
+                ) +
+                scaleIn(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialScale = 0.88f,
+                ),
+            exit = fadeOut(tween(120)) +
+                slideOutVertically(
+                    animationSpec = tween(120),
+                    targetOffsetY = { it / 2 },
+                ) +
+                scaleOut(
+                    animationSpec = tween(120),
+                    targetScale = 0.9f,
+                ),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = PillSurface,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.11f)),
+                shadowElevation = 12.dp,
+                modifier = Modifier.widthIn(min = 190.dp, max = 230.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    ProfileMenuRow(
+                        icon = Icons.Outlined.Person,
+                        label = tr(R.string.my_profile),
+                        tint = Color.White,
+                        onClick = {
+                            profileExpanded = false
+                            bloc.dispatch(PanelEvent.Load("profile"))
+                        },
+                    )
+                    ProfileMenuRow(
+                        icon = Icons.Outlined.AccountBalanceWallet,
+                        label = tr(R.string.my_wallet),
+                        tint = Color.White,
+                        onClick = {
+                            profileExpanded = false
+                            bloc.dispatch(PanelEvent.Navigate("wallet"))
+                        },
+                    )
+                    if (state.profile != null) {
+                        ProfileMenuRow(
+                            icon = Icons.Outlined.Edit,
+                            label = tr(R.string.edit_profile),
+                            tint = Color.White,
+                            onClick = {
+                                profileExpanded = false
+                                onEditProfile()
+                            },
+                        )
+                        ProfileMenuRow(
+                            icon = Icons.AutoMirrored.Outlined.Logout,
+                            label = tr(R.string.sign_out),
+                            tint = Color(0xFFFF6B6B),
+                            onClick = {
+                                profileExpanded = false
+                                bloc.dispatch(PanelEvent.Logout)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
         AnimatedVisibility(
             visible = createExpanded && state.route != "editor",
             enter = fadeIn(tween(160)) +
@@ -175,6 +254,7 @@ internal fun FloatingNavigation(
                             selected = state.tab == "home" && state.route == "home",
                             onClick = {
                                 createExpanded = false
+                                profileExpanded = false
                                 bloc.dispatch(PanelEvent.Load("home"))
                             },
                         )
@@ -184,6 +264,7 @@ internal fun FloatingNavigation(
                             selected = state.tab == "saved" && state.route == "saved",
                             onClick = {
                                 createExpanded = false
+                                profileExpanded = false
                                 bloc.dispatch(PanelEvent.Load("saved"))
                             },
                         )
@@ -194,7 +275,10 @@ internal fun FloatingNavigation(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                ) { createExpanded = !createExpanded },
+                                ) {
+                                    profileExpanded = false
+                                    createExpanded = !createExpanded
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -212,7 +296,7 @@ internal fun FloatingNavigation(
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .then(
-                                    if (state.route == "profile") {
+                                    if (state.route == "profile" || profileExpanded) {
                                         Modifier.border(1.5.dp, Color.White, CircleShape)
                                     } else {
                                         Modifier
@@ -220,7 +304,7 @@ internal fun FloatingNavigation(
                                 )
                                 .clickable {
                                     createExpanded = false
-                                    bloc.dispatch(PanelEvent.Load("profile"))
+                                    profileExpanded = !profileExpanded
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -286,5 +370,37 @@ private fun CreateModeIconButton(
                 modifier = Modifier.size(22.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileMenuRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 13.5.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }

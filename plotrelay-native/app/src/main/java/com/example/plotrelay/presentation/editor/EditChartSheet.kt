@@ -70,7 +70,56 @@ internal fun EditChartSheet(
                         it.getJSONObject(editField).put("chartType", "bars")
                 }
             }
-            if (chart.optString("visualization", "classic") == "classic") {
+            val activeViz = chart.optString("visualization", "classic")
+            if (activeViz == PRICE_TARGET_ASCENT || activeViz == PRICE_TARGET_DARKROOM) {
+                val currentTarget = chart.optDouble("targetPct", 10.0)
+                val currentDays = chart.optInt("targetDays", 7)
+                Text(
+                    "Target %",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5.0, 10.0, 25.0, 50.0).forEach { pct ->
+                        FilterChip(
+                            selected = currentTarget == pct,
+                            onClick = {
+                                changeCell { cell ->
+                                    cell.getJSONObject(editField).apply {
+                                        put("targetPct", pct)
+                                        if (!has("createdAtMs")) put("createdAtMs", System.currentTimeMillis())
+                                    }
+                                }
+                            },
+                            label = { Text("+${pct.toInt()}%") },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Text(
+                    "Timeframe",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.72f),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 3, 7, 14).forEach { days ->
+                        FilterChip(
+                            selected = currentDays == days,
+                            onClick = {
+                                changeCell { cell ->
+                                    cell.getJSONObject(editField).apply {
+                                        put("targetDays", days)
+                                        put("createdAtMs", System.currentTimeMillis())
+                                    }
+                                }
+                            },
+                            label = { Text("${days}D") },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (activeViz == "classic") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     for ((type, label, icon) in listOf(
                         Triple("line", R.string.mosaic_type_line, Icons.Outlined.ShowChart),

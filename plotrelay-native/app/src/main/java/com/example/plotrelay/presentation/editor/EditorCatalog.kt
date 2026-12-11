@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -17,18 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.rive.Artboard
-import app.rive.RiveFile
-import app.rive.RiveFileSource
-import app.rive.SoftwareRenderBuffer
-import app.rive.StateMachine
-import app.rive.ViewModelInstance
-import app.rive.ViewModelSource
-import app.rive.core.CommandQueue
 import java.io.File
-import java.io.FileOutputStream
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,62 +39,65 @@ internal fun CatalogSheet(
         loading = false
     }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
-        Column(
+        LazyColumn(
             Modifier.padding(20.dp)
                 .heightIn(max = 500.dp)
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
         ) {
-            Text(
-                when (kind) {
-                    "textures" -> tr(R.string.textures)
-                    "chart-effects" -> tr(R.string.chart_effects)
-                    "visualizations" -> tr(R.string.visualizations_catalog)
-                    else -> tr(R.string.stickers)
-                },
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            error?.let { Text(it) }
-            if (kind == "visualizations") {
-                val vizFilters = listOf(
-                    "all" to "Todo",
-                    "portfolio" to "Portafolio",
-                    "pnl" to "PnL",
-                    "order_flow" to "Order Flow",
-                    "rwa" to "RWA",
-                    "security" to "Seguridad",
-                    "token_pulse" to "Pulso",
-                    "discovery" to "Pools",
-                    "news" to "Noticias",
-                    "clock" to "Reloj",
-                    "chart" to "Clásico",
+            item {
+                Text(
+                    when (kind) {
+                        "textures" -> tr(R.string.textures)
+                        "chart-effects" -> tr(R.string.chart_effects)
+                        "visualizations" -> tr(R.string.visualizations_catalog)
+                        else -> tr(R.string.stickers)
+                    },
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
                 )
-                Row(
-                    Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    vizFilters.forEach { (key, label) ->
-                        FilterChip(
-                            selected = category == key,
-                            onClick = { category = key },
-                            label = { Text(label) },
-                        )
+                error?.let { Text(it) }
+                if (kind == "visualizations") {
+                    val vizFilters = listOf(
+                        "all" to R.string.visualization_filter_all,
+                        "portfolio" to R.string.visualization_filter_portfolio,
+                        "pnl" to R.string.visualization_filter_pnl,
+                        "order_flow" to R.string.visualization_filter_order_flow,
+                        "rwa" to R.string.visualization_filter_rwa,
+                        "security" to R.string.visualization_filter_security,
+                        "token_pulse" to R.string.visualization_filter_token_pulse,
+                        "discovery" to R.string.visualization_filter_discovery,
+                        "liquidity" to R.string.visualization_filter_liquidity,
+                        "market" to R.string.visualization_filter_market,
+                        "news" to R.string.visualization_filter_news,
+                        "clock" to R.string.visualization_filter_clock,
+                        "chart" to R.string.visualization_filter_chart,
+                    )
+                    Row(
+                        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        vizFilters.forEach { (key, labelRes) ->
+                            FilterChip(
+                                selected = category == key,
+                                onClick = { category = key },
+                                label = { Text(tr(labelRes)) },
+                            )
+                        }
                     }
-                }
-            } else if (kind == "stickers")
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("all", "bullish", "bearish", "people", "effects").forEach { key ->
-                        FilterChip(
-                            selected = category == key,
-                            onClick = { category = key },
-                            label = { Text(categoryLabel(key)) },
-                        )
+                } else if (kind == "stickers")
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("all", "bullish", "bearish", "people", "effects").forEach { key ->
+                            FilterChip(
+                                selected = category == key,
+                                onClick = { category = key },
+                                label = { Text(categoryLabel(key)) },
+                            )
+                        }
                     }
-                }
+            }
             val filtered =
                 rows.filter { item ->
                     category == "all" ||
@@ -121,10 +115,13 @@ internal fun CatalogSheet(
                                     "biden-v1",
                                 ))
                 }
-            if (loading) Text(tr(R.string.catalog_loading), Modifier.padding(vertical = 16.dp))
-            else if (filtered.isEmpty() && error == null) Text(tr(R.string.catalog_empty))
+            if (loading) {
+                item { Text(tr(R.string.catalog_loading), Modifier.padding(vertical = 16.dp)) }
+            } else if (filtered.isEmpty() && error == null) {
+                item { Text(tr(R.string.catalog_empty)) }
+            }
             val columns = if (kind == "visualizations") 2 else 3
-            filtered.chunked(columns).forEach { group ->
+            items(filtered.chunked(columns)) { group ->
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -161,48 +158,33 @@ internal fun CatalogSheet(
 internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val itemId = item.optString("id")
-    val bitmap by
-        produceState<Bitmap?>(null, itemId) {
-            value =
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching {
-                            val assetName =
-                                item
-                                    .optString(
-                                        if (kind == "visualizations") "thumbnailUrl" else "assetUrl"
-                                    )
-                                    .substringAfterLast('/')
-                                    .ifBlank { "$itemId.png" }
-                            val bundled =
-                                runCatching {
-                                        context.assets
-                                            .open(assetName)
-                                            .use(BitmapFactory::decodeStream)
-                                    }
-                                    .getOrNull()
-                            bundled
-                                ?: runCatching {
-                                        java.net
-                                            .URL(
-                                                java.net.URL(repository.base.trimEnd('/') + "/"),
-                                                item.getString("thumbnailUrl"),
-                                            )
-                                            .openConnection()
-                                            .apply {
-                                                connectTimeout = 8000
-                                                readTimeout = 8000
-                                            }
-                                            .getInputStream()
-                                            .use(BitmapFactory::decodeStream)
-                                    }
-                                    .getOrNull()
-                                ?: if (kind == "visualizations" && item.optString("engine") == "rive") {
-                                    renderCatalogRiveThumbnail(context, itemId)
-                                } else null
+    val thumbnailUrl = item.optString("thumbnailUrl")
+    val bundledUrl = if (kind == "visualizations") thumbnailUrl else item.optString("assetUrl")
+    val bitmap by produceState<Bitmap?>(null, itemId, bundledUrl, thumbnailUrl) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val assetName = bundledUrl.substringAfterLast('/').ifBlank { "$itemId.png" }
+            val bundled = runCatching {
+                context.assets.open(assetName).use(BitmapFactory::decodeStream)
+            }.getOrNull()
+            bundled ?: runCatching {
+                val cacheName = "$itemId.png"
+                val cached = if (kind == "visualizations" && File(cacheName).name == cacheName) {
+                    BitmapFactory.decodeFile(File(context.cacheDir, "catalog_thumbs/$cacheName").path)
+                } else null
+
+                cached ?: thumbnailUrl.takeIf { it.isNotBlank() }?.let { path ->
+                    java.net.URL(java.net.URL(repository.base.trimEnd('/') + "/"), path)
+                        .openConnection()
+                        .apply {
+                            connectTimeout = 8000
+                            readTimeout = 8000
                         }
-                        .getOrNull()
+                        .getInputStream()
+                        .use(BitmapFactory::decodeStream)
                 }
+            }.getOrNull()
         }
+    }
     val image = bitmap
     if (image != null) {
         Image(
@@ -255,54 +237,6 @@ internal fun catalogLabel(item: JSONObject): String {
         ?: if (LocalAppLanguage.current == AppLanguage.English)
             item.optString("labelEn", item.optString("label", item.optString("id")))
         else item.optString("label", item.optString("id"))
-}
-
-@Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
-private suspend fun renderCatalogRiveThumbnail(context: android.content.Context, id: String): Bitmap? {
-    val cacheDir = File(context.cacheDir, "catalog_thumbs").apply { mkdirs() }
-    val cachedFile = File(cacheDir, "$id.png")
-    if (cachedFile.exists() && cachedFile.length() > 0L) {
-        BitmapFactory.decodeFile(cachedFile.absolutePath)?.let { return it }
-    }
-    val bytes = RiveAssets.load(context, id) ?: return null
-    val rendered =
-        withTimeout(4_000) {
-            val worker = CommandQueue()
-            try {
-                RiveFile.load(RiveFileSource.Bytes(bytes), worker).use { file ->
-                    val artboard =
-                        runCatching { Artboard.create(file, "Card_2x1") }.getOrNull()
-                            ?: runCatching { Artboard.create(file, "Card_4x2") }.getOrNull()
-                            ?: Artboard.create(file)
-                    artboard.use { ab ->
-                        StateMachine.create(ab).use { sm ->
-                            runCatching {
-                                ViewModelInstance.create(
-                                    file,
-                                    ViewModelSource.DefaultForArtboard(ab).defaultInstance(),
-                                )
-                            }.getOrNull()?.use { model ->
-                                sm.bindViewModels(model, emptyMap())
-                            }
-                            sm.advance(0.milliseconds)
-                            val w = 440
-                            val h = 235
-                            SoftwareRenderBuffer(w, h, worker).use { buffer ->
-                                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                                    buffer.renderInto(it, ab, sm)
-                                }
-                            }
-                        }
-                    }
-                }
-            } finally {
-                worker.release("catalog thumb")
-            }
-        }
-    runCatching {
-        FileOutputStream(cachedFile).use { rendered.compress(Bitmap.CompressFormat.PNG, 90, it) }
-    }
-    return rendered
 }
 
 @Composable

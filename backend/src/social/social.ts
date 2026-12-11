@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { WalletAuth } from '../auth/wallet';
 import { PanelsService } from '../panels.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const AVATAR_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/;
 
@@ -129,7 +130,12 @@ export class SocialService {
 }
 @Controller()
 export class SocialController {
-  constructor(private readonly social: SocialService, private readonly auth: WalletAuth, private readonly panels: PanelsService) {}
+  constructor(
+    private readonly social: SocialService,
+    private readonly auth: WalletAuth,
+    private readonly panels: PanelsService,
+    private readonly notifications: NotificationsService,
+  ) {}
   @Get('feed') async feed(@Query() query: Browse,@Headers('authorization') header?: string) {
     const actor = (query.scope && query.scope !== 'all')
       ? await this.auth.owner(header)
@@ -208,9 +214,18 @@ export class SocialController {
   }
   @Post('dashboards/:id/comments') async comment(@Param('id',ParseUUIDPipe) id:string,@Body() input:CommentInput,@Headers('authorization') h:string) {
     const actor=await this.auth.owner(h);
-    await this.panels.read(id);
+    const panel=await this.panels.read(id);
     const [inserted]=await this.social.db.query('INSERT INTO panel_comment(panel,actor,body) VALUES ($1,$2,$3) RETURNING id',[id,actor,input.body]);
     const [comment]=await this.social.db.query('SELECT c.*,p.name,p.avatar_url AS "avatarUrl",(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
+    if (panel?.ownerHash && panel.ownerHash !== actor) {
+      const commenter = comment?.name || 'Plotter';
+      void this.notifications.sendToProfile(
+        panel.ownerHash,
+        `${commenter} commented on ${panel.title}`,
+        input.body.slice(0, 140),
+        { panelId: id, type: 'comment' },
+      ).catch(() => undefined);
+    }
     return comment;
   }
 }

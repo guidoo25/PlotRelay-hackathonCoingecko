@@ -1,6 +1,5 @@
 package com.example.plotrelay
 
-import android.animation.ValueAnimator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,33 +40,45 @@ internal fun ExtendedRivePanel(
     val spec = extendedRiveScenes.getValue(id)
     val source = WalletPanelSource.from(chart)
     val customKey = chart.optJSONArray("customTokens")?.toString().orEmpty()
-    var failure by remember(id, source, customKey) { mutableStateOf(false) }
+    var bytesFailure by remember(id) { mutableStateOf(false) }
+    var payloadFailure by remember(id, source, customKey) { mutableStateOf(false) }
 
     val bytes by
         produceState<ByteArray?>(null, id) {
+            bytesFailure = false
             value = RiveAssets.load(context, id)
-            if (value == null) failure = true
+            if (value == null) {
+                delay(1500)
+                value = RiveAssets.load(context, id)
+            }
+            bytesFailure = value == null
         }
 
     val refresh = id.usesWhaleLayout() && playing
     val payload by
         produceState<RiveBindPayload?>(null, id, source, customKey, repository, locale, refresh) {
             value = null
-            failure = false
+            payloadFailure = false
             if (source == null) return@produceState
+            var attempts = 0
             do {
                 try {
                     val snapshot = repository.walletData.panelSource(source)
-                    val next = buildExtendedRivePayload(id, snapshot, repository.walletData, locale)
+                    val next = buildExtendedRivePayload(id, snapshot, repository.walletData, locale, chart = chart)
                     if (next != null) value = next
-                    failure = value == null
+                    payloadFailure = value == null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    failure = value == null
+                    payloadFailure = value == null
+                }
+                if (payloadFailure && attempts < 2) {
+                    attempts += 1
+                    delay(1500L * attempts)
+                    continue
                 }
                 if (refresh) delay(60_000)
-            } while (refresh)
+            } while (refresh || (payloadFailure && attempts < 2))
         }
 
     BoxWithConstraints(
@@ -87,18 +98,19 @@ internal fun ExtendedRivePanel(
                     color = Color(0xFFE5E0F5),
                     textAlign = TextAlign.Center,
                 )
-            failure ->
+            bytesFailure || payloadFailure ->
                 Text(
                     tr(R.string.balance_load_error),
                     color = Color(0xFF6A607E),
                     textAlign = TextAlign.Center,
                 )
             loaded == null || ready == null ->
-                CircularProgressIndicator(Modifier.size(22.dp), color = Violet)
+                PlotRelayLogoLoader(size = 26.dp)
             else ->
                 key(id, source, customKey, ready, whaleLayout) {
                     var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }
-                    RiveAmbientMotion(riveView, id, playing)
+                    val animate by rememberRivePlayback(riveView, id, playing)
+                    RiveAmbientMotion(riveView, id, animate)
                     AndroidView(
                         factory = { ctx ->
                             RiveAnimationView(ctx).apply {
@@ -144,14 +156,17 @@ internal fun ExtendedRivePanel(
                                             }
                                         }
                                     }
-                                }.onFailure { failure = true }
+                                }.onFailure { bytesFailure = true }
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        onRelease = { it.stop() },
+                        onRelease = {
+                            it.stop()
+                            it.reset()
+                        },
                         update = { view ->
                             view.fit = adaptiveFit
-                            if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
+                            if (animate) view.play()
                             else view.pause()
                         },
                     )

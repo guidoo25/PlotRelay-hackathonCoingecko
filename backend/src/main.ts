@@ -12,6 +12,25 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.setGlobalPrefix('api');
+  // Landing page: served before helmet so Rive's WebAssembly runtime is allowed by its own CSP.
+  app.use('/', express.static(join(__dirname, '../landing'), {
+    index: 'index.html',
+    maxAge: '5m',
+    setHeaders: res => {
+      res.setHeader('Content-Security-Policy', [
+        "default-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+      ].join('; '));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  }));
   app.use(helmet());
   app.use(apiProtectionMiddleware);
   app.use((_req: Request, res: Response, next: NextFunction) => {

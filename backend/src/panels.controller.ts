@@ -2,9 +2,14 @@ import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, Put } from 
 import { PanelsService } from './panels.service';
 import { WalletAuth } from './auth/wallet';
 import { LayoutInput, SavePanel } from './panel.dto';
+import { NotificationsService } from './notifications/notifications.service';
 @Controller()
 export class PanelsController {
-  constructor(private readonly panels: PanelsService, private readonly auth: WalletAuth) { }
+  constructor(
+    private readonly panels: PanelsService,
+    private readonly auth: WalletAuth,
+    private readonly notifications: NotificationsService,
+  ) { }
 
   @Post('dashboards')
   async create(@Body() input: SavePanel, @Headers('authorization') auth?: string) {
@@ -33,7 +38,13 @@ export class PanelsController {
 
   @Post('dashboards/:id/publish')
   async publish(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') auth?: string) {
-    return this.panels.publish(id, await this.auth.owner(auth));
+    const published = await this.panels.publish(id, await this.auth.owner(auth));
+    void this.notifications.sendToAll(
+      'New panel published on PlotRelay',
+      published?.title || 'Check out the latest Solana mosaic in Community',
+      { panelId: id, type: 'panel' },
+    ).catch(() => undefined);
+    return published;
   }
 
   @Post('dashboards/:id/remix')

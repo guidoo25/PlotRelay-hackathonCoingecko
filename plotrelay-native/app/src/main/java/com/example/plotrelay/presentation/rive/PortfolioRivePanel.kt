@@ -76,7 +76,7 @@ internal fun PortfolioRivePanel(
     if (walletError) {
         Text(tr(R.string.wallet_unavailable), modifier)
     } else if (wallet.isNotEmpty() && planets == null) {
-        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(modifier, contentAlignment = Alignment.Center) { PlotRelayLogoLoader() }
     } else if (wallet.isNotEmpty() && planets?.isEmpty() == true) {
         Text(tr(R.string.wallet_empty), modifier)
     } else if (failure) {

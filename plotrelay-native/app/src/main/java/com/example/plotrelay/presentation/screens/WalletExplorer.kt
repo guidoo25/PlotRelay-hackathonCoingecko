@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
 import java.util.Currency
 import kotlinx.coroutines.CancellationException
@@ -280,16 +281,22 @@ private fun WalletAssetChart(
             emptyList()
         }
     }
-    AlertDialog(
+    BlackDialog(
         onDismissRequest = dismiss,
-        title = { Text(asset.optString("symbol")) },
-        text = {
+        title = asset.optString("symbol"),
+        subtitle = asset.optString("name").takeIf { it.isNotBlank() },
+    ) {
+        BlackModalCard {
             val series = prices
             when {
-                series == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                series.size < 2 -> Text(tr(R.string.wallet_no_chart))
+                series == null -> LinearProgressIndicator(
+                    Modifier.fillMaxWidth(),
+                    color = Lime,
+                    trackColor = BlackBorder,
+                )
+                series.size < 2 -> Text(tr(R.string.wallet_no_chart), color = BlackMuted, fontSize = 13.sp)
                 else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(tr(R.string.wallet_prices))
+                    Text(tr(R.string.wallet_prices), color = BlackMuted, fontSize = 12.5.sp)
                     Canvas(Modifier.fillMaxWidth().height(120.dp)) {
                         val low = series.min()
                         val range = series.max() - low
@@ -301,19 +308,28 @@ private fun WalletAssetChart(
                             point(0).let { moveTo(it.x, it.y) }
                             for (index in 1..series.lastIndex) point(index).let { lineTo(it.x, it.y) }
                         }
-                        drawPath(line, Violet, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        drawPath(line, Lime, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                     }
                 }
             }
-        },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                if (mint.isNotEmpty()) TextButton(onClick = { dismiss(); createPanel(asset) }) {
-                    Text(tr(R.string.wallet_create_panel))
-                }
-                TextButton(onClick = openTrade) { Text(tr(R.string.trade_open)) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (mint.isNotEmpty()) {
+                BlackRobustButton(
+                    text = tr(R.string.wallet_create_panel),
+                    containerColor = Color.White,
+                    contentColor = Ink,
+                    onClick = { dismiss(); createPanel(asset) },
+                )
             }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text(tr(R.string.close)) } },
-    )
+            BlackRobustButton(
+                text = tr(R.string.trade_open),
+                onClick = openTrade,
+            )
+            BlackSecondaryButton(
+                text = tr(R.string.close),
+                onClick = dismiss,
+            )
+        }
+    }
 }

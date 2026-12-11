@@ -47,6 +47,7 @@ internal class WalletSessionData(private val repository: PanelRepository) {
     suspend fun panelSource(source: WalletPanelSource): JSONObject {
         val passthrough =
             source.path.endsWith("/pnl") ||
+                source.path.endsWith("/pnl-days") ||
                 source.path.endsWith("/staking") ||
                 source.path.endsWith("/order-flow") ||
                 source.path.endsWith("/whale-lake") ||
@@ -56,9 +57,13 @@ internal class WalletSessionData(private val repository: PanelRepository) {
                 source.path.startsWith("market/tokens/") ||
                 source.path.startsWith("market/news-flash") ||
                 source.path.startsWith("market/opportunities?") ||
+                source.path.startsWith("market/rwa-vault") ||
                 source.path == "market/pools/hot-marquee" ||
                 source.path == "market/pools/buy-radar" ||
-                source.path == "market/rwas"
+                source.path == "market/rwas" ||
+                source.path == "market/launchyard" ||
+                source.path == "market/departure-board" ||
+                source.path == "market/sector-race"
         if (!passthrough) {
             return wallet(android.net.Uri.decode(source.path.substringAfterLast('/')))
         }

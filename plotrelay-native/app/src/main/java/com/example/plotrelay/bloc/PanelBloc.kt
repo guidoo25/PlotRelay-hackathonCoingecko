@@ -104,6 +104,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                     mutable.value = PanelState()
                 } else {
                     mutable.value = PanelState(profile = me, demo = false, tab = "home", route = "home")
+                    FcmTokenSync.registerCurrent(repository)
                     load("home", "")
                     preloadWallet(me.optString("wallet"), expectedDemo = false)
                 }
@@ -142,6 +143,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         demoSavedPosts.clear()
         demoPublishedPosts.clear()
         mutable.value = PanelState(profile = profile, demo = false, offlineDemo = false, previewWallet = null, tab = "home", route = "home")
+        FcmTokenSync.registerCurrent(repository)
         load("home", "")
         preloadWallet(profile.optString("wallet"), expectedDemo = false)
     }
@@ -194,6 +196,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 tab = "home",
                 route = "home",
             )
+        if (!offlineDemo) FcmTokenSync.registerCurrent(repository)
         load("home", "")
         if (wallet != null) preloadWallet(wallet, expectedDemo = true)
     }

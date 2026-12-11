@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "61868230311",
+    "project_id": "plotrelay-7ead7",
+    "storage_bucket": "plotrelay-7ead7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:61868230311:android:b3417d45468702b25bbd82",
+        "android_client_info": {
+          "package_name": "com.plotrelay.guido"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDHibi1zzxSMwSuvQdydYeJ_0I8o-Io6AQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

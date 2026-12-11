@@ -97,16 +97,25 @@ internal fun panelMatchesAuthorWallet(spec: JSONObject, authorWallet: String): B
 @Composable
 internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
     val context = LocalContext.current
+    val postId = post.optString("id")
     val spec = post.optJSONObject("spec") ?: PanelRepository.starter()
-    val charts = spec.optJSONArray("charts")?.objects().orEmpty()
     val mosaic = spec.optJSONArray("blocks")?.takeIf { it.length() > 0 }
+    val rawCharts = spec.optJSONArray("charts")?.objects().orEmpty()
+    val charts =
+        remember(spec.toString()) {
+            if (rawCharts.isNotEmpty()) rawCharts
+            else mosaic?.objects()?.flatMap { block ->
+                block.optJSONArray("cells")?.objects().orEmpty().mapNotNull { it.optJSONObject("chart") }
+            }.orEmpty()
+        }
+    val showCarousel = mosaic == null
     val mosaicHeight = mosaic?.let { PlotRelayMosaicRenderer.blockBottoms(it).lastOrNull() }
     val mediaSize =
-        if (mosaic != null && mosaicHeight != null &&
+        if (!showCarousel && mosaic != null && mosaicHeight != null &&
             (mosaic.length() > 1 || mosaic.optJSONObject(0)?.optString("mode") == MosaicGrid.MODE)) {
             Modifier.aspectRatio(PlotRelayMosaicRenderer.MOSAIC_WIDTH.toFloat() / mosaicHeight)
         } else Modifier.height(276.dp)
-    var page by remember(post.optString("id")) { mutableIntStateOf(0) }
+    var page by remember(postId) { mutableIntStateOf(0) }
     var burst by remember { mutableStateOf(false) }
     LaunchedEffect(burst) {
         if (burst) {
@@ -115,8 +124,8 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
         }
     }
     val chartGestures =
-        (if (mosaic != null || charts.size <= 1) Modifier else
-            Modifier.pointerInput(post.optString("id"), charts.size) {
+        (if (!showCarousel || charts.size <= 1) Modifier else
+            Modifier.pointerInput(postId, charts.size) {
                 var displacement = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { displacement = 0f },
@@ -153,11 +162,12 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
         }
     Surface(
         shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8E3EE)),
-        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+        color = Color(0xFF14161D),
+        contentColor = Color.White,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             val author = post.optJSONObject("author")
             val authorId = author?.optString("id").orEmpty()
             val authorWallet =
@@ -168,94 +178,24 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                     (author.optBoolean("verified") || isVerifiedWalletAddress(authorWallet))
             val ownsPanelWallet = authorVerified && panelMatchesAuthorWallet(spec, authorWallet)
             val openAuthor = runCatching { java.util.UUID.fromString(authorId) }.isSuccess
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp, start = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    Modifier.weight(1f).then(
-                        if (openAuthor) Modifier.clickable { bloc.dispatch(PanelEvent.Profile(authorId)) }
-                        else Modifier
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(
-                        author?.optString("name") ?: "PL",
-                        40,
-                        avatarUrl = author?.optString("avatarUrl"),
-                    )
-                    Column(Modifier.padding(start = 10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                author?.optString("name") ?: "Plotter",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (authorVerified) VerifiedWalletIcon(size = 15.dp)
-                        }
-                        Text(
-                            listOfNotNull(
-                                    Intl.date(
-                                        post.optString("publishedAt"),
-                                        LocalAppLanguage.current.locale,
-                                    ) ?: tr(R.string.just_now),
-                                    if (ownsPanelWallet)
-                                        "${tr(R.string.own_verified_wallet)} · ${shortWalletAddress(authorWallet)}"
-                                    else if (authorVerified)
-                                        tr(R.string.verified_wallet)
-                                    else null,
-                                    if (!post.isNull("originalId")) "Remix" else null,
-                                    metric.takeIf { mosaic == null && !ownsPanelWallet },
-                                )
-                                .joinToString(" · "),
-                            fontSize = 11.sp,
-                            color = if (ownsPanelWallet) VerifiedGreen else Color(0xFF625C71),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                IconButton(onClick = { bloc.dispatch(PanelEvent.React(post, "save")) }) {
-                    Icon(
-                        if (post.optBoolean("saved")) Icons.Outlined.Bookmark
-                        else Icons.Outlined.BookmarkBorder,
-                        tr(R.string.save),
-                        tint = Ink,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Text(
-                panelTitle(post),
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp).clickable {
-                    bloc.dispatch(PanelEvent.Open(post.getString("id")))
-                },
-                fontSize = 18.sp,
-                lineHeight = 23.sp,
-                fontWeight = FontWeight.Bold,
-                color = Ink,
-            )
+
+            // Full-bleed mosaic/chart occupying maximum width & height of the card
             Box(
                 Modifier.fillMaxWidth()
                     .then(mediaSize)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFFF3EFFA))
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .background(Color(0xFF0C0E13))
                     .then(chartGestures)
             ) {
                 val display =
-                    if (mosaic != null) spec
+                    if (!showCarousel) spec
                     else JSONObject().put("charts", JSONArray().put(chart ?: JSONObject()))
                 Board(
                     display,
                     bloc.repository,
                     Modifier.fillMaxSize(),
-                    single = mosaic == null,
-                    preview = post.optString("id").startsWith("demo-"),
+                    single = showCarousel,
+                    preview = postId.startsWith("demo-"),
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = burst,
@@ -270,7 +210,20 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                         modifier = Modifier.size(80.dp),
                     )
                 }
-                if (mosaic == null) {
+                if (showCarousel && charts.size > 1) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                    ) {
+                        Text(
+                            "${page + 1}/${charts.size}",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
                     Row(
                         Modifier.align(Alignment.BottomStart).padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -289,99 +242,171 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp, start = 2.dp, end = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+
+            // Compact bottom info + actions row
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val actionTint = Color(0xFF625C71)
-                IconButton(
-                    onClick = { bloc.dispatch(PanelEvent.React(post, "like")) },
-                    modifier = Modifier.size(38.dp),
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        if (post.optBoolean("liked")) Icons.Outlined.Favorite
-                        else Icons.Outlined.FavoriteBorder,
-                        tr(R.string.like),
-                        tint = if (post.optBoolean("liked")) Violet else actionTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                val likes = post.optInt("likeCount")
-                if (likes > 0) {
-                    Text(
-                        Intl.number(likes, LocalAppLanguage.current.locale),
-                        fontSize = 12.sp,
-                        color = actionTint,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { bloc.dispatch(PanelEvent.Comments(post)) },
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.ChatBubbleOutline,
-                        tr(R.string.comments),
-                        tint = actionTint,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                val comments = post.optInt("commentCount")
-                if (comments > 0) {
-                    Text(
-                        Intl.number(comments, LocalAppLanguage.current.locale),
-                        fontSize = 12.sp,
-                        color = actionTint,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText(
-                                "PlotRelay",
-                                "plotrelay://panel/${post.optString("id")}",
-                            )
+                    Row(
+                        Modifier.weight(1f).then(
+                            if (openAuthor) Modifier.clickable { bloc.dispatch(PanelEvent.Profile(authorId)) }
+                            else Modifier
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(
+                            author?.optString("name") ?: "PL",
+                            30,
+                            avatarUrl = author?.optString("avatarUrl"),
                         )
-                    },
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.NearMe,
-                        tr(R.string.share),
-                        tint = actionTint,
-                        modifier = Modifier.size(20.dp),
-                    )
+                        Column(
+                            Modifier.padding(start = 9.dp, end = 6.dp).clickable {
+                                bloc.dispatch(PanelEvent.Open(post.getString("id")))
+                            }
+                        ) {
+                            Text(
+                                panelTitle(post),
+                                fontSize = 14.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    author?.optString("name") ?: "Plotter",
+                                    fontSize = 11.5.sp,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (authorVerified) VerifiedWalletIcon(size = 12.dp)
+                                Text(
+                                    "· " + (Intl.date(
+                                        post.optString("publishedAt"),
+                                        LocalAppLanguage.current.locale,
+                                    ) ?: tr(R.string.just_now)),
+                                    fontSize = 11.sp,
+                                    color = if (ownsPanelWallet) Color(0xFF86EFAC) else Color.White.copy(alpha = 0.48f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    IconButton(
+                        onClick = { bloc.dispatch(PanelEvent.React(post, "save")) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            if (post.optBoolean("saved")) Icons.Outlined.Bookmark
+                            else Icons.Outlined.BookmarkBorder,
+                            tr(R.string.save),
+                            tint = if (post.optBoolean("saved")) Lime else Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
-                Box(
-                    Modifier.padding(horizontal = 6.dp)
-                        .width(1.dp)
-                        .height(16.dp)
-                        .background(Color(0xFFE2E4EC))
-                )
-                IconButton(
-                    onClick = { bloc.dispatch(PanelEvent.Remix(post)) },
-                    modifier = Modifier.size(38.dp),
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Outlined.Tune,
-                        tr(R.string.reuse_panel),
-                        tint = actionTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                IconButton(
-                    onClick = { bloc.task { pin(context, post, bloc.repository) } },
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.PushPin,
-                        tr(R.string.pin_home),
-                        tint = actionTint,
-                        modifier = Modifier.size(19.dp),
-                    )
+                    val actionTint = Color.White.copy(alpha = 0.58f)
+                    IconButton(
+                        onClick = { bloc.dispatch(PanelEvent.React(post, "like")) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            if (post.optBoolean("liked")) Icons.Outlined.Favorite
+                            else Icons.Outlined.FavoriteBorder,
+                            tr(R.string.like),
+                            tint = if (post.optBoolean("liked")) Color(0xFFFF4D6D) else actionTint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    val likes = post.optInt("likeCount")
+                    if (likes > 0) {
+                        Text(
+                            Intl.number(likes, LocalAppLanguage.current.locale),
+                            fontSize = 11.5.sp,
+                            color = actionTint,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { bloc.dispatch(PanelEvent.Comments(post)) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChatBubbleOutline,
+                            tr(R.string.comments),
+                            tint = actionTint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    val comments = post.optInt("commentCount")
+                    if (comments > 0) {
+                        Text(
+                            Intl.number(comments, LocalAppLanguage.current.locale),
+                            fontSize = 11.5.sp,
+                            color = actionTint,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(
+                                ClipData.newPlainText(
+                                    "PlotRelay",
+                                    "plotrelay://panel/${post.optString("id")}",
+                                )
+                            )
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.NearMe,
+                            tr(R.string.share),
+                            tint = actionTint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { bloc.dispatch(PanelEvent.Remix(post)) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Tune,
+                            tr(R.string.reuse_panel),
+                            tint = actionTint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = { bloc.task { pin(context, post, bloc.repository) } },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.PushPin,
+                            tr(R.string.pin_home),
+                            tint = actionTint,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
                 }
             }
         }

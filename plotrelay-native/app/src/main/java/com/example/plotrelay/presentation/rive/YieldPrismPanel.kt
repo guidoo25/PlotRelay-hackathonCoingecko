@@ -42,7 +42,7 @@ internal fun YieldPrismPanel(
         if (failure) {
             Text(tr(R.string.balance_load_error), color = Color(0xFF6A607E), fontSize = 11.sp)
         } else if (bytes == null) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = Violet)
+            PlotRelayLogoLoader(size = 24.dp)
         } else {
             key(layout) {
                 AndroidView(

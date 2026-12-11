@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 <uses-permission android:name="android.permission.INTERNET"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 <queries><intent><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="solana-wallet"/></intent></queries>
 <application android:name=".PlotRelayApplication" android:label="PlotRelay" android:icon="@drawable/plotrelay_logo" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:allowBackup="false">
@@ -8,5 +9,6 @@
 <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="plotrelay"/></intent-filter>
 </activity>
 <receiver android:name=".WidgetPinReceiver" android:exported="false"/>
+<service android:name=".PlotRelayMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
 <receiver android:name=".PlotRelayWidgetProvider" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/><action android:name="com.example.plotrelay.ACTION_REFRESH_WIDGET"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/plotrelay_widget_info"/></receiver>
 </application></manifest>

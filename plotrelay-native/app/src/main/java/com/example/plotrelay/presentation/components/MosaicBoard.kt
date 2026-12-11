@@ -55,7 +55,7 @@ internal fun Board(
             Box(
                     Modifier.fillMaxSize().background(Color(0xFFF3EFFA)),
                     contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator(color = Violet, modifier = Modifier.size(24.dp)) }
+            ) { PlotRelayLogoLoader(size = 28.dp) }
         } else {
             val slots =
                     if (single)
@@ -76,7 +76,14 @@ internal fun Board(
             val scaleX = maxWidth.value / width
             val scaleY = (if (maxHeight.value.isFinite()) maxHeight.value else height / 2f) / height
             slots.forEachIndexed { index, slot ->
-                key(index, slot.chart.optString("pool"), slot.chart.optString("visualization"), slot.placement) {
+                key(
+                    index,
+                    slot.chart.optString("pool"),
+                    slot.chart.optString("visualization"),
+                    slot.chart.optString("tokenMint"),
+                    slot.chart.optString("portfolioWallet"),
+                    slot.placement,
+                ) {
                     val visualization = slot.chart.optString("visualization")
                     val isRive = visualization.isNotEmpty() && visualization != "classic"
                     var visible by remember { mutableStateOf(false) }
@@ -257,16 +264,14 @@ private fun GenericRivePanel(
         } else {
             val loaded = bytes
             if (loaded == null) {
-                androidx.compose.material3.CircularProgressIndicator(
-                        Modifier.size(22.dp),
-                        color = Violet
-                )
+                PlotRelayLogoLoader(size = 24.dp)
             } else {
                 key(id, news?.optString("headlineText"), newsLogo?.size, adaptiveLayout) {
                     var riveView by remember {
                         mutableStateOf<app.rive.runtime.kotlin.RiveAnimationView?>(null)
                     }
-                    RiveAmbientMotion(riveView, id, playing)
+                    val animate by rememberRivePlayback(riveView, id, playing)
+                    RiveAmbientMotion(riveView, id, animate)
                     androidx.compose.ui.viewinterop.AndroidView(
                         factory = { ctx ->
                             app.rive.runtime.kotlin.RiveAnimationView(ctx).apply {
@@ -274,13 +279,17 @@ private fun GenericRivePanel(
                                     loaded,
                                     artboardName = adaptiveLayout?.artboard,
                                     autoBind = true,
+                                    autoplay = false,
                                     fit = adaptiveFit,
                                 )
                                 riveView = this
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        onRelease = { it.stop() },
+                        onRelease = {
+                            it.stop()
+                            it.reset()
+                        },
                         update = { view ->
                             news?.let { payload ->
                                 runCatching {
@@ -320,7 +329,7 @@ private fun GenericRivePanel(
                                     }
                                 }
                             }
-                            if (playing && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                            if (animate) {
                                 view.play()
                             } else {
                                 view.pause()

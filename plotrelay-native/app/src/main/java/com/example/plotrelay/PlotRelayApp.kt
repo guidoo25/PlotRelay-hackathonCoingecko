@@ -1,10 +1,18 @@
 package com.example.plotrelay
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +24,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal val Violet = Color(0xFF7552CC)
 internal val Lime = Color(0xFFB8FF8D)
@@ -27,8 +36,9 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
         val state by bloc.state.collectAsState()
         val snackbar = remember { SnackbarHostState() }
         var settings by remember { mutableStateOf(false) }
-        var endpoint by remember { mutableStateOf(bloc.repository.base) }
         var agent by remember { mutableStateOf(false) }
+        var editProfile by remember { mutableStateOf(false) }
+        val feedListState = rememberLazyListState()
         LaunchedEffect(state.error) {
                 state.error?.let {
                         snackbar.showSnackbar(it)
@@ -71,6 +81,7 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                 headlineLarge = it.headlineLarge.copy(fontFamily = font),
                         )
                 }
+        val darkRoute = state.route in listOf("home", "profile", "user", "saved", "detail", "comments")
         val activity = androidx.activity.compose.LocalActivity.current
         SideEffect {
                 activity?.let {
@@ -80,7 +91,7 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                 )
                                 .apply {
                                         isAppearanceLightStatusBars = false
-                                        isAppearanceLightNavigationBars = state.route != "login"
+                                        isAppearanceLightNavigationBars = state.route != "login" && !darkRoute
                                 }
                 }
         }
@@ -91,8 +102,11 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                 Box(
                         Modifier.fillMaxSize()
                                 .background(
-                                        if (state.route == "login") Color(0xFF8C61D1)
-                                        else colors.background
+                                        when {
+                                                state.route == "login" -> Color(0xFF25443A)
+                                                darkRoute -> Color(0xFF0A0B0F)
+                                                else -> colors.background
+                                        }
                                 )
                 ) {
                         Column(Modifier.fillMaxSize()) {
@@ -140,14 +154,8 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                                         FeedScreen(
                                                                 state = state,
                                                                 bloc = bloc,
+                                                                listState = feedListState,
                                                                 onAgent = { agent = true },
-                                                                onSearch = {
-                                                                        bloc.dispatch(
-                                                                                PanelEvent.Load(
-                                                                                        "explore"
-                                                                                )
-                                                                        )
-                                                                },
                                                         )
                                                 "editor" -> Editor(state, bloc)
                                                 "comments" -> Comments(state, bloc)
@@ -174,6 +182,16 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                                                 }
                                                         }
                                                 "explore" -> Explore(state, bloc)
+                                                "wallet" ->
+                                                        LazyColumn(
+                                                                contentPadding =
+                                                                        PaddingValues(
+                                                                                start = 16.dp,
+                                                                                end = 16.dp,
+                                                                                top = 16.dp,
+                                                                                bottom = 108.dp,
+                                                                        )
+                                                        ) { walletExplorer(bloc) }
                                                 else ->
                                                         LazyColumn(
                                                                 contentPadding =
@@ -213,7 +231,8 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                                                                                 R.string
                                                                                                         .no_panels
                                                                                         ),
-                                                                                        Modifier.padding(
+                                                                                        color = if (darkRoute) BlackMuted else Color.Unspecified,
+                                                                                        modifier = Modifier.padding(
                                                                                                 20.dp
                                                                                         )
                                                                                 )
@@ -237,53 +256,46 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                         }
                                 }
                         }
-                        if (state.route != "login")
+                        AnimatedVisibility(
+                                visible = state.route != "login" && state.route != "comments",
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                                        .navigationBarsPadding(),
+                                enter = fadeIn() + slideInVertically { it / 2 } + scaleIn(initialScale = 0.92f),
+                                exit = fadeOut() + slideOutVertically { it / 2 } + scaleOut(targetScale = 0.92f),
+                        ) {
                                 FloatingNavigation(
                                         state,
                                         bloc,
-                                        Modifier.align(Alignment.BottomCenter)
-                                                .navigationBarsPadding(),
+                                        Modifier,
                                         onAgent = { agent = true },
+                                        onEditProfile = { editProfile = true },
                                 )
+                        }
                         SnackbarHost(
                                 snackbar,
                                 Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp)
                         )
                 }
                 if (settings)
-                        AlertDialog(
+                        BlackDialog(
                                 onDismissRequest = { settings = false },
-                                title = { Text(tr(R.string.settings)) },
-                                text = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                title = tr(R.string.settings),
+                        ) {
+                                BlackModalCard {
+                                        CompositionLocalProvider(LocalContentColor provides Color.White) {
                                                 LanguagePicker()
-                                                HorizontalDivider()
-                                                Text(
-                                                        tr(R.string.backend),
-                                                        style = MaterialTheme.typography.labelLarge
-                                                )
-                                                OutlinedTextField(
-                                                        endpoint,
-                                                        { endpoint = it },
-                                                        label = { Text(tr(R.string.api_url)) },
-                                                )
                                         }
-                                },
-                                confirmButton = {
-                                        TextButton(
-                                                onClick = {
-                                                        bloc.repository.base = endpoint
-                                                        settings = false
-                                                        bloc.dispatch(PanelEvent.Load(state.tab))
-                                                }
-                                        ) { Text(tr(R.string.save)) }
-                                },
-                                dismissButton = {
-                                        TextButton(onClick = { settings = false }) {
-                                                Text(tr(R.string.cancel))
-                                        }
-                                },
-                        )
+                                }
+                                BlackRobustButton(
+                                        text = tr(R.string.close),
+                                        containerColor = Color.White,
+                                        contentColor = Ink,
+                                        onClick = { settings = false },
+                                )
+                        }
                 if (agent) AgentChatSheet(bloc) { agent = false }
+                if (editProfile && state.profile != null) {
+                        EditProfileSheet(state.profile, bloc) { editProfile = false }
+                }
         }
 }

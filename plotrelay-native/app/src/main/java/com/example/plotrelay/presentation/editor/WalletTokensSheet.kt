@@ -24,6 +24,8 @@ import org.json.JSONObject
 internal fun WalletTokensSheet(
     chart: JSONObject,
     repository: PanelRepository,
+    wallet: JSONObject? = null,
+    walletAddress: String? = null,
     onDismiss: () -> Unit,
     onSave: (JSONArray?) -> Unit,
 ) {
@@ -36,6 +38,22 @@ internal fun WalletTokensSheet(
     var results by remember { mutableStateOf(emptyList<JSONObject>()) }
     var topPools by remember { mutableStateOf(emptyList<JSONObject>()) }
     var searching by remember { mutableStateOf(false) }
+    var loadedWallet by remember(wallet, walletAddress) { mutableStateOf(wallet) }
+    var loadingWallet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(wallet, walletAddress) {
+        if (loadedWallet == null && !walletAddress.isNullOrBlank()) {
+            loadingWallet = true
+            runCatching { loadedWallet = repository.walletData.wallet(walletAddress) }
+            loadingWallet = false
+        }
+    }
+
+    val walletAssets = remember(loadedWallet) {
+        loadedWallet?.optJSONArray("balances")?.objects().orEmpty()
+            .filter { it.walletAssetMint() != null }
+            .sortedByDescending { it.optDouble("value_usd", 0.0) }
+    }
 
     LaunchedEffect(customMode) {
         if (customMode && topPools.isEmpty()) {
@@ -96,6 +114,67 @@ internal fun WalletTokensSheet(
                     fontSize = 13.sp,
                     color = Color.Gray,
                 )
+                if (loadingWallet) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else if (walletAssets.isEmpty()) {
+                    Text(
+                        tr(R.string.wallet_empty),
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                    )
+                } else {
+                    Text(
+                        "Tokens en la cartera (${walletAssets.size})",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    walletAssets.take(15).forEach { asset ->
+                        val sym = asset.optString("symbol").ifBlank { "?" }
+                        val mint = asset.walletAssetMint().orEmpty()
+                        val valueUsd = asset.optDouble("value_usd", 0.0)
+                        val alreadyAdded = selected.any { it.optString("mint") == mint }
+                        Surface(
+                            onClick = {
+                                if (!alreadyAdded && mint.isNotBlank()) {
+                                    selected = selected + JSONObject()
+                                        .put("symbol", sym)
+                                        .put("mint", mint)
+                                        .put("name", asset.optString("name").ifBlank { sym })
+                                        .apply {
+                                            val img = asset.optString("image_url")
+                                            if (img.isNotBlank()) put("image_url", img)
+                                        }
+                                    customMode = true
+                                }
+                            },
+                            tonalElevation = 1.dp,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                WalletTokenIcon(repository.walletData, asset)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(sym, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    val subtitle = if (valueUsd > 0.0) String.format(java.util.Locale.US, "$%,.2f", valueUsd)
+                                    else asset.optString("name")
+                                    if (subtitle.isNotBlank()) {
+                                        Text(subtitle, fontSize = 12.sp, color = Color.Gray)
+                                    }
+                                }
+                                Text(
+                                    if (alreadyAdded) "Agregado" else "+ Seleccionar",
+                                    fontSize = 12.sp,
+                                    color = if (alreadyAdded) Color.Gray else MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
             } else {
                 OutlinedTextField(
                     value = query,

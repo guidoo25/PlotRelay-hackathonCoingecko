@@ -18,8 +18,9 @@ import { SolanaHoldings } from './perks/solana-holdings';
 import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
 import { PaymentGateway } from './payments/payment-gateway';
+import { NotificationsModule } from './notifications/notifications.module';
 @Module({
-  imports: [AuthModule, MarketModule, AiModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
+  imports: [AuthModule, MarketModule, AiModule, NotificationsModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
   controllers: [CatalogController, PanelsController, SocialController, ChallengesController, PerksController, PaymentsController],
   providers: [PanelsService, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
 })

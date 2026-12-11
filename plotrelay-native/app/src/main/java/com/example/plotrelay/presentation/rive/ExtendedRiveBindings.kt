@@ -379,6 +379,8 @@ internal val extendedRiveScenes =
                         ),
                 PORTFOLIO_GAP_BUILDER to ExtendedRiveSpec("Card_4x2", "Gap Builder", ExtendedRiveKind.WALLET_RICH, 900, 490),
                 HOLDERS_STADIUM to ExtendedRiveSpec("Card_4x2", "Holders Stadium", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
+                PRICE_TARGET_ASCENT to ExtendedRiveSpec("Card_4x2", "Price Target", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
+                PRICE_TARGET_DARKROOM to ExtendedRiveSpec("Card_4x2", "Price Target", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
                 TOKEN_PET to
                         ExtendedRiveSpec(
                                 "Card_4x2",
@@ -415,6 +417,7 @@ internal suspend fun buildExtendedRivePayload(
         icons: WalletSessionData,
         locale: Locale,
         allowIconNetwork: Boolean = true,
+        chart: JSONObject = JSONObject(),
 ): RiveBindPayload? {
     val spec = extendedRiveScenes[id] ?: return null
     val nowClock = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -423,8 +426,12 @@ internal suspend fun buildExtendedRivePayload(
                 if (id == BUY_RADAR_SONAR) buildBuyRadarPayload(snapshot, icons, nowClock, allowIconNetwork)
                 else buildHotPoolsPayload(id, snapshot, icons, nowClock, allowIconNetwork)
         ExtendedRiveKind.TOKEN_PULSE ->
-                if (id == HOLDERS_STADIUM) buildHoldersStadiumPayload(snapshot, icons, nowClock, allowIconNetwork)
-                else buildTokenPulsePayload(id, snapshot, icons, nowClock, allowIconNetwork)
+                when (id) {
+                    HOLDERS_STADIUM -> buildHoldersStadiumPayload(snapshot, icons, nowClock, allowIconNetwork)
+                    PRICE_TARGET_ASCENT, PRICE_TARGET_DARKROOM ->
+                        buildPriceTargetPayload(id, snapshot, chart, icons, nowClock, allowIconNetwork)
+                    else -> buildTokenPulsePayload(id, snapshot, icons, nowClock, allowIconNetwork)
+                }
         ExtendedRiveKind.WALLET_RICH ->
                 when (id) {
                     PEG_PARITY, PEG_CALIPER ->
@@ -494,7 +501,7 @@ private fun targetLogoSize(id: String): Int =
             "wallet-clock-v1" -> 48
             "lantern-pulse-v1", "liquidity-garden-v1" -> 24
             WHALE_BRIDGE -> 27
-            PEG_PARITY, PEG_CALIPER, RWA_GECKO_VAULT -> 48
+            PEG_PARITY, PEG_CALIPER, RWA_GECKO_VAULT, PRICE_TARGET_ASCENT, PRICE_TARGET_DARKROOM -> 48
             "crowd-hype-v1", "token-sentiment-stage-v1" -> 128
             else -> 18
         }
@@ -608,6 +615,83 @@ private suspend fun buildHotPoolsPayload(
                 loadSlotLogo(id, icons, slot.optString("imageUrl"), sym, allowNetwork)
     }
     return RiveBindPayload(strings = strings, booleans = booleans, logos = logos)
+}
+
+private fun formatPriceCompact(value: Double): String =
+    when {
+        value <= 0.0 -> "$0.00"
+        value >= 100.0 -> String.format(Locale.US, "$%,.2f", value)
+        value >= 1.0 -> String.format(Locale.US, "$%.2f", value)
+        value >= 0.01 -> String.format(Locale.US, "$%.4f", value)
+        else -> String.format(Locale.US, "$%.6f", value)
+    }
+
+private suspend fun buildPriceTargetPayload(
+        id: String,
+        snapshot: JSONObject,
+        chart: JSONObject,
+        icons: WalletSessionData,
+        nowClock: String,
+        allowNetwork: Boolean,
+): RiveBindPayload {
+    val strings = linkedMapOf<String, String>()
+    val numbers = linkedMapOf<String, Float>()
+    val logos = linkedMapOf<String, ByteArray>()
+
+    val symbol = snapshot.optString("tokenSymbol").ifBlank { chart.optString("tokenSymbol", "SOL") }.take(10)
+    val logoUrl = snapshot.optString("imageUrl").ifBlank { snapshot.optString("tokenLogoUrl") }
+    val currentPrice = snapshot.optDouble("priceUsd", 0.0)
+        .takeIf { it.isFinite() && it > 0.0 }
+        ?: snapshot.optDouble("price_usd", 0.0).takeIf { it.isFinite() && it > 0.0 }
+        ?: 0.0
+    val entryPrice = chart.optDouble("entryPriceUsd", 0.0)
+        .takeIf { it.isFinite() && it > 0.0 }
+        ?: currentPrice
+    val targetPct = chart.optDouble("targetPct", 10.0)
+        .takeIf { it.isFinite() && it != 0.0 }
+        ?: 10.0
+    val targetDays = chart.optInt("targetDays", 7).coerceIn(1, 365)
+    val createdAtMs = chart.optLong("createdAtMs", 0L)
+    val nowMs = System.currentTimeMillis()
+    val expiresAtMs = if (createdAtMs > 0L) createdAtMs + targetDays * 86_400_000L else 0L
+
+    val changePct = if (entryPrice > 0.0 && currentPrice > 0.0) {
+        ((currentPrice - entryPrice) / entryPrice) * 100.0
+    } else 0.0
+    val progressPct = ((changePct / targetPct) * 100.0).toFloat()
+    val targetPrice = if (entryPrice > 0.0) entryPrice * (1.0 + targetPct / 100.0) else 0.0
+
+    val hit = if (targetPct > 0.0) changePct >= targetPct else changePct <= targetPct
+    val expired = !hit && expiresAtMs > 0L && nowMs >= expiresAtMs
+    val targetState = when {
+        hit -> 1f
+        expired -> 2f
+        else -> 0f
+    }
+    val statusText = when {
+        hit -> "TARGET HIT"
+        expired -> "EXPIRED"
+        expiresAtMs > 0L -> {
+            val remHours = ((expiresAtMs - nowMs) / 3_600_000L).coerceAtLeast(1L)
+            if (remHours >= 24L) "${(remHours + 23L) / 24L}D LEFT" else "${remHours}H LEFT"
+        }
+        else -> "${targetDays}D LEFT"
+    }
+
+    strings["tokenSymbol"] = symbol
+    strings["changeText"] = String.format(Locale.US, "%+.1f%%", changePct)
+    strings["entryPriceText"] = formatPriceCompact(entryPrice)
+    strings["currentPriceText"] = formatPriceCompact(currentPrice)
+    strings["targetPriceText"] = formatPriceCompact(targetPrice)
+    strings["targetPctText"] = String.format(Locale.US, "%+.0f%%", targetPct)
+    strings["statusText"] = statusText
+    strings["clockText"] = nowClock
+
+    numbers["progressPct"] = progressPct
+    numbers["targetState"] = targetState
+    logos["tokenLogo"] = loadSlotLogo(id, icons, logoUrl, symbol, allowNetwork)
+
+    return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
 }
 
 private suspend fun buildHoldersStadiumPayload(

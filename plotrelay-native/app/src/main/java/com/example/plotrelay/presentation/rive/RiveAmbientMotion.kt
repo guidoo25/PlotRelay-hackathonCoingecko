@@ -3,6 +3,8 @@ package com.example.plotrelay
 import android.animation.ValueAnimator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import app.rive.runtime.kotlin.RiveAnimationView
 import app.rive.runtime.kotlin.core.Fit
@@ -45,6 +47,34 @@ private val FALLBACK_TRIGGERS =
                 "harvestTrigger",
                 "siftTrigger",
         )
+
+private val BRIEF_PLAYBACK_SCENES = setOf(
+        PNL_RANCH,
+        PNL_MARINA_DAYS,
+        PNL_NEIGHBORHOOD_DAYS,
+        PNL_SUSHI_BELT,
+        PNL_SMOKE_TABLE,
+        PNL_SMOKE_TABLE_WEEKLY,
+        TOKEN_PET,
+        TOKEN_LIQUIDITY_DIVER,
+        SECTOR_RACE,
+        HOLDERS_STADIUM,
+        BUY_RADAR_SONAR,
+        "mirror-aquarium-v1",
+)
+
+@Composable
+internal fun rememberRivePlayback(
+        view: RiveAnimationView?,
+        id: String,
+        visible: Boolean,
+): State<Boolean> = produceState(false, view, id, visible) {
+    value = view != null && visible && ValueAnimator.areAnimatorsEnabled()
+    if (value && id in BRIEF_PLAYBACK_SCENES) {
+        delay(1_800)
+        value = false
+    }
+}
 
 @Composable
 internal fun RiveAmbientMotion(view: RiveAnimationView?, id: String, playing: Boolean) {
@@ -195,6 +225,8 @@ internal fun riveBackgroundColor(id: String): Color =
             HOLDERS_STADIUM -> Color(0xFFC9CDD2)
             TOKEN_PET -> Color(0xFFA75D52)
             TOKEN_LIQUIDITY_DIVER -> Color(0xFF167589)
+            PRICE_TARGET_ASCENT -> Color(0xFFF3CA9E)
+            PRICE_TARGET_DARKROOM -> Color(0xFF513958)
             "wallet-protection-v1" -> Color(0xFF173439)
             "xray-wallet-v1" -> Color(0xFF3E2826)
             WHALE_BRIDGE -> Color(0xFF2A1E36)

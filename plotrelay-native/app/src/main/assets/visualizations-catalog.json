@@ -660,5 +660,25 @@
     "dataSource": "market/tokens/:address/pulse",
     "assetUrl": "https://rives.593ec.net/token-liquidity-diver-pov-v1.riv",
     "thumbnailUrl": "visualization-assets/token-liquidity-diver-pov-v1.png"
+  },
+  {
+    "id": "price-target-ascent-v1",
+    "label": "Meta de Precio · Ascenso",
+    "labelEn": "Price Target · Ascent",
+    "engine": "rive",
+    "category": "market",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/price-target-ascent-v1.riv",
+    "thumbnailUrl": "visualization-assets/price-target-ascent-v1.png"
+  },
+  {
+    "id": "price-target-darkroom-v1",
+    "label": "Meta de Precio · Cuarto Oscuro",
+    "labelEn": "Price Target · Darkroom",
+    "engine": "rive",
+    "category": "market",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/price-target-darkroom-v1.riv",
+    "thumbnailUrl": "visualization-assets/price-target-darkroom-v1.png"
   }
 ]

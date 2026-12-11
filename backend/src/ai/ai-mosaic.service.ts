@@ -59,6 +59,14 @@ function classifyWallet(tokens: WalletTokenSummary[], totalUsd: number): WalletT
   return 'mixed_portfolio';
 }
 
+export const MOSAIC_PRESETS = ['auto', 'pnl', 'staking', 'news'] as const;
+export type MosaicPreset = (typeof MOSAIC_PRESETS)[number];
+
+const FIXED_PRESETS = {
+  staking: { id: 'prism-yield-v1', es: 'Staking de SOL', en: 'SOL staking' },
+  news: { id: 'news-flash-v1', es: 'Noticias del mercado', en: 'Market news' },
+} as const;
+
 @Injectable()
 export class AiMosaicService {
   private readonly logger = new Logger(AiMosaicService.name);
@@ -211,7 +219,6 @@ export class AiMosaicService {
   }
 
   private async askDeepSeek(params: {
-    prompt?: string;
     language: 'es' | 'en';
     wallet: Awaited<ReturnType<AiMosaicService['loadWalletContext']>>;
     catalog: VisualizationSeed[];
@@ -264,7 +271,7 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     ].join('\n');
 
     const userMessage = JSON.stringify({
-      userPrompt: params.prompt?.trim() || 'Analyze my wallet holdings, risks, liquidity and 24h PnL and build the best 4x4 mosaic',
+      userPrompt: 'Analyze my wallet holdings, risks, liquidity and 24h PnL and build the best 4x4 mosaic',
       avoidRepeatingIds: params.avoidRepeatingIds,
       wallet: {
         address: params.wallet.address ?? null,
@@ -648,14 +655,30 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     return { charts, blocks };
   }
 
-  async generateMosaic(input: { wallet?: string; prompt?: string; language?: 'es' | 'en'; excludeIds?: string[] }) {
+  async generateMosaic(input: { wallet?: string; preset?: MosaicPreset; periodDays?: number; language?: 'es' | 'en'; excludeIds?: string[] }) {
     const language = input.language === 'en' ? 'en' : 'es';
     const wallet = await this.loadWalletContext(input.wallet);
+
+    if (input.preset && input.preset !== 'auto') {
+      const periodDays = input.preset === 'pnl' ? input.periodDays ?? 7 : undefined;
+      const preset = input.preset === 'pnl'
+        ? { id: periodDays === 15 ? 'pnl-marina-days-v1' : periodDays === 30 ? 'pnl-neighborhood-days-v1' : 'pnl-smoke-table-7d-v1', es: periodDays === 365 ? 'P&L anual estimado' : `P&L de ${periodDays} días`, en: periodDays === 365 ? 'Estimated annual P&L' : `${periodDays}-day P&L` }
+        : FIXED_PRESETS[input.preset];
+      const catalog = new Map(VISUALIZATIONS_SEED.filter(item => item.id === preset.id).map(item => [item.id, item]));
+      const normalized = this.normalizeBlocks([{
+        mode: 'grid',
+        cells: [{
+          visualization: preset.id,
+          placement: { x: 0, y: 0, width: 4, height: 2 },
+        }],
+      }], wallet, catalog);
+      return { title: preset[language], walletType: wallet.walletType, spec: normalized };
+    }
 
     const cacheKey = wallet.address ?? 'empty';
     const cachedRecent = this.recentByWallet.get(cacheKey);
     const recentIds = cachedRecent && cachedRecent.expiresAt > Date.now() ? cachedRecent.ids : [];
-    const avoidRepeatingIds = [...new Set([...(input.excludeIds ?? []), ...recentIds])].slice(0, 10);
+    const avoidRepeatingIds = [...new Set([...(input.excludeIds ?? []).filter(id => VISUALIZATIONS_SEED.some(item => item.id === id)), ...recentIds])].slice(0, 10);
 
     const [walletCatalog, discoveryCatalog, singleTokenCatalog] = await Promise.all([
       this.visualizationsService.listContext({ walletType: wallet.walletType }),
@@ -672,7 +695,6 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     const allSeedMap = new Map(VISUALIZATIONS_SEED.map((s) => [s.id, s]));
 
     const aiResponse = await this.askDeepSeek({
-      prompt: input.prompt,
       language,
       wallet,
       catalog,

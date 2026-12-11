@@ -56,7 +56,7 @@ internal fun WalletMetricsRivePanel(
                 )
         attributes == null ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    PlotRelayLogoLoader()
                 }
         visualization == "prism-yield-v1" -> {
             val stake = WalletStake.from(attributes)

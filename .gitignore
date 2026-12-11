@@ -13,3 +13,6 @@ workers/
 scripts/
 workers/
 *.riv
+*firebase-adminsdk*.json
+firebase-adminsdk.json
+/landing

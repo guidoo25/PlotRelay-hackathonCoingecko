@@ -77,6 +77,6 @@ internal fun BalancePanel(
                         },
                     )
                 }
-            } ?: CircularProgressIndicator(Modifier.size(22.dp), color = Violet)
+            } ?: PlotRelayLogoLoader(size = 26.dp)
     }
 }

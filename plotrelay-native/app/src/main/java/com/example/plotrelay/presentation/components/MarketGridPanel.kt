@@ -57,7 +57,7 @@ internal fun MarketGridPanel(chart: JSONObject, repository: PanelRepository, vis
         source == null && id != GM_REKT_CLOCK -> Text(tr(R.string.wallet_source_required))
         failed -> Text(tr(R.string.wallet_unavailable))
         snapshot == null || asset == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            PlotRelayLogoLoader()
         }
         else -> key(id, source, snapshot, placement) {
             var riveView by remember { mutableStateOf<RiveAnimationView?>(null) }

@@ -60,7 +60,7 @@ function resolveLimit(path: string): { scope: string; limit: number } | null {
     return { scope: 'auth-challenge', limit: Number(process.env.RATE_LIMIT_CHALLENGE_RPM || 15) };
   }
   if (path.startsWith('/api/market/search')) {
-    return { scope: 'market-search', limit: Number(process.env.RATE_LIMIT_SEARCH_RPM || 20) };
+    return { scope: 'market-search', limit: Number(process.env.RATE_LIMIT_SEARCH_RPM || 60) };
   }
   if (
     path.startsWith('/api/market/wallets/') ||
@@ -71,10 +71,10 @@ function resolveLimit(path: string): { scope: string; limit: number } | null {
     path === '/api/market/rwas' ||
     path === '/api/market/news-flash'
   ) {
-    return { scope: 'market-dynamic', limit: Number(process.env.RATE_LIMIT_MARKET_RPM || 40) };
+    return { scope: 'market-dynamic', limit: Number(process.env.RATE_LIMIT_MARKET_RPM || 240) };
   }
   if (path.startsWith('/api/')) {
-    return { scope: 'api-global', limit: Number(process.env.RATE_LIMIT_GLOBAL_RPM || 120) };
+    return { scope: 'api-global', limit: Number(process.env.RATE_LIMIT_GLOBAL_RPM || 400) };
   }
   return null;
 }

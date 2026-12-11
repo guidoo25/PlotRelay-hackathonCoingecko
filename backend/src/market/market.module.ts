@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Controller, Get, Module, Param, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { Body, Controller, Get, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { AuthModule } from '../auth/auth.module';
 import { MarketAuthGuard } from '../auth/wallet';
 import { canonicalWallet } from '../auth/signatures';
@@ -16,6 +16,7 @@ import { NewsFlashService } from './news-flash.service';
 import { ShedGeckoService } from './shedgecko.service';
 import { RwaVaultService } from './rwa-vault.service';
 import { SectorRaceService } from './sector-race.service';
+import { JupiterService } from './jupiter.service';
 
 const poolPattern = '[1-9A-HJ-NP-Za-km-z]{32,44}';
 class Pool { @Matches(new RegExp('^' + poolPattern + '$')) address!: string; }
@@ -49,6 +50,16 @@ class RwaVaultQuery {
   @IsOptional() @IsString() @Length(1, 24) symbol?: string;
   @IsOptional() @IsString() @Length(1, 64) mint?: string;
 }
+class JupiterQuoteQuery {
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) inputMint?: string;
+  @Matches(new RegExp('^' + poolPattern + '$')) outputMint!: string;
+  @Matches(/^[1-9][0-9]{0,18}$/) amount!: string;
+  @IsOptional() @Matches(/^[0-9]{1,4}$/) slippageBps?: string;
+}
+class JupiterSwapBody {
+  @Matches(new RegExp('^' + poolPattern + '$')) userPublicKey!: string;
+  @IsObject() quoteResponse!: Record<string, unknown>;
+}
 
 function stableIndex(seed: string, size: number): number {
   let hash = 2166136261;
@@ -73,6 +84,7 @@ class MarketController {
     private readonly shedGecko: ShedGeckoService,
     private readonly rwaVault: RwaVaultService,
     private readonly sectorRace: SectorRaceService,
+    private readonly jupiter: JupiterService,
   ) { }
   @Get('tokens/:address/price-comparison')
   priceComparison(@Param() token: Pool) {
@@ -348,6 +360,23 @@ class MarketController {
   getSectorRace() {
     return this.sectorRace.getRace();
   }
+  @Get('jupiter/quote')
+  jupiterQuote(@Query() query: JupiterQuoteQuery) {
+    const usdcMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    return this.jupiter.quote({
+      inputMint: query.inputMint ?? usdcMint,
+      outputMint: query.outputMint,
+      amount: query.amount,
+      slippageBps: query.slippageBps ? Number(query.slippageBps) : undefined,
+    });
+  }
+  @Post('jupiter/swap')
+  jupiterSwap(@Body() body: JupiterSwapBody) {
+    return this.jupiter.swap({
+      quoteResponse: body.quoteResponse,
+      userPublicKey: body.userPublicKey,
+    });
+  }
 }
-@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService], exports: [CoinGeckoClient, WalletSources] })
+@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService, JupiterService], exports: [CoinGeckoClient, WalletSources] })
 export class MarketModule { }

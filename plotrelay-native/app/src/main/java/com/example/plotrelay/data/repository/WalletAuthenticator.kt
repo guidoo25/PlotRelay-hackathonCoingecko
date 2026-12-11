@@ -59,4 +59,33 @@ internal class WalletAuthenticator {
             is TransactionResult.Failure -> throw result.e
         }
     }
+
+    suspend fun signAndSendSwap(
+        context: Context,
+        sender: ActivityResultSender,
+        repository: PanelRepository,
+        quoteResponse: JSONObject,
+    ): String {
+        var signature: String? = null
+        val result =
+            wallet.transact(sender) { auth ->
+                val account = auth.accounts.first().publicKey
+                val userPublicKey = Base58.encodeToString(account)
+                val swapBody =
+                    JSONObject()
+                        .put("userPublicKey", userPublicKey)
+                        .put("quoteResponse", quoteResponse)
+                val swapResponse =
+                    repository.request("market/jupiter/swap", "POST", swapBody) as JSONObject
+                val txBytes = Base64.decode(swapResponse.getString("swapTransaction"), Base64.DEFAULT)
+                val sent = signAndSendTransactions(arrayOf(txBytes))
+                signature = Base58.encodeToString(sent.signatures.first())
+            }
+        return when (result) {
+            is TransactionResult.Success -> checkNotNull(signature)
+            is TransactionResult.NoWalletFound ->
+                error(Intl.text(context, R.string.wallet_missing))
+            is TransactionResult.Failure -> throw result.e
+        }
+    }
 }

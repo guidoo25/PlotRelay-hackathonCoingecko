@@ -31,6 +31,8 @@ internal const val PORTFOLIO_GAP_BUILDER = "portfolio-gap-builder-v1"
 internal const val HOLDERS_STADIUM = "token-holders-stadium-v1"
 internal const val TOKEN_PET = "token-pet-v1"
 internal const val TOKEN_LIQUIDITY_DIVER = "token-liquidity-diver-pov-v1"
+internal const val PRICE_TARGET_ASCENT = "price-target-ascent-v1"
+internal const val PRICE_TARGET_DARKROOM = "price-target-darkroom-v1"
 
 internal fun String.usesWhaleLayout() = this == WHALE_LAKE || this == WHALE_BRIDGE
 
@@ -198,4 +200,5 @@ internal val recomposedMosaicRives =
                         PORTFOLIO_ARRIVALS,
                         SECTOR_RACE,
                         TOKEN_PET, HOLDERS_STADIUM, PORTFOLIO_GAP_BUILDER, TOKEN_LIQUIDITY_DIVER,
+                        PRICE_TARGET_ASCENT, PRICE_TARGET_DARKROOM,
                 )

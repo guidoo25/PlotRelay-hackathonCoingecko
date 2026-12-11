@@ -420,17 +420,24 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         }
     }
     removing?.let { address ->
-        AlertDialog(
+        BlackDialog(
             onDismissRequest = { removing = null },
-            title = { Text(tr(R.string.mosaic_remove_piece)) },
-            text = { Text(tr(R.string.mosaic_remove_confirmation)) },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr(R.string.cancel)) } },
-            confirmButton = {
-                TextButton(onClick = { removePiece(address); removing = null; pieceSelection = null }) {
-                    Text(tr(R.string.mosaic_remove_action), color = MaterialTheme.colorScheme.error)
-                }
-            },
-        )
+            title = tr(R.string.mosaic_remove_piece),
+            subtitle = tr(R.string.mosaic_remove_confirmation),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BlackRobustButton(
+                    text = tr(R.string.mosaic_remove_action),
+                    containerColor = Color(0xFFDC2626),
+                    contentColor = Color.White,
+                    onClick = { removePiece(address); removing = null; pieceSelection = null },
+                )
+                BlackSecondaryButton(
+                    text = tr(R.string.cancel),
+                    onClick = { removing = null },
+                )
+            }
+        }
     }
     val actionTarget = quickAction
     EditorPieceActions(actionTarget, wheel, wheelAnchor, blocks, spec.optJSONArray("charts")?.length() ?: 0,
@@ -465,6 +472,8 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
             WalletTokensSheet(
                 chart = cell.getJSONObject(editField),
                 repository = bloc.repository,
+                wallet = state.publicWallet,
+                walletAddress = state.walletSourceAddress(),
                 onDismiss = { tokensPicker = false },
                 onSave = { customTokens ->
                     changeCell { target ->

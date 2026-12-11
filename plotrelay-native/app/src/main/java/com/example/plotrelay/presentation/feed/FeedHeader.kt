@@ -30,11 +30,11 @@ internal fun ShellHeader(
     onSettings: () -> Unit,
 ) {
     val section = if (state.route == "user") "profile" else state.route
+    val darkHeader = state.route in listOf("profile", "user", "saved", "detail")
     val background by animateColorAsState(
-        targetValue = when (section) {
-            "saved" -> Color(0xFF523599)
-            "explore" -> lerp(Color(0xFF037EF3), Color(0xFF0D0F1C), .58f)
-            "profile" -> lerp(Lime, Color(0xFF0D0F1C), .82f)
+        targetValue = when {
+            darkHeader -> Color(0xFF0A0B0F)
+            section == "explore" -> lerp(Color(0xFF037EF3), Color(0xFF0D0F1C), .58f)
             else -> Ink
         },
         animationSpec = tween(280),
@@ -43,14 +43,17 @@ internal fun ShellHeader(
     Surface(
         color = background,
         contentColor = Color.White,
-        shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+        shape = RoundedCornerShape(
+            bottomStart = if (darkHeader) 0.dp else 20.dp,
+            bottomEnd = if (darkHeader) 0.dp else 20.dp,
+        ),
     ) {
         Crossfade(state.route, animationSpec = tween(220), label = "section header") { route ->
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (route in listOf("editor", "detail", "comments", "user")) {
+                if (route in listOf("editor", "detail", "comments", "user", "wallet")) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.back))
                     }
@@ -64,6 +67,7 @@ internal fun ShellHeader(
                         "saved" -> tr(R.string.saved)
                         "explore" -> tr(R.string.community)
                         "profile" -> tr(R.string.my_profile)
+                        "wallet" -> tr(R.string.my_wallet)
                         "user" -> state.viewedProfile?.optString("name").orEmpty().ifBlank { tr(R.string.my_profile) }
                         "editor" -> tr(if (state.selected != null) R.string.reuse_panel else R.string.create_panel)
                         "comments" -> tr(R.string.comments)

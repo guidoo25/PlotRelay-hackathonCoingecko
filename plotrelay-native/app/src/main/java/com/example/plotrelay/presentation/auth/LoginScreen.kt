@@ -4,40 +4,66 @@ import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.rive.runtime.kotlin.RiveAnimationView
+import app.rive.runtime.kotlin.core.Fit
+
+private val LoginSeamBg = Color(0xFF25443A)
+private val LoginGradientTop = Color(0xFF315542)
+private val LoginGradientMid = Color(0xFF25443A)
+private val LoginGradientBottom = Color(0xFF162D2C)
+private val PhantomLavender = Color(0xFFAB9FF2)
+private val PhantomCream = Color(0xFFFFFDF8)
+private val LoginActionBlack = Color(0xFF0E0E12)
+private val LoginTestBg = Color(0xFFF3F4F6)
+private val LoginMutedText = Color(0xFF6B7280)
+private val LoginCardBorder = Color(0xFFE5E7EB)
 
 @Composable
 internal fun Login(busy: Boolean, connect: () -> Unit, onGuest: (String) -> Unit) {
-    var wallets by remember { mutableStateOf(false) }
     var guestExpanded by remember { mutableStateOf(false) }
     var guestWallet by remember { mutableStateOf("") }
     var guestInvalid by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val logo = remember {
-        context.assets
-            .open("exec-8394d426-b635-4834-85ca-ef006bbc8099.png")
-            .use(BitmapFactory::decodeStream)
+        runCatching {
+                    context.assets
+                            .open("exec-8394d426-b635-4834-85ca-ef006bbc8099.png")
+                            .use(BitmapFactory::decodeStream)
+                }
+                .getOrNull()
+    }
+    val riveBytes = remember {
+        runCatching { context.assets.open("login-mosaic-v1.riv").use { it.readBytes() } }
+                .getOrNull()
     }
     val submitGuestWallet = {
         val candidate = guestWallet.trim()
@@ -48,367 +74,339 @@ internal fun Login(busy: Boolean, connect: () -> Unit, onGuest: (String) -> Unit
             guestInvalid = true
         }
     }
-    BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-    ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .heightIn(min = maxHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 22.dp)
-                .animateContentSize()
-        ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            logo?.let { Image(it.asImageBitmap(), "PlotRelay", Modifier.size(32.dp)) }
-            Text(
-                "PlotRelay",
-                color = Color.White,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 18.sp,
-            )
-            Spacer(Modifier.weight(1f))
-            LanguagePicker(compact = true)
-        }
-        Spacer(Modifier.height(32.dp))
-        Text(
-            tr(R.string.login_title),
-            fontSize = 32.sp,
-            lineHeight = 35.sp,
-            letterSpacing = (-1).sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = Color.White,
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            tr(R.string.login_description),
-            fontSize = 15.5.sp,
-            lineHeight = 21.sp,
-            color = Color.White.copy(alpha = .86f),
-        )
-        if (!guestExpanded) {
-            OrbitWave(Modifier.padding(top = 18.dp).width(240.dp).height(58.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Phantom", "Solflare", "MetaMask").forEach { wallet ->
-                Surface(
-                    onClick = connect,
-                    modifier = Modifier.weight(1f),
-                    color = Color.White.copy(alpha = .2f),
-                    shape = CircleShape,
-                ) {
-                    Row(
-                        Modifier.padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        WalletMark(wallet)
-                        Text(
-                            " $wallet",
-                            fontSize = 12.sp,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            onClick = { wallets = true },
-            color = Color.White.copy(alpha = .2f),
-            shape = CircleShape,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                tr(R.string.see_all),
-                Modifier.padding(10.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = connect,
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth().height(58.dp),
-            colors =
-                ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Violet),
-        ) {
-            WalletMark("Phantom")
-            Text(
-                tr(R.string.connect_with_wallet),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        AnimatedContent(targetState = guestExpanded, label = "guest mode morph") { expanded ->
-            if (!expanded) {
-                OutlinedButton(
-                    onClick = {
-                        guestInvalid = false
-                        guestExpanded = true
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = .45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                ) {
-                    Icon(Icons.Outlined.Science, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        tr(R.string.guest_mode),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(LoginSeamBg).imePadding()) {
+        val heroHeight = maxHeight * 0.65f
+
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                    modifier =
+                            Modifier.fillMaxWidth()
+                                    .height(heroHeight)
+                                    .background(
+                                            Brush.linearGradient(
+                                                    0.0f to LoginGradientTop,
+                                                    0.54f to LoginGradientMid,
+                                                    1.0f to LoginGradientBottom,
+                                            )
+                                    )
+                                    .statusBarsPadding()
+            ) {
+                riveBytes?.let { loaded ->
+                    AndroidView(
+                            modifier =
+                                    Modifier.fillMaxSize()
+                                            .padding(
+                                                    top = 52.dp,
+                                                    bottom = 8.dp
+                                            ),
+                            factory = { ctx ->
+                                RiveAnimationView(ctx).apply {
+                                    setRiveBytes(
+                                            loaded,
+                                            artboardName = "Login_Mosaic",
+                                            stateMachineName = "Login Mosaic",
+                                            fit = Fit.CONTAIN,
+                                            autoplay = true,
+                                    )
+                                }
+                            },
+                            onRelease = { it.stop() },
                     )
                 }
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.White.copy(alpha = .14f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = .28f)),
-                    modifier = Modifier.fillMaxWidth(),
+
+                Row(
+                        modifier =
+                                Modifier.fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    logo?.let {
+                        Image(it.asImageBitmap(), "PlotRelay", Modifier.size(30.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                            "PlotRelay",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    LanguagePicker(compact = true)
+                }
+            }
+
+            Surface(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    color = Color.White,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    shadowElevation = 12.dp,
+            ) {
+                Column(
+                        modifier =
+                                Modifier.fillMaxSize()
+                                        .navigationBarsPadding()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 24.dp, vertical = 22.dp)
+                                        .animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(
+                            onClick = connect,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors =
+                                    ButtonDefaults.buttonColors(
+                                            containerColor = PhantomLavender,
+                                            contentColor = PhantomCream,
+                                            disabledContainerColor =
+                                                    PhantomLavender.copy(alpha = 0.55f),
+                                            disabledContentColor = PhantomCream.copy(alpha = 0.75f),
+                                    ),
+                            contentPadding = PaddingValues(horizontal = 20.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                tr(R.string.guest_mode),
-                                color = Color.White,
-                                fontSize = 13.sp,
+                        PhantomGhostMark(modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                                tr(R.string.connect_with_wallet),
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                onClick = {
-                                    guestExpanded = false
-                                    guestInvalid = false
-                                },
-                                modifier = Modifier.size(28.dp),
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Close,
-                                    tr(R.string.close),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = guestWallet,
-                                onValueChange = {
-                                    guestWallet = it.take(100)
-                                    guestInvalid = false
-                                },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                isError = guestInvalid,
-                                placeholder = {
-                                    Text(
-                                        tr(R.string.wallet_address_hint),
-                                        fontSize = 13.sp,
-                                        color = Color(0xFF7B7D8C),
-                                    )
-                                },
-                                shape = RoundedCornerShape(16.dp),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                keyboardActions = KeyboardActions(onGo = { submitGuestWallet() }),
-                                colors =
-                                    OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color.White,
-                                        unfocusedContainerColor = Color.White,
-                                        errorContainerColor = Color.White,
-                                        focusedTextColor = Ink,
-                                        unfocusedTextColor = Ink,
-                                        focusedBorderColor = Lime,
-                                        unfocusedBorderColor = Color.Transparent,
-                                    ),
-                            )
-                            FilledIconButton(
-                                onClick = submitGuestWallet,
-                                enabled = guestWallet.isNotBlank() && !busy,
-                                modifier = Modifier.size(50.dp),
-                                colors =
-                                    IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = Lime,
-                                        contentColor = Ink,
-                                        disabledContainerColor = Color.White.copy(alpha = .24f),
-                                        disabledContentColor = Color.White.copy(alpha = .5f),
-                                    ),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.ArrowForward,
-                                    tr(R.string.guest_connect_wallet),
-                                )
-                            }
-                        }
-                        if (guestInvalid) {
-                            Text(
-                                tr(R.string.wallet_invalid),
-                                color = Color(0xFFFFD6D6),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        PRESET_TEST_WALLETS.forEach { preset ->
-                            Surface(
-                                onClick = {
-                                    if (!busy) {
-                                        guestWallet = preset.address
+                                textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.width(24.dp))
+                    }
+
+                    AnimatedContent(targetState = guestExpanded, label = "guest mode morph") {
+                            expanded ->
+                        if (!expanded) {
+                            Button(
+                                    onClick = {
                                         guestInvalid = false
-                                        onGuest(preset.address)
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = .18f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = .25f)),
-                                modifier = Modifier.fillMaxWidth(),
+                                        guestExpanded = true
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors =
+                                            ButtonDefaults.buttonColors(
+                                                    containerColor = LoginTestBg,
+                                                    contentColor = LoginActionBlack,
+                                                    disabledContainerColor =
+                                                            LoginTestBg.copy(alpha = 0.6f),
+                                                    disabledContentColor =
+                                                            LoginActionBlack.copy(alpha = 0.5f),
+                                            ),
+                                    contentPadding = PaddingValues(horizontal = 18.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Icon(Icons.Outlined.Science, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                        tr(R.string.guest_mode),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        } else {
+                            Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = Color(0xFFF7F7F9),
+                                    border = BorderStroke(1.dp, LoginCardBorder),
+                                    modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Column(Modifier.weight(1f)) {
+                                    Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         Text(
-                                            preset.label,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
+                                                tr(R.string.guest_mode),
+                                                color = LoginActionBlack,
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f),
                                         )
+                                        IconButton(
+                                                onClick = {
+                                                    guestExpanded = false
+                                                    guestInvalid = false
+                                                },
+                                                modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(
+                                                    Icons.Outlined.Close,
+                                                    tr(R.string.close),
+                                                    tint = LoginActionBlack,
+                                                    modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedTextField(
+                                                value = guestWallet,
+                                                onValueChange = {
+                                                    guestWallet = it.take(100)
+                                                    guestInvalid = false
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                singleLine = true,
+                                                isError = guestInvalid,
+                                                placeholder = {
+                                                    Text(
+                                                            tr(R.string.wallet_address_hint),
+                                                            fontSize = 13.sp,
+                                                            color = LoginMutedText,
+                                                    )
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                keyboardOptions =
+                                                        KeyboardOptions(imeAction = ImeAction.Go),
+                                                keyboardActions =
+                                                        KeyboardActions(
+                                                                onGo = { submitGuestWallet() }
+                                                        ),
+                                                colors =
+                                                        OutlinedTextFieldDefaults.colors(
+                                                                focusedContainerColor = Color.White,
+                                                                unfocusedContainerColor =
+                                                                        Color.White,
+                                                                errorContainerColor = Color.White,
+                                                                focusedTextColor = LoginActionBlack,
+                                                                unfocusedTextColor =
+                                                                        LoginActionBlack,
+                                                                focusedBorderColor =
+                                                                        LoginActionBlack,
+                                                                unfocusedBorderColor =
+                                                                        LoginCardBorder,
+                                                        ),
+                                        )
+                                        FilledIconButton(
+                                                onClick = submitGuestWallet,
+                                                enabled = guestWallet.isNotBlank() && !busy,
+                                                modifier = Modifier.size(50.dp),
+                                                colors =
+                                                        IconButtonDefaults.filledIconButtonColors(
+                                                                containerColor = LoginActionBlack,
+                                                                contentColor = Color.White,
+                                                                disabledContainerColor =
+                                                                        Color(0xFFD1D5DB),
+                                                                disabledContentColor = Color.White,
+                                                        ),
+                                        ) {
+                                            Icon(
+                                                    Icons.AutoMirrored.Outlined.ArrowForward,
+                                                    tr(R.string.guest_connect_wallet),
+                                            )
+                                        }
+                                    }
+                                    if (guestInvalid) {
                                         Text(
-                                            "${preset.address.take(6)}…${preset.address.takeLast(5)}",
-                                            fontSize = 11.5.sp,
-                                            color = Color.White.copy(alpha = .78f),
+                                                tr(R.string.wallet_invalid),
+                                                color = Color(0xFFDC2626),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
                                         )
                                     }
-                                    Icon(
-                                        Icons.AutoMirrored.Outlined.ArrowForward,
-                                        contentDescription = null,
-                                        tint = Lime,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    PRESET_TEST_WALLETS.forEach { preset ->
+                                        Surface(
+                                                onClick = {
+                                                    if (!busy) {
+                                                        guestWallet = preset.address
+                                                        guestInvalid = false
+                                                        onGuest(preset.address)
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = Color.White,
+                                                border = BorderStroke(1.dp, LoginCardBorder),
+                                                modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Row(
+                                                    modifier =
+                                                            Modifier.padding(
+                                                                    horizontal = 12.dp,
+                                                                    vertical = 9.dp
+                                                            ),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                            preset.label,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = LoginActionBlack,
+                                                    )
+                                                    Text(
+                                                            "${preset.address.take(6)}…${preset.address.takeLast(5)}",
+                                                            fontSize = 11.5.sp,
+                                                            color = LoginMutedText,
+                                                    )
+                                                }
+                                                Icon(
+                                                        Icons.AutoMirrored.Outlined.ArrowForward,
+                                                        contentDescription = null,
+                                                        tint = LoginActionBlack,
+                                                        modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    TextButton(
+                                            onClick = { onGuest("") },
+                                            enabled = !busy,
+                                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    ) {
+                                        Text(
+                                                tr(R.string.guest_browse_only),
+                                                color = LoginActionBlack,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
                             }
                         }
-                        TextButton(
-                            onClick = { onGuest("") },
-                            enabled = !busy,
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                        ) {
-                            Text(
-                                tr(R.string.guest_browse_only),
-                                color = Color.White.copy(alpha = .88f),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
                     }
+
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                            tr(R.string.login_footer),
+                            color = LoginMutedText,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            tr(R.string.login_footer),
-            color = Color.White.copy(alpha = .62f),
-            fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
-        )
-        }
     }
-    if (wallets)
-        AlertDialog(
-            onDismissRequest = { wallets = false },
-            title = { Text(tr(R.string.connect_wallet)) },
-            text = {
-                Column {
-                    listOf("Phantom", "Solflare", "MetaMask").forEach { name ->
-                        TextButton(
-                            onClick = {
-                                wallets = false
-                                connect()
-                            }
-                        ) {
-                            WalletMark(name)
-                            Text("  $name")
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            wallets = false
-                            guestInvalid = false
-                            guestExpanded = true
-                        }
-                    ) {
-                        Text(tr(R.string.guest_mode))
-                    }
+}
+
+@Composable
+private fun PhantomGhostMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val body =
+                Path().apply {
+                    moveTo(w * 0.10f, h * 0.80f)
+                    cubicTo(w * 0.05f, h * 0.45f, w * 0.30f, h * 0.14f, w * 0.62f, h * 0.14f)
+                    cubicTo(w * 0.88f, h * 0.14f, w * 0.96f, h * 0.38f, w * 0.92f, h * 0.68f)
+                    cubicTo(w * 0.88f, h * 0.84f, w * 0.72f, h * 0.84f, w * 0.66f, h * 0.74f)
+                    cubicTo(w * 0.58f, h * 0.86f, w * 0.44f, h * 0.86f, w * 0.38f, h * 0.76f)
+                    cubicTo(w * 0.28f, h * 0.90f, w * 0.14f, h * 0.92f, w * 0.10f, h * 0.80f)
+                    close()
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { wallets = false }) { Text(tr(R.string.close)) }
-            },
-        )
-}
-
-@Composable
-private fun WalletMark(name: String) {
-    val context = LocalContext.current
-    val index = listOf("Phantom", "Solflare", "MetaMask").indexOf(name).coerceAtLeast(0)
-    val paths =
-        listOf(
-            "wallets-icons/images.png",
-            "wallets-icons/Copia de images 2.png",
-            "wallets-icons/Copia de images.png",
-        )
-    val bitmap =
-        remember(name) {
-            runCatching { context.assets.open(paths[index]).use(BitmapFactory::decodeStream) }
-                .getOrNull()
-        }
-    bitmap?.let { Image(it.asImageBitmap(), name, Modifier.size(22.dp)) }
-}
-
-@Composable
-private fun OrbitWave(modifier: Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        for (i in 0..23) {
-            val x = size.width * i / 24
-            val y = size.height * .5f - kotlin.math.sin(i / 3.8f).toFloat() * size.height * .22f
-            drawCircle(
-                Color.White.copy(alpha = .35f),
-                if (i % 6 == 0) 4f else 2f,
-                androidx.compose.ui.geometry.Offset(x, y),
-            )
-        }
-        drawCircle(
-            Lime,
-            7.dp.toPx(),
-            androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .4f),
-        )
-        drawCircle(
-            Color.White,
-            8.dp.toPx(),
-            androidx.compose.ui.geometry.Offset(size.width * .72f, size.height * .4f),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
-        )
+        drawPath(body, PhantomCream)
+        drawCircle(PhantomLavender, radius = w * 0.062f, center = Offset(w * 0.58f, h * 0.44f))
+        drawCircle(PhantomLavender, radius = w * 0.062f, center = Offset(w * 0.75f, h * 0.44f))
     }
 }

@@ -22,13 +22,17 @@ internal fun EditorLayoutDialogs(
     onDismissSplit: () -> Unit, onSplitComplete: () -> Unit, onDismissDistribution: () -> Unit,
 ) {
     if (axis != null)
-        AlertDialog(
+        BlackDialog(
             onDismissRequest = { onDismissSplit() },
-            title = { Text(tr(R.string.second_chart)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+            title = tr(R.string.second_chart),
+        ) {
+            BlackModalCard {
+                Column(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     spec.getJSONArray("charts").objects().forEach { chart ->
-                        TextButton(
+                        Surface(
                             onClick = {
                                 val splitAxis = axis
                                 changeCell {
@@ -38,32 +42,41 @@ internal fun EditorLayoutDialogs(
                                 }
                                 onDismissSplit()
                                 onSplitComplete()
-                            }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = BlackButtonBg,
+                            border = BorderStroke(1.dp, BlackBorder),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 tr(metrics[chart.optString("metric")] ?: R.string.chart) +
                                     " · " +
-                                    chart.optString("pool").take(8)
+                                    chart.optString("pool").take(8),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { onDismissSplit() }) { Text(tr(R.string.cancel)) }
-            },
-        )
+            }
+            BlackSecondaryButton(text = tr(R.string.cancel), onClick = { onDismissSplit() })
+        }
     if (distribution >= 0) {
         val block = blocks.optJSONObject(distribution)
         if (block != null)
             ModalBottomSheet(
                 onDismissRequest = { onDismissDistribution() },
-                containerColor = Color.White,
+                containerColor = BlackSheetBg,
+                contentColor = Color.White,
+                dragHandle = { BlackSheetHandle() },
             ) {
                 Column(Modifier.padding(20.dp).navigationBarsPadding()) {
                     Text(
                         plural(R.plurals.block_charts, block.getJSONArray("cells").length()),
-                        fontSize = 16.sp,
+                        color = Color.White,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     val modes =
