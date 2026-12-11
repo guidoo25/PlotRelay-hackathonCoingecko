@@ -14,6 +14,8 @@
     <string name="settings">"Configuración"</string>
     <string name="back">"Volver"</string>
     <string name="publish">"Publicar"</string>
+    <string name="save_draft">"Guardar borrador"</string>
+    <string name="draft">"Borrador"</string>
     <string name="search">"Buscar"</string>
     <string name="agent">"Agente"</string>
     <string name="ai_agent">"Agente IA"</string>
@@ -301,4 +303,13 @@
     <string name="visualization_filter_news">Noticias</string>
     <string name="visualization_filter_clock">Reloj</string>
     <string name="visualization_filter_chart">Clásico</string>
+    <string name="editor_my_wallet">Mi cartera</string>
+    <string name="editor_token_summary">Tokens · %1$s</string>
+    <string name="editor_target_pct">Objetivo (%)</string>
+    <string name="editor_timeframe">Plazo</string>
+    <string name="editor_days_short">%1$d d</string>
+    <plurals name="editor_selected_tokens">
+        <item quantity="one">%d elegido</item>
+        <item quantity="other">%d elegidos</item>
+    </plurals>
 </resources>

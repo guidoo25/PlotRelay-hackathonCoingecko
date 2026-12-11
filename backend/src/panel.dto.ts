@@ -38,6 +38,10 @@ export class Chart {
   @IsOptional() @IsNumber() @Min(0) @Max(100000) stakingDays?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(1000000000) stakingRewardsSol?: number;
   @IsOptional() @IsBoolean() isUnstaking?: boolean;
+  @IsOptional() @IsNumber() @Min(0) @Max(1000000000) entryPriceUsd?: number;
+  @IsOptional() @IsNumber() @Min(-99) @Max(100000) targetPct?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(365) targetDays?: number;
+  @IsOptional() @IsNumber() @Min(0) createdAtMs?: number;
   @IsOptional() @IsArray() @ArrayMaxSize(3) @ValidateNested({ each: true }) @Type(() => ChartEffect)
   effects?: ChartEffect[];
   @IsOptional() @IsIn(['line', 'area', 'bars']) chartType?: string;

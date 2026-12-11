@@ -109,11 +109,19 @@ export class SocialService {
       EXISTS(SELECT FROM reaction WHERE panel=d.id AND actor=$1 AND kind='like') AS liked,
       EXISTS(SELECT FROM reaction WHERE panel=d.id AND actor=$1 AND kind='save') AS saved
       FROM dashboard d LEFT JOIN profile p ON p.id::text=d."ownerHash"
-      WHERE d."publishedAt" IS NOT NULL AND ($2::text IS NULL OR d."ownerHash"=$2)
+      WHERE (
+        d."publishedAt" IS NOT NULL
+        OR ($4 = 'saved' AND $1::text IS NOT NULL AND d."ownerHash" = $1::text)
+      )
+      AND ($2::text IS NULL OR d."ownerHash"=$2)
       AND (d.title ILIKE $3 OR p.name ILIKE $3)
       AND ($4 <> 'following' OR EXISTS(SELECT FROM following WHERE actor=$1 AND target=p.id))
-      AND ($4 <> 'saved' OR EXISTS(SELECT FROM reaction WHERE actor=$1 AND panel=d.id AND kind='save'))
-      ORDER BY d."publishedAt" DESC,d.id LIMIT 30 OFFSET $5`,
+      AND (
+        $4 <> 'saved'
+        OR EXISTS(SELECT FROM reaction WHERE actor=$1 AND panel=d.id AND kind='save')
+        OR ($1::text IS NOT NULL AND d."ownerHash" = $1::text AND d."publishedAt" IS NULL)
+      )
+      ORDER BY COALESCE(d."publishedAt", d."createdAt") DESC,d.id LIMIT 30 OFFSET $5`,
       [actor,author,'%'+(filter.q || '')+'%',filter.scope || 'all',Number(filter.offset || 0)]);
   }
   async profile(id: string, actor: string | null = null) {

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
@@ -55,6 +56,15 @@ export class NotificationsController {
       input.token.trim(),
       input.platform || 'android',
     );
+  }
+
+  @Delete('token')
+  async unregister(
+    @Body() input: RegisterFcmTokenDto,
+    @Headers('authorization') header?: string,
+  ) {
+    const profileId = await this.auth.owner(header);
+    return this.notifications.unregisterToken(profileId, input.token.trim());
   }
 
   @Get('tokens/count')

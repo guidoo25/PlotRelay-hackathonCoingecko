@@ -51,9 +51,11 @@ internal fun EditChartSheet(
             }
             if (onTokens != null && chart.optString("visualization").acceptsWalletSource()) {
                 val customCount = chart.optJSONArray("customTokens")?.length() ?: 0
-                val tokensSummary = if (customCount > 0) "$customCount elegidos" else "Mi cartera"
+                val tokensSummary = if (customCount > 0) {
+                    plural(R.plurals.editor_selected_tokens, customCount)
+                } else tr(R.string.editor_my_wallet)
                 TextButton(onClick = onTokens) {
-                    Text("Tokens · $tokensSummary")
+                    Text(tr(R.string.editor_token_summary, tokensSummary))
                 }
             }
             Picker(
@@ -75,9 +77,9 @@ internal fun EditChartSheet(
                 val currentTarget = chart.optDouble("targetPct", 10.0)
                 val currentDays = chart.optInt("targetDays", 7)
                 Text(
-                    "Target %",
+                    tr(R.string.editor_target_pct),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Ink,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(5.0, 10.0, 25.0, 50.0).forEach { pct ->
@@ -97,9 +99,9 @@ internal fun EditChartSheet(
                     }
                 }
                 Text(
-                    "Timeframe",
+                    tr(R.string.editor_timeframe),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Ink,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(1, 3, 7, 14).forEach { days ->
@@ -113,7 +115,7 @@ internal fun EditChartSheet(
                                     }
                                 }
                             },
-                            label = { Text("${days}D") },
+                            label = { Text(tr(R.string.editor_days_short, days)) },
                             modifier = Modifier.weight(1f),
                         )
                     }

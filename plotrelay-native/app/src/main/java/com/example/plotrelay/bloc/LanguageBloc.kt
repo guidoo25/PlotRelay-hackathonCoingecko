@@ -3,6 +3,7 @@ package com.example.plotrelay
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -93,6 +94,7 @@ class LanguageBloc(application: Application) : AndroidViewModel(application) {
 val LocalLanguageBloc =
     staticCompositionLocalOf<LanguageBloc> { error("Language provider is missing") }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.English }
+private val LocalLanguageResources = staticCompositionLocalOf<Resources?> { null }
 
 @Composable
 fun LanguageProvider(bloc: LanguageBloc, content: @Composable () -> Unit) {
@@ -110,15 +112,21 @@ fun LanguageProvider(bloc: LanguageBloc, content: @Composable () -> Unit) {
         LocalConfiguration provides configuration,
         LocalLanguageBloc provides bloc,
         LocalAppLanguage provides state.language,
+        LocalLanguageResources provides localized.resources,
         content = content,
     )
 }
 
-@Composable fun tr(id: Int, vararg args: Any): String = stringResource(id, *args)
+@Composable
+fun tr(id: Int, vararg args: Any): String {
+    val resources = LocalLanguageResources.current ?: return stringResource(id, *args)
+    return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+}
 
 @Composable
 fun plural(id: Int, count: Int): String =
-    LocalContext.current.resources.getQuantityString(id, count, count)
+    (LocalLanguageResources.current ?: LocalContext.current.resources)
+        .getQuantityString(id, count, count)
 
 object Intl {
     fun number(value: Number, locale: Locale): String =

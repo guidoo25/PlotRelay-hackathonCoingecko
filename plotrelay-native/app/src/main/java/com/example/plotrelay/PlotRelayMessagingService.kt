@@ -14,9 +14,23 @@ import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONObject
 
 internal object FcmTokenSync {
+    suspend fun unregisterCurrent(repository: PanelRepository) {
+        val token = withTimeoutOrNull(2000L) {
+            suspendCancellableCoroutine<String?> { continuation ->
+                FirebaseMessaging.getInstance().token.addOnCompleteListener {
+                    continuation.resume(if (it.isSuccessful) it.result else null)
+                }
+            }
+        } ?: return
+        repository.request("notifications/token", "DELETE", JSONObject().put("token", token))
+    }
+
     fun registerCurrent(repository: PanelRepository) {
         if (repository.token.isNullOrBlank()) return
         runCatching {

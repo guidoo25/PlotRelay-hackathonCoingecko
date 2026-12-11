@@ -65,6 +65,8 @@ sealed interface PanelEvent {
 
     data class Remix(val post: JSONObject) : PanelEvent
 
+    data object SaveDraft : PanelEvent
+
     data object Publish : PanelEvent
 
     data class Demo(val walletAddress: String = "") : PanelEvent
@@ -361,6 +363,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 is PanelEvent.Demo -> startDemo(event.walletAddress)
                 PanelEvent.Logout -> {
                     loadJob?.cancel()
+                    runCatching { FcmTokenSync.unregisterCurrent(repository) }
                     runCatching { repository.request("auth/session", "DELETE") }
                     repository.clearSession()
                     demoSavedPosts.clear()
@@ -510,39 +513,48 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                             route = "editor",
                         )
                     }
-                PanelEvent.Publish -> {
-                    check(s.draftTitle.isNotBlank()) { Intl.text(getApplication(),R.string.add_title) }
-                    val body = JSONObject().put("title", s.draftTitle).put("spec", s.draft)
-                    val post =
-                        if (s.offlineDemo)
-                            body
-                                .put("id", "demo-${System.currentTimeMillis()}")
-                                .put("author", s.profile)
-                        else {
-                            val source = s.selected?.optString("id")
-                            val draft =
-                                if (!source.isNullOrEmpty()) {
-                                    val remixed =
-                                        repository.request("dashboards/$source/remix", "POST")
-                                            as JSONObject
-                                    repository.request(
-                                        "dashboards/${remixed.getString("id")}",
-                                        "PUT",
-                                        body,
-                                    ) as JSONObject
-                                } else repository.request("dashboards", "POST", body) as JSONObject
-                            repository.request(
-                                "dashboards/${draft.getString("id")}/publish",
-                                "POST",
-                            ) as JSONObject
-                        }
-                    if (s.offlineDemo) demoPublishedPosts.add(0, post)
-                    mutable.update { it.copy(tab = "home", route = "home", homeFollowing = false, selected = null) }
-                    load("home", "")
-                }
+                PanelEvent.SaveDraft -> savePanel(s, publish = false)
+                PanelEvent.Publish -> savePanel(s, publish = true)
                 else -> Unit
             }
         }
+    }
+
+    private suspend fun savePanel(s: PanelState, publish: Boolean) {
+        check(s.draftTitle.isNotBlank()) { Intl.text(getApplication(), R.string.add_title) }
+        val body = JSONObject().put("title", s.draftTitle).put("spec", s.draft)
+        val post =
+            if (s.offlineDemo)
+                body
+                    .put("id", "demo-${System.currentTimeMillis()}")
+                    .put("author", s.profile)
+            else {
+                val source = s.selected?.optString("id")
+                val draft =
+                    if (!source.isNullOrEmpty()) {
+                        val remixed =
+                            repository.request("dashboards/$source/remix", "POST")
+                                as JSONObject
+                        repository.request(
+                            "dashboards/${remixed.getString("id")}",
+                            "PUT",
+                            body,
+                        ) as JSONObject
+                    } else repository.request("dashboards", "POST", body) as JSONObject
+                if (publish) {
+                    repository.request(
+                        "dashboards/${draft.getString("id")}/publish",
+                        "POST",
+                    ) as JSONObject
+                } else draft
+            }
+        if (s.offlineDemo) {
+            if (publish) demoPublishedPosts.add(0, post)
+            else demoSavedPosts.add(0, post)
+        }
+        val targetTab = if (publish) "home" else "saved"
+        mutable.update { it.copy(tab = targetTab, route = targetTab, homeFollowing = false, selected = null) }
+        load(targetTab, "")
     }
 
     private fun applyOwnProfile(me: JSONObject) {

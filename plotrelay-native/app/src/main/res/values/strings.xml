@@ -14,6 +14,8 @@
     <string name="settings">"Settings"</string>
     <string name="back">"Back"</string>
     <string name="publish">"Publish"</string>
+    <string name="save_draft">"Save draft"</string>
+    <string name="draft">"Draft"</string>
     <string name="search">"Search"</string>
     <string name="agent">"Agent"</string>
     <string name="ai_agent">"AI agent"</string>
@@ -301,4 +303,13 @@
     <string name="visualization_filter_news">News</string>
     <string name="visualization_filter_clock">Clock</string>
     <string name="visualization_filter_chart">Classic</string>
+    <string name="editor_my_wallet">My wallet</string>
+    <string name="editor_token_summary">Tokens · %1$s</string>
+    <string name="editor_target_pct">Target (%)</string>
+    <string name="editor_timeframe">Timeframe</string>
+    <string name="editor_days_short">%1$dD</string>
+    <plurals name="editor_selected_tokens">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
 </resources>

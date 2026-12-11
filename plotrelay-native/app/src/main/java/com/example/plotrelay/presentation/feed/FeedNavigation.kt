@@ -234,12 +234,24 @@ internal fun FloatingNavigation(
                             fontSize = 14.sp,
                             color = Color.White,
                         )
-                        FilledIconButton(
-                            onClick = { bloc.dispatch(PanelEvent.Publish) },
-                            enabled = !state.busy,
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Lime),
-                        ) {
-                            Icon(Icons.Outlined.Check, tr(R.string.publish), tint = Ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalIconButton(
+                                onClick = { bloc.dispatch(PanelEvent.SaveDraft) },
+                                enabled = !state.busy,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.14f),
+                                    contentColor = Color.White,
+                                ),
+                            ) {
+                                Icon(Icons.Outlined.BookmarkAdd, tr(R.string.save_draft))
+                            }
+                            FilledIconButton(
+                                onClick = { bloc.dispatch(PanelEvent.Publish) },
+                                enabled = !state.busy,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Lime),
+                            ) {
+                                Icon(Icons.Outlined.Check, tr(R.string.publish), tint = Ink)
+                            }
                         }
                     }
                 } else {

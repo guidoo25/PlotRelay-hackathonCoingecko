@@ -17,6 +17,10 @@ export class NotificationsService implements OnModuleInit {
 
   constructor(private readonly db: DataSource) {}
 
+  get enabled(): boolean {
+    return this.messaging !== null;
+  }
+
   async onModuleInit() {
     await this.db.query(`
       CREATE TABLE IF NOT EXISTS device_fcm_token (
@@ -65,6 +69,11 @@ export class NotificationsService implements OnModuleInit {
       [token, profileId, platform],
     );
     return { registered: true };
+  }
+
+  async unregisterToken(profileId: string, token: string) {
+    await this.db.query('DELETE FROM device_fcm_token WHERE profile_id = $1 AND token = $2', [profileId, token]);
+    return { ok: true };
   }
 
   async allRegisteredTokens(): Promise<string[]> {

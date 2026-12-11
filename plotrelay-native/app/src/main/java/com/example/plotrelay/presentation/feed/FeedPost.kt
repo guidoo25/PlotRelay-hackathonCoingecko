@@ -291,9 +291,11 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (authorVerified) VerifiedWalletIcon(size = 12.dp)
+                                val publishedAt = if (post.isNull("publishedAt")) "" else post.optString("publishedAt")
                                 Text(
-                                    "· " + (Intl.date(
-                                        post.optString("publishedAt"),
+                                    "· " + (if (publishedAt.isBlank()) tr(R.string.draft)
+                                    else Intl.date(
+                                        publishedAt,
                                         LocalAppLanguage.current.locale,
                                     ) ?: tr(R.string.just_now)),
                                     fontSize = 11.sp,

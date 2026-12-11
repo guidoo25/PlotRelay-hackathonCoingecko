@@ -140,9 +140,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
-        val uri = intent?.data ?: return
-        if (uri.scheme == "plotrelay" && uri.host == "panel")
-            uri.lastPathSegment?.let { bloc.dispatch(PanelEvent.Open(it)) }
+        val uri = intent?.data
+        val panelId = when {
+            uri?.scheme == "plotrelay" && uri.host == "panel" -> uri.lastPathSegment
+            uri == null -> intent?.getStringExtra("panelId")?.takeIf {
+                runCatching { java.util.UUID.fromString(it) }.isSuccess
+            }
+            else -> null
+        }
+        panelId?.let { bloc.dispatch(PanelEvent.Open(it)) }
     }
 
     private fun connect() {
