@@ -610,5 +610,55 @@
     "dataSource": "market/wallets/:address/rich",
     "assetUrl": "https://rives.593ec.net/pnl-sushi-belt-v1.riv",
     "thumbnailUrl": "visualization-assets/pnl-sushi-belt-v1.png"
+  },
+  {
+    "id": "pnl-banquet-v1",
+    "label": "Banquete de Ganancias 24 h",
+    "labelEn": "24h PnL Banquet Table",
+    "engine": "rive",
+    "category": "pnl",
+    "dataSource": "market/wallets/:address/rich",
+    "assetUrl": "https://rives.593ec.net/pnl-banquet-v1.riv",
+    "thumbnailUrl": "visualization-assets/pnl-banquet-v1.png"
+  },
+  {
+    "id": "token-holders-stadium-v1",
+    "label": "Estadio de Holders",
+    "labelEn": "Holders Stadium",
+    "engine": "rive",
+    "category": "token_pulse",
+    "dataSource": "market/tokens/:address/holders",
+    "assetUrl": "https://rives.593ec.net/token-holders-stadium-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-holders-stadium-v1.png"
+  },
+  {
+    "id": "portfolio-gap-builder-v1",
+    "label": "Tablero de oportunidades",
+    "labelEn": "Portfolio Gap Builder",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/opportunities?wallet={address}",
+    "assetUrl": "https://rives.593ec.net/portfolio-gap-builder-v1.riv",
+    "thumbnailUrl": "visualization-assets/portfolio-gap-builder-v1.png"
+  },
+  {
+    "id": "buy-radar-sonar-v1",
+    "label": "Radar de entradas",
+    "labelEn": "Solana Buy Radar",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools/buy-radar",
+    "assetUrl": "https://rives.593ec.net/buy-radar-sonar-v1.riv",
+    "thumbnailUrl": "visualization-assets/buy-radar-sonar-v1.png"
+  },
+  {
+    "id": "token-liquidity-diver-pov-v1",
+    "label": "Buzo de Liquidez POV",
+    "labelEn": "Liquidity Diver POV",
+    "engine": "rive",
+    "category": "liquidity",
+    "dataSource": "market/tokens/:address/pulse",
+    "assetUrl": "https://rives.593ec.net/token-liquidity-diver-pov-v1.riv",
+    "thumbnailUrl": "visualization-assets/token-liquidity-diver-pov-v1.png"
   }
 ]

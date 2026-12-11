@@ -1,3 +1,5 @@
+import { gapCandidates, portfolioGaps, type CandidateQuote, type GapHolding } from './portfolio-gaps';
+import { holderStadium } from './holder-stadium';
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import { canonicalWallet } from '../auth/signatures';
 import { CoinGeckoClient } from './coingecko.client';
@@ -55,6 +57,55 @@ export class WalletSources {
     const attrs = res?.data?.attributes ?? null;
     this.infoCache.set(mint, { expiresAt: Date.now() + 3 * 60 * 1000, attrs });
     return attrs;
+  }
+
+  async holders(mint: string) {
+    const [history, metadata] = await Promise.all([
+      this.market.get('networks/solana/tokens/' + mint + '/holders_chart', { days: '30' }).catch(() => null),
+      this.cachedTokenInfo(mint),
+    ]);
+    return holderStadium(mint, history?.data?.attributes?.token_holders_list, metadata);
+  }
+
+  async opportunities(address: string) {
+    const wallet = canonicalWallet(address);
+    const balances = await this.market.get('wallets/' + wallet + '/balances', { networks: 'solana' });
+    const holdings: GapHolding[] = [];
+    for (const asset of balances?.data?.attributes?.balances ?? []) {
+      const usd = decimal(asset.value_usd);
+      if (usd === null || usd <= 0) continue;
+      const mint = asset.token_type === 'native' ? 'So11111111111111111111111111111111111111112' : asset.address;
+      if (typeof mint !== 'string') continue;
+      const symbol = (typeof asset.symbol === 'string' ? asset.symbol : '').trim();
+      const candidateIndex = gapCandidates.findIndex(candidate => candidate.mint === mint);
+      const category = candidateIndex === 0 ? 'STABLE' : candidateIndex === 1 ? 'RWA'
+        : candidateIndex >= 2 ? 'MAJOR' : classifyDnaCategory(symbol);
+      holdings.push({ mint, symbol, usd, category });
+    }
+    if (!holdings.length) return portfolioGaps(holdings, null, new Map());
+
+    const [quotes, stake] = await Promise.all([
+      this.market.get('networks/solana/tokens/multi/' + gapCandidates.map(candidate => candidate.mint).join(','), { include: 'top_pools' }).catch(() => null),
+      holdings.some(asset => ['JITOSOL', 'MSOL', 'BSOL', 'INF'].includes(asset.symbol.toUpperCase()))
+        ? Promise.resolve(null)
+        : this.staking(wallet).catch(() => null),
+    ]);
+    const pools = new Map<string, any>();
+    for (const pool of quotes?.included ?? []) {
+      if (pool?.type === 'pool') pools.set(pool.id, pool.attributes);
+    }
+    const byMint = new Map<string, CandidateQuote>();
+    for (const item of quotes?.data ?? []) {
+      const attrs = item.attributes;
+      if (typeof attrs?.address !== 'string') continue;
+      const pool = pools.get(item.relationships?.top_pools?.data?.[0]?.id);
+      byMint.set(attrs.address, {
+        price: decimal(attrs.price_usd),
+        change24h: decimal(attrs.price_change_percentage?.h24) ?? decimal(pool?.price_change_percentage?.h24),
+        imageUrl: typeof attrs.image_url === 'string' ? attrs.image_url : null,
+      });
+    }
+    return portfolioGaps(holdings, stake === null ? null : stake.positions.some(position => position.status !== 'inactive'), byMint);
   }
 
   async pnl(address: string) {

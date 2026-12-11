@@ -37,6 +37,9 @@ class MintsQuery {
 class RichWalletQuery extends MintsQuery {
   @IsOptional() @IsIn(['7d']) period?: '7d';
 }
+class OpportunitiesQuery {
+  @Matches(new RegExp('^' + poolPattern + '$')) wallet!: string;
+}
 class NewsFlashQuery {
   @IsOptional() @IsString() @Length(1, 64) coin_id?: string;
   @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) wallet?: string;
@@ -75,6 +78,9 @@ class MarketController {
   priceComparison(@Param() token: Pool) {
     return this.tokenPulse.priceComparison(token.address);
   }
+  @Get('tokens/:address/holders') holders(@Param() token: Pool) {
+    return this.sources.holders(token.address);
+  }
   @Get('tokens/:address/pulse') pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
     return this.tokenPulse.forPoolOrToken(token.address, query.timeframe ?? '1H');
   }
@@ -84,6 +90,9 @@ class MarketController {
   }
   @Get('pools') async pools() {
     return this.attachPoolImages(await this.client.get('networks/solana/pools', { include: 'base_token' }));
+  }
+  @Get('pools/buy-radar') buyRadar() {
+    return this.hotPools.buyRadar();
   }
   @Get('pools/hot-marquee') hotMarquee() {
     return this.hotPools.marquee();
@@ -130,6 +139,9 @@ class MarketController {
     for (const asset of balances) asset.image_url = logos.get(mintOf(asset));
     return result;
   }
+  @Get('opportunities') opportunities(@Query() query: OpportunitiesQuery) {
+    return this.sources.opportunities(query.wallet);
+  }
   @Get('wallets/:address/pnl') pnl(@Param() wallet: Pool) {
     return this.sources.pnl(wallet.address);
   }
@@ -159,6 +171,9 @@ class MarketController {
   }
   @Get('wallets/:address/pnl-days') pnlDays(@Param() wallet: Pool) {
     return this.sources.pnlDays(wallet.address);
+  }
+  @Get('wallets/:address/pnl-contribution') pnlContribution(@Param() wallet: Pool) {
+    return this.sources.richInsights(wallet.address);
   }
   private solanaMintsCache: { expiresAt: number; byId: Map<string, string> } | null = null;
 
@@ -334,5 +349,5 @@ class MarketController {
     return this.sectorRace.getRace();
   }
 }
-@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService], exports: [CoinGeckoClient] })
+@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService], exports: [CoinGeckoClient, WalletSources] })
 export class MarketModule { }

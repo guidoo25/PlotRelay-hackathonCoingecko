@@ -55,7 +55,9 @@ internal class WalletSessionData(private val repository: PanelRepository) {
                 source.path.contains("/rich") ||
                 source.path.startsWith("market/tokens/") ||
                 source.path.startsWith("market/news-flash") ||
+                source.path.startsWith("market/opportunities?") ||
                 source.path == "market/pools/hot-marquee" ||
+                source.path == "market/pools/buy-radar" ||
                 source.path == "market/rwas"
         if (!passthrough) {
             return wallet(android.net.Uri.decode(source.path.substringAfterLast('/')))

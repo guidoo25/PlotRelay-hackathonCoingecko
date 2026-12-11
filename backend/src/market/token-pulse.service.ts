@@ -202,6 +202,8 @@ export class TokenPulse {
       sellsText: roundedBuys === null ? '— SELLS' : `${100 - roundedBuys}% SELLS`,
       liquidityRatioPct: Math.min(100, liquidityRatio ?? 0),
       buyPressurePct: buyPressure ?? 0,
+      reserveUsd: reserve !== null ? Math.round(reserve) : null,
+      vol24hUsd: vol24hUsd !== null ? Math.round(vol24hUsd) : null,
       isLowLiquidity: (reserve !== null && reserve < 15_000) || (liquidityRatio !== null && liquidityRatio < 1),
       isHeavyDump: buyPressure !== null && buyPressure < 35,
       imageUrl: attributes.image_url ?? null,

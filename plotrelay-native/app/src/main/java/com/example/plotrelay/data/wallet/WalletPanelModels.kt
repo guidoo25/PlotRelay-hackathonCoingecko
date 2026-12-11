@@ -38,6 +38,8 @@ internal fun String.acceptsWalletSource() =
                 this in marketGridScenes ||
                 this in walletRichScenes ||
                 this == CONTRACT_PASSPORT_BOARD ||
+                this == PNL_MARINA_DAYS ||
+                this == PNL_NEIGHBORHOOD_DAYS ||
                 this == "news-flash-v1" ||
                 this == "prism-yield-v1"
 
@@ -84,7 +86,9 @@ internal data class WalletPanelSource(val path: String) {
             val extended = extendedRiveScenes[visualization]
             if (extended != null) {
                 return when (extended.kind) {
-                    ExtendedRiveKind.HOT_POOLS -> WalletPanelSource("market/pools/hot-marquee")
+                    ExtendedRiveKind.HOT_POOLS -> WalletPanelSource(
+                            if (visualization == BUY_RADAR_SONAR) "market/pools/buy-radar" else "market/pools/hot-marquee",
+                    )
                     ExtendedRiveKind.TOKEN_PULSE -> {
                         val customMint =
                             chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("mint")?.takeIf { it.isNotBlank() }
@@ -93,7 +97,8 @@ internal data class WalletPanelSource(val path: String) {
                                 ?: chart.optString("tokenMint").takeIf { it.isNotBlank() }
                                 ?: chart.optString("pool").takeIf { it.isNotBlank() }
                                 ?: WSOL_MINT
-                        WalletPanelSource("market/tokens/${PanelRepository.encode(target)}/pulse")
+                        val route = if (visualization == HOLDERS_STADIUM) "holders" else "pulse"
+                        WalletPanelSource("market/tokens/${PanelRepository.encode(target)}/$route")
                     }
                     ExtendedRiveKind.WALLET_RICH -> {
                         val customMints =
@@ -103,6 +108,10 @@ internal data class WalletPanelSource(val path: String) {
                                 .orEmpty()
                         val address = chart.optString("portfolioWallet")
                         when {
+                            visualization == PORTFOLIO_GAP_BUILDER ->
+                                address.takeIf(String::isNotBlank)?.let {
+                                    WalletPanelSource("market/opportunities?wallet=${PanelRepository.encode(it)}")
+                                }
                             visualization == PNL_SMOKE_TABLE_WEEKLY ->
                                 address.takeIf(String::isNotBlank)?.let {
                                     WalletPanelSource("market/wallets/${PanelRepository.encode(it)}/rich?period=7d")

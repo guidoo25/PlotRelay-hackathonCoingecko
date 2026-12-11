@@ -112,6 +112,7 @@ private val ARTBOARD_RATIOS =
                 CONTRACT_PASSPORT_BOARD to (900f / 490f),
                 CONTRACT_PRINTER to (900f / 480f),
                 HOT_POOLS_GRILL to (900f / 490f),
+                BUY_RADAR_SONAR to (900f / 490f),
                 HOT_POOLS_POKER to (900f / 490f),
                 PNL_SMOKE_TABLE to (900f / 480f),
                 PNL_SMOKE_TABLE_WEEKLY to (900f / 480f),
@@ -119,9 +120,13 @@ private val ARTBOARD_RATIOS =
                 PNL_NEIGHBORHOOD_DAYS to (900f / 490f),
                 PNL_RANCH to (900f / 490f),
                 PNL_SUSHI_BELT to (900f / 480f),
+                PNL_BANQUET to (900f / 480f),
                 PORTFOLIO_ARRIVALS to (900f / 490f),
                 SECTOR_RACE to (900f / 480f),
+                PORTFOLIO_GAP_BUILDER to (900f / 490f),
+                HOLDERS_STADIUM to (900f / 480f),
                 TOKEN_PET to (900f / 480f),
+                TOKEN_LIQUIDITY_DIVER to (900f / 480f),
         )
 
 internal fun riveFitFor(id: String, widthDp: Float, heightDp: Float): Fit {
@@ -177,14 +182,19 @@ internal fun riveBackgroundColor(id: String): Color =
             CONTRACT_PASSPORT_BOARD -> Color(0xFF272F39)
             CONTRACT_PRINTER -> Color(0xFFF1E3C8)
             HOT_POOLS_GRILL -> Color(0xFFF4EFE6)
+            BUY_RADAR_SONAR -> Color(0xFF163033)
             HOT_POOLS_POKER -> Color(0xFF4D2E23)
             PNL_SMOKE_TABLE, PNL_SMOKE_TABLE_WEEKLY -> Color(0xFF232931)
             PNL_MARINA_DAYS -> Color(0xFF3FB8D9)
             PNL_NEIGHBORHOOD_DAYS, PNL_RANCH -> Color(0xFF8DC95A)
             PNL_SUSHI_BELT -> Color(0xFFE8BC85)
+            PNL_BANQUET -> Color(0xFFA66E38)
             PORTFOLIO_ARRIVALS -> Color(0xFF26313B)
             SECTOR_RACE -> Color(0xFF9ED0D2)
+            PORTFOLIO_GAP_BUILDER -> Color(0xFFF4EFE6)
+            HOLDERS_STADIUM -> Color(0xFFC9CDD2)
             TOKEN_PET -> Color(0xFFA75D52)
+            TOKEN_LIQUIDITY_DIVER -> Color(0xFF167589)
             "wallet-protection-v1" -> Color(0xFF173439)
             "xray-wallet-v1" -> Color(0xFF3E2826)
             WHALE_BRIDGE -> Color(0xFF2A1E36)

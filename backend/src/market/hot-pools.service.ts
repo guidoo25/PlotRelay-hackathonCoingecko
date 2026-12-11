@@ -1,3 +1,4 @@
+import { rankRadarPools, verifiedRadarTarget, type RadarPool } from './buy-radar';
 import { Injectable } from '@nestjs/common';
 import { CoinGeckoClient } from './coingecko.client';
 
@@ -32,6 +33,21 @@ function amount(value: unknown): number | null {
 @Injectable()
 export class HotPoolsService {
   constructor(private readonly market: CoinGeckoClient) {}
+
+  async buyRadar() {
+    const data = await this.market.get('networks/solana/trending_pools', { page: '1' }) as { data?: RadarPool[] };
+    const pools = rankRadarPools(data.data ?? []).slice(0, 12);
+    const candidates = await Promise.all(pools.map(async pool => {
+      const info = await this.market.get('networks/solana/tokens/' + pool.mint + '/info').catch(() => null);
+      return verifiedRadarTarget(pool, info?.data?.attributes);
+    }));
+    const slots = candidates.filter(candidate => candidate !== null).slice(0, 4);
+    return {
+      headerTitle: 'SOLANA BUY RADAR',
+      summaryText: slots.length ? 'GT ≥ 70 · AUTHORITIES OFF' : 'NO VERIFIED TARGETS',
+      slots,
+    };
+  }
 
   async marquee() {
     const response = await this.market.get('pools/megafilter', {
