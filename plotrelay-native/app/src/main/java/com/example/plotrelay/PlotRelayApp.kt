@@ -243,6 +243,7 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                         bloc,
                                         Modifier.align(Alignment.BottomCenter)
                                                 .navigationBarsPadding(),
+                                        onAgent = { agent = true },
                                 )
                         SnackbarHost(
                                 snackbar,
