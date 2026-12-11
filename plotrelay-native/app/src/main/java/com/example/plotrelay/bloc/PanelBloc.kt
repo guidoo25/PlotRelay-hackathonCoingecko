@@ -51,7 +51,15 @@ sealed interface PanelEvent {
 
     data class Follow(val profile: JSONObject) : PanelEvent
 
-    data class EditProfile(val name: String, val bio: String) : PanelEvent
+    data class EditProfile(
+        val name: String,
+        val bio: String,
+        val avatarUrl: String? = null,
+    ) : PanelEvent
+
+    data class UploadAvatar(val avatarUrl: String) : PanelEvent
+
+    data object RemoveAvatar : PanelEvent
 
     data class Draft(val spec: JSONObject, val title: String) : PanelEvent
 
@@ -465,11 +473,30 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 }
                 is PanelEvent.EditProfile -> {
                     val body = JSONObject().put("name", event.name).put("bio", event.bio)
+                    if (event.avatarUrl != null) body.put("avatarUrl", event.avatarUrl)
                     val me =
-                        if (s.offlineDemo)
-                            s.profile!!.copyJson().put("name", event.name).put("bio", event.bio)
-                        else repository.request("me", "PATCH", body) as JSONObject
-                    mutable.update { it.copy(profile = me) }
+                        if (s.offlineDemo) {
+                            s.profile!!.copyJson().put("name", event.name).put("bio", event.bio).apply {
+                                if (event.avatarUrl != null) put("avatarUrl", event.avatarUrl)
+                            }
+                        } else repository.request("me", "PATCH", body) as JSONObject
+                    applyOwnProfile(me)
+                }
+                is PanelEvent.UploadAvatar -> {
+                    val me =
+                        if (s.offlineDemo) s.profile!!.copyJson().put("avatarUrl", event.avatarUrl)
+                        else repository.request(
+                            "me/avatar",
+                            "POST",
+                            JSONObject().put("avatarUrl", event.avatarUrl),
+                        ) as JSONObject
+                    applyOwnProfile(me)
+                }
+                PanelEvent.RemoveAvatar -> {
+                    val me =
+                        if (s.offlineDemo) s.profile!!.copyJson().put("avatarUrl", "")
+                        else repository.request("me/avatar", "DELETE") as JSONObject
+                    applyOwnProfile(me)
                 }
                 is PanelEvent.Remix ->
                     mutable.update {
@@ -512,6 +539,31 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                 }
                 else -> Unit
             }
+        }
+    }
+
+    private fun applyOwnProfile(me: JSONObject) {
+        val myId = me.optString("id")
+        val myName = me.optString("name")
+        val myAvatar = me.optString("avatarUrl")
+        fun List<JSONObject>.withUpdatedAuthor(): List<JSONObject> = map { post ->
+            val author = post.optJSONObject("author")
+            if (myId.isNotBlank() && author?.optString("id") == myId) {
+                post.copyJson().put(
+                    "author",
+                    author.copyJson()
+                        .put("name", myName)
+                        .put("avatarUrl", myAvatar),
+                )
+            } else post
+        }
+        mutable.update {
+            it.copy(
+                profile = me,
+                viewedProfile = if (it.viewedProfile?.optString("id") == myId) me else it.viewedProfile,
+                posts = it.posts.withUpdatedAuthor(),
+                communityPosts = it.communityPosts.withUpdatedAuthor(),
+            )
         }
     }
 }

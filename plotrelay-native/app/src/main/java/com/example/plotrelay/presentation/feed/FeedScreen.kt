@@ -281,6 +281,7 @@ private fun InstagramMosaicPost(
     val author = post.optJSONObject("author")
     val authorId = author?.optString("id").orEmpty()
     val authorName = author?.optString("name").orEmpty().ifBlank { "Plotter" }
+    val authorAvatar = author?.optString("avatarUrl")?.takeIf { it.isNotBlank() && it != "null" }
     val authorWallet =
         if (author == null || author.isNull("wallet")) "" else author.optString("wallet")
     val authorVerified =
@@ -305,7 +306,7 @@ private fun InstagramMosaicPost(
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Avatar(authorName, 34)
+                Avatar(authorName, 34, avatarUrl = authorAvatar)
                 Column(Modifier.padding(start = 10.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

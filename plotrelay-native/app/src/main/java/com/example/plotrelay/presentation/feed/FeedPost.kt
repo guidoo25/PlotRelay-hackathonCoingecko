@@ -179,7 +179,11 @@ internal fun Post(post: JSONObject, bloc: PanelBloc, expanded: Boolean) {
                     ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(author?.optString("name") ?: "PL", 40)
+                    Avatar(
+                        author?.optString("name") ?: "PL",
+                        40,
+                        avatarUrl = author?.optString("avatarUrl"),
+                    )
                     Column(Modifier.padding(start = 10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

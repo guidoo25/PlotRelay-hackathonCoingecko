@@ -5,7 +5,7 @@ import { canonicalWallet, signedBy } from './signatures';
 import { DataSource, EntityManager } from 'typeorm';
 
 const REAL_WALLET_SQL = "wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$'";
-const PROFILE_COLUMNS = `id, wallet, name, bio, is_guest AS "isGuest", (is_guest = false AND ${REAL_WALLET_SQL}) AS verified`;
+const PROFILE_COLUMNS = `id, wallet, name, bio, avatar_url AS "avatarUrl", is_guest AS "isGuest", (is_guest = false AND ${REAL_WALLET_SQL}) AS verified`;
 
 class ChallengeInput {
   @Matches(/^(?:[1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$/) wallet!: string;
@@ -48,6 +48,9 @@ export class WalletAuth implements OnModuleInit {
     }
     if (!byName.has('is_guest')) {
       await this.db.query('ALTER TABLE profile ADD COLUMN IF NOT EXISTS is_guest boolean NOT NULL DEFAULT false');
+    }
+    if (!byName.has('avatar_url')) {
+      await this.db.query("ALTER TABLE profile ADD COLUMN IF NOT EXISTS avatar_url text NOT NULL DEFAULT ''");
     }
   }
   async issueGuestToken() {

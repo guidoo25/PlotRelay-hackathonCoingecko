@@ -1,12 +1,86 @@
 import { BadRequestException, Body, Controller, Delete, Get, Headers, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { WalletAuth } from '../auth/wallet';
 import { PanelsService } from '../panels.service';
 
+const AVATAR_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/;
+
+function validateAvatarUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > 90_000) {
+    throw new BadRequestException('Avatar image is too large');
+  }
+  if (AVATAR_DATA_URL_RE.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return trimmed;
+    }
+  } catch {
+    // invalid URL
+  }
+  throw new BadRequestException('Invalid avatar URL or image data');
+}
+
+function r2AvatarConfig() {
+  const base = (process.env.R2_AVATAR_BASE_URL || 'https://rives.593ec.net').replace(/\/+$/, '');
+  const token = process.env.R2_AVATAR_TOKEN?.trim() || '';
+  return { base, token };
+}
+
+async function deleteR2AvatarIfManaged(url: string | null | undefined) {
+  if (!url) return;
+  const { base, token } = r2AvatarConfig();
+  if (!token || !url.startsWith(`${base}/avatars/`)) return;
+  await fetch(url, {
+    method: 'DELETE',
+    headers: { 'X-PlotRelay-Client': token },
+  }).catch(() => undefined);
+}
+
+async function persistAvatarUrl(profileId: string, raw: string, previousUrl?: string | null): Promise<string> {
+  const validated = validateAvatarUrl(raw);
+  if (!validated) {
+    await deleteR2AvatarIfManaged(previousUrl);
+    return '';
+  }
+  const match = AVATAR_DATA_URL_RE.exec(validated);
+  const { base, token } = r2AvatarConfig();
+  if (!match || !token) {
+    return validated;
+  }
+  const subtype = match[1] === 'jpg' ? 'jpeg' : match[1];
+  const ext = subtype === 'jpeg' ? 'jpg' : subtype;
+  const bytes = Buffer.from(match[2], 'base64');
+  const key = `avatars/${profileId}-${randomUUID().slice(0, 8)}.${ext}`;
+  const res = await fetch(`${base}/${key}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': `image/${subtype}`,
+      'X-PlotRelay-Client': token,
+    },
+    body: bytes,
+  });
+  if (!res.ok) {
+    throw new BadRequestException(`R2 avatar upload failed (${res.status})`);
+  }
+  const data = (await res.json().catch(() => null)) as { url?: string } | null;
+  if (previousUrl && previousUrl !== data?.url) {
+    await deleteR2AvatarIfManaged(previousUrl);
+  }
+  return data?.url || `${base}/${key}`;
+}
+
 class ProfileEdit {
-  @IsString() @Matches(/\S/) @MaxLength(60) name!: string;
-  @IsString() @MaxLength(300) bio!: string;
+  @IsOptional() @IsString() @Matches(/\S/) @MaxLength(60) name?: string;
+  @IsOptional() @IsString() @MaxLength(300) bio?: string;
+  @IsOptional() @IsString() @MaxLength(90_000) avatarUrl?: string;
+}
+class AvatarInput {
+  @IsString() @MaxLength(90_000) avatarUrl!: string;
 }
 class CommentInput {
   @IsString() @Matches(/\S/) @MaxLength(1500) body!: string;
@@ -24,6 +98,7 @@ export class SocialService {
       json_build_object(
         'id', p.id,
         'name', p.name,
+        'avatarUrl', p.avatar_url,
         'wallet', CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END,
         'verified', (p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$'),
         'isFollowing', EXISTS(SELECT FROM following WHERE actor=$1 AND target=p.id)
@@ -41,7 +116,7 @@ export class SocialService {
       [actor,author,'%'+(filter.q || '')+'%',filter.scope || 'all',Number(filter.offset || 0)]);
   }
   async profile(id: string, actor: string | null = null) {
-    const [profile] = await this.db.query(`SELECT p.id, CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END AS wallet, p.name, p.bio, p.is_guest AS "isGuest",
+    const [profile] = await this.db.query(`SELECT p.id, CASE WHEN p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$' THEN p.wallet ELSE NULL END AS wallet, p.name, p.bio, p.avatar_url AS "avatarUrl", p.is_guest AS "isGuest",
       (p.is_guest = false AND p.wallet ~ '^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$') AS verified,
       (SELECT count(*)::int FROM dashboard WHERE "ownerHash"=p.id::text AND "publishedAt" IS NOT NULL) AS "postCount",
       (SELECT count(*)::int FROM following WHERE target=p.id) AS followers,
@@ -64,7 +139,41 @@ export class SocialController {
   @Get('me') async me(@Headers('authorization') header?: string) { return this.social.profile(await this.auth.owner(header)); }
   @Patch('me') async edit(@Body() data: ProfileEdit,@Headers('authorization') header?: string) {
     const id=await this.auth.owner(header);
-    await this.social.db.query('UPDATE profile SET name=$2,bio=$3 WHERE id=$1',[id,data.name,data.bio]);
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+    if (data.name !== undefined) {
+      params.push(data.name.trim());
+      sets.push(`name=$${params.length}`);
+    }
+    if (data.bio !== undefined) {
+      params.push(data.bio.trim());
+      sets.push(`bio=$${params.length}`);
+    }
+    if (data.avatarUrl !== undefined) {
+      const [current] = await this.social.db.query('SELECT avatar_url FROM profile WHERE id=$1', [id]);
+      const finalUrl = await persistAvatarUrl(id, data.avatarUrl, current?.avatar_url);
+      params.push(finalUrl);
+      sets.push(`avatar_url=$${params.length}`);
+    }
+    if (sets.length === 0) throw new BadRequestException('No profile fields provided');
+    await this.social.db.query(`UPDATE profile SET ${sets.join(',')} WHERE id=$1`, params);
+    return this.social.profile(id);
+  }
+  @Post('me/avatar') async uploadAvatar(@Body() data: AvatarInput,@Headers('authorization') header?: string) {
+    const id=await this.auth.owner(header);
+    const [current] = await this.social.db.query('SELECT avatar_url FROM profile WHERE id=$1', [id]);
+    const avatarUrl = await persistAvatarUrl(id, data.avatarUrl, current?.avatar_url);
+    await this.social.db.query('UPDATE profile SET avatar_url=$2 WHERE id=$1',[id,avatarUrl]);
+    return this.social.profile(id);
+  }
+  @Put('me/avatar') async replaceAvatar(@Body() data: AvatarInput,@Headers('authorization') header?: string) {
+    return this.uploadAvatar(data, header);
+  }
+  @Delete('me/avatar') async removeAvatar(@Headers('authorization') header?: string) {
+    const id=await this.auth.owner(header);
+    const [current] = await this.social.db.query('SELECT avatar_url FROM profile WHERE id=$1', [id]);
+    await deleteR2AvatarIfManaged(current?.avatar_url);
+    await this.social.db.query("UPDATE profile SET avatar_url='' WHERE id=$1",[id]);
     return this.social.profile(id);
   }
   @Get('profiles/:id') async profile(@Param('id',ParseUUIDPipe) id:string,@Headers('authorization') header?: string) {
@@ -95,13 +204,13 @@ export class SocialController {
   }
   @Get('dashboards/:id/comments') async comments(@Param('id',ParseUUIDPipe) id:string,@Query() query: Browse) {
     await this.panels.read(id);
-    return this.social.db.query('SELECT c.*,p.name,(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE panel=$1 ORDER BY created DESC,c.id LIMIT 30 OFFSET $2',[id,Number(query.offset || 0)]);
+    return this.social.db.query('SELECT c.*,p.name,p.avatar_url AS "avatarUrl",(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE panel=$1 ORDER BY created DESC,c.id LIMIT 30 OFFSET $2',[id,Number(query.offset || 0)]);
   }
   @Post('dashboards/:id/comments') async comment(@Param('id',ParseUUIDPipe) id:string,@Body() input:CommentInput,@Headers('authorization') h:string) {
     const actor=await this.auth.owner(h);
     await this.panels.read(id);
     const [inserted]=await this.social.db.query('INSERT INTO panel_comment(panel,actor,body) VALUES ($1,$2,$3) RETURNING id',[id,actor,input.body]);
-    const [comment]=await this.social.db.query('SELECT c.*,p.name,(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
+    const [comment]=await this.social.db.query('SELECT c.*,p.name,p.avatar_url AS "avatarUrl",(p.is_guest = false AND p.wallet ~ \'^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$\') AS verified FROM panel_comment c JOIN profile p ON p.id=c.actor WHERE c.id=$1',[inserted.id]);
     return comment;
   }
 }

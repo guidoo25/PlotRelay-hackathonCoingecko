@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,7 +16,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 internal val Violet = Color(0xFF7552CC)
 internal val Lime = Color(0xFFB8FF8D)
@@ -26,187 +24,265 @@ internal val Ink = Color(0xFF252630)
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.text.ExperimentalTextApi::class)
 @Composable
 fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
-    val state by bloc.state.collectAsState()
-    val snackbar = remember { SnackbarHostState() }
-    var settings by remember { mutableStateOf(false) }
-    var endpoint by remember { mutableStateOf(bloc.repository.base) }
-    var agent by remember { mutableStateOf(false) }
-    LaunchedEffect(state.error) {
-        state.error?.let {
-            snackbar.showSnackbar(it)
-            bloc.clearError()
-        }
-    }
-    val colors =
-        lightColorScheme(
-            primary = Violet,
-            background = Color(0xFFF6F7F9),
-            surface = Color(0xFFFCFCFF),
-            onSurface = Color(0xFF0D0F1C),
-            primaryContainer = Color(0xFFF4F0FC),
-        )
-    val font =
-        FontFamily(
-            *listOf(400, 500, 600, 700, 800)
-                .map { weight ->
-                    Font(
-                        R.font.manrope,
-                        FontWeight(weight),
-                        variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
-                    )
-                }
-                .toTypedArray()
-        )
-    val typography =
-        Typography().let {
-            it.copy(
-                bodyLarge = it.bodyLarge.copy(fontFamily = font),
-                bodyMedium = it.bodyMedium.copy(fontFamily = font),
-                bodySmall = it.bodySmall.copy(fontFamily = font),
-                titleLarge = it.titleLarge.copy(fontFamily = font),
-                titleMedium = it.titleMedium.copy(fontFamily = font),
-                labelLarge = it.labelLarge.copy(fontFamily = font),
-                labelSmall = it.labelSmall.copy(fontFamily = font),
-                headlineLarge = it.headlineLarge.copy(fontFamily = font),
-            )
-        }
-    val activity = androidx.activity.compose.LocalActivity.current
-    SideEffect {
-        activity?.let {
-            androidx.core.view.WindowCompat.getInsetsController(it.window, it.window.decorView)
-                .apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = state.route != "login"
+        val state by bloc.state.collectAsState()
+        val snackbar = remember { SnackbarHostState() }
+        var settings by remember { mutableStateOf(false) }
+        var endpoint by remember { mutableStateOf(bloc.repository.base) }
+        var agent by remember { mutableStateOf(false) }
+        LaunchedEffect(state.error) {
+                state.error?.let {
+                        snackbar.showSnackbar(it)
+                        bloc.clearError()
                 }
         }
-    }
-    MaterialTheme(colorScheme = colors, typography = typography) {
-        BackHandler(state.route !in listOf("home", "login")) {
-            bloc.dispatch(PanelEvent.Load("home"))
-        }
-        Box(
-            Modifier.fillMaxSize()
-                .background(if (state.route == "login") Color(0xFF8C61D1) else colors.background)
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                if (state.route == "login")
-                    Login(
-                        state.busy,
-                        connect,
-                        { wallet -> bloc.dispatch(PanelEvent.Demo(wallet)) },
-                    )
-                else {
-                    if (state.route != "home") {
-                        ShellHeader(
-                            state,
-                            onBack = { bloc.dispatch(PanelEvent.Load("home")) },
-                            onAgent = { agent = true },
-                            onSearch = { bloc.dispatch(PanelEvent.Load("explore")) },
-                            onWallet = {
-                                if (state.profile != null) bloc.dispatch(PanelEvent.Load("profile"))
-                                else connect()
-                            },
-                            onSettings = { settings = true },
-                        )
-                        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                    }
-                        when (state.route) {
-                            "home" -> FeedScreen(
-                                state = state,
-                                bloc = bloc,
-                                onAgent = { agent = true },
-                                onSearch = { bloc.dispatch(PanelEvent.Load("explore")) },
-                            )
-                            "editor" -> Editor(state, bloc)
-                            "comments" -> Comments(state, bloc)
-                            "detail" ->
-                                state.selected?.let { post ->
-                                    LazyColumn(
-                                        contentPadding =
-                                            PaddingValues(
-                                                start = 14.dp,
-                                                end = 14.dp,
-                                                top = 18.dp,
-                                                bottom = 110.dp,
-                                            )
-                                    ) {
-                                        item { Post(post, bloc, true) }
-                                    }
-                                }
-                            "explore" -> Explore(state, bloc)
-                            else ->
-                                LazyColumn(
-                                    contentPadding =
-                                        PaddingValues(
-                                            start = 14.dp,
-                                            end = 14.dp,
-                                            top = 20.dp,
-                                            bottom = 112.dp,
-                                        ),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    if (state.route == "profile" || state.route == "user")
-                                        item {
-                                            Profile(
-                                                if (state.route == "user") state.viewedProfile
-                                                else state.profile,
-                                                bloc,
-                                                state.route == "profile",
-                                                connect,
-                                            )
-                                        }
-                                    if (state.posts.isEmpty() && !state.busy)
-                                        item { Text(tr(R.string.no_panels), Modifier.padding(20.dp)) }
-                                    items(state.posts, key = { it.optString("id") }) {
-                                        Post(
-                                            it,
-                                            bloc,
-                                            state.route in listOf("saved", "profile", "user"),
-                                        )
-                                    }
-                                }
-                        }
-                }
-            }
-            if (state.route != "login")
-                FloatingNavigation(
-                    state,
-                    bloc,
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        val colors =
+                lightColorScheme(
+                        primary = Violet,
+                        background = Color(0xFFF6F7F9),
+                        surface = Color(0xFFFCFCFF),
+                        onSurface = Color(0xFF0D0F1C),
+                        primaryContainer = Color(0xFFF4F0FC),
                 )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp))
-        }
-        if (settings)
-            AlertDialog(
-                onDismissRequest = { settings = false },
-                title = { Text(tr(R.string.settings)) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        LanguagePicker()
-                        HorizontalDivider()
-                        Text(tr(R.string.backend), style = MaterialTheme.typography.labelLarge)
-                        OutlinedTextField(
-                            endpoint,
-                            { endpoint = it },
-                            label = { Text(tr(R.string.api_url)) },
+        val font =
+                FontFamily(
+                        *listOf(400, 500, 600, 700, 800)
+                                .map { weight ->
+                                        Font(
+                                                R.font.manrope,
+                                                FontWeight(weight),
+                                                variationSettings =
+                                                        FontVariation.Settings(
+                                                                FontVariation.weight(weight)
+                                                        ),
+                                        )
+                                }
+                                .toTypedArray()
+                )
+        val typography =
+                Typography().let {
+                        it.copy(
+                                bodyLarge = it.bodyLarge.copy(fontFamily = font),
+                                bodyMedium = it.bodyMedium.copy(fontFamily = font),
+                                bodySmall = it.bodySmall.copy(fontFamily = font),
+                                titleLarge = it.titleLarge.copy(fontFamily = font),
+                                titleMedium = it.titleMedium.copy(fontFamily = font),
+                                labelLarge = it.labelLarge.copy(fontFamily = font),
+                                labelSmall = it.labelSmall.copy(fontFamily = font),
+                                headlineLarge = it.headlineLarge.copy(fontFamily = font),
                         )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            bloc.repository.base = endpoint
-                            settings = false
-                            bloc.dispatch(PanelEvent.Load(state.tab))
+                }
+        val activity = androidx.activity.compose.LocalActivity.current
+        SideEffect {
+                activity?.let {
+                        androidx.core.view.WindowCompat.getInsetsController(
+                                        it.window,
+                                        it.window.decorView
+                                )
+                                .apply {
+                                        isAppearanceLightStatusBars = false
+                                        isAppearanceLightNavigationBars = state.route != "login"
+                                }
+                }
+        }
+        MaterialTheme(colorScheme = colors, typography = typography) {
+                BackHandler(state.route !in listOf("home", "login")) {
+                        bloc.dispatch(PanelEvent.Load("home"))
+                }
+                Box(
+                        Modifier.fillMaxSize()
+                                .background(
+                                        if (state.route == "login") Color(0xFF8C61D1)
+                                        else colors.background
+                                )
+                ) {
+                        Column(Modifier.fillMaxSize()) {
+                                if (state.route == "login")
+                                        Login(
+                                                state.busy,
+                                                connect,
+                                                { wallet ->
+                                                        bloc.dispatch(PanelEvent.Demo(wallet))
+                                                },
+                                        )
+                                else {
+                                        if (state.route != "home") {
+                                                ShellHeader(
+                                                        state,
+                                                        onBack = {
+                                                                bloc.dispatch(
+                                                                        PanelEvent.Load("home")
+                                                                )
+                                                        },
+                                                        onAgent = { agent = true },
+                                                        onSearch = {
+                                                                bloc.dispatch(
+                                                                        PanelEvent.Load("explore")
+                                                                )
+                                                        },
+                                                        onWallet = {
+                                                                if (state.profile != null)
+                                                                        bloc.dispatch(
+                                                                                PanelEvent.Load(
+                                                                                        "profile"
+                                                                                )
+                                                                        )
+                                                                else connect()
+                                                        },
+                                                        onSettings = { settings = true },
+                                                )
+                                                if (state.busy)
+                                                        LinearProgressIndicator(
+                                                                Modifier.fillMaxWidth().height(2.dp)
+                                                        )
+                                        }
+                                        when (state.route) {
+                                                "home" ->
+                                                        FeedScreen(
+                                                                state = state,
+                                                                bloc = bloc,
+                                                                onAgent = { agent = true },
+                                                                onSearch = {
+                                                                        bloc.dispatch(
+                                                                                PanelEvent.Load(
+                                                                                        "explore"
+                                                                                )
+                                                                        )
+                                                                },
+                                                        )
+                                                "editor" -> Editor(state, bloc)
+                                                "comments" -> Comments(state, bloc)
+                                                "detail" ->
+                                                        state.selected?.let { post ->
+                                                                LazyColumn(
+                                                                        contentPadding =
+                                                                                PaddingValues(
+                                                                                        start =
+                                                                                                14.dp,
+                                                                                        end = 14.dp,
+                                                                                        top = 18.dp,
+                                                                                        bottom =
+                                                                                                110.dp,
+                                                                                )
+                                                                ) {
+                                                                        item {
+                                                                                Post(
+                                                                                        post,
+                                                                                        bloc,
+                                                                                        true
+                                                                                )
+                                                                        }
+                                                                }
+                                                        }
+                                                "explore" -> Explore(state, bloc)
+                                                else ->
+                                                        LazyColumn(
+                                                                contentPadding =
+                                                                        PaddingValues(
+                                                                                start = 14.dp,
+                                                                                end = 14.dp,
+                                                                                top = 20.dp,
+                                                                                bottom = 112.dp,
+                                                                        ),
+                                                                verticalArrangement =
+                                                                        Arrangement.spacedBy(16.dp),
+                                                        ) {
+                                                                if (state.route == "profile" ||
+                                                                                state.route ==
+                                                                                        "user"
+                                                                )
+                                                                        item {
+                                                                                Profile(
+                                                                                        if (state.route ==
+                                                                                                        "user"
+                                                                                        )
+                                                                                                state.viewedProfile
+                                                                                        else
+                                                                                                state.profile,
+                                                                                        bloc,
+                                                                                        state.route ==
+                                                                                                "profile",
+                                                                                        connect,
+                                                                                )
+                                                                        }
+                                                                if (state.posts.isEmpty() &&
+                                                                                !state.busy
+                                                                )
+                                                                        item {
+                                                                                Text(
+                                                                                        tr(
+                                                                                                R.string
+                                                                                                        .no_panels
+                                                                                        ),
+                                                                                        Modifier.padding(
+                                                                                                20.dp
+                                                                                        )
+                                                                                )
+                                                                        }
+                                                                items(
+                                                                        state.posts,
+                                                                        key = { it.optString("id") }
+                                                                ) {
+                                                                        Post(
+                                                                                it,
+                                                                                bloc,
+                                                                                state.route in
+                                                                                        listOf(
+                                                                                                "saved",
+                                                                                                "profile",
+                                                                                                "user"
+                                                                                        ),
+                                                                        )
+                                                                }
+                                                        }
+                                        }
+                                }
                         }
-                    ) {
-                        Text(tr(R.string.save))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { settings = false }) { Text(tr(R.string.cancel)) }
-                },
-            )
-        if (agent) AgentChatSheet(bloc) { agent = false }
-    }
+                        if (state.route != "login")
+                                FloatingNavigation(
+                                        state,
+                                        bloc,
+                                        Modifier.align(Alignment.BottomCenter)
+                                                .navigationBarsPadding(),
+                                )
+                        SnackbarHost(
+                                snackbar,
+                                Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp)
+                        )
+                }
+                if (settings)
+                        AlertDialog(
+                                onDismissRequest = { settings = false },
+                                title = { Text(tr(R.string.settings)) },
+                                text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                LanguagePicker()
+                                                HorizontalDivider()
+                                                Text(
+                                                        tr(R.string.backend),
+                                                        style = MaterialTheme.typography.labelLarge
+                                                )
+                                                OutlinedTextField(
+                                                        endpoint,
+                                                        { endpoint = it },
+                                                        label = { Text(tr(R.string.api_url)) },
+                                                )
+                                        }
+                                },
+                                confirmButton = {
+                                        TextButton(
+                                                onClick = {
+                                                        bloc.repository.base = endpoint
+                                                        settings = false
+                                                        bloc.dispatch(PanelEvent.Load(state.tab))
+                                                }
+                                        ) { Text(tr(R.string.save)) }
+                                },
+                                dismissButton = {
+                                        TextButton(onClick = { settings = false }) {
+                                                Text(tr(R.string.cancel))
+                                        }
+                                },
+                        )
+                if (agent) AgentChatSheet(bloc) { agent = false }
+        }
 }
