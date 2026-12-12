@@ -7,6 +7,7 @@ import com.funkatronics.encoders.Base58
 import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
 import com.solana.mobilewalletadapter.clientlib.ConnectionIdentity
 import com.solana.mobilewalletadapter.clientlib.MobileWalletAdapter
+import com.solana.mobilewalletadapter.clientlib.Solana
 import com.solana.mobilewalletadapter.clientlib.TransactionResult
 import org.json.JSONObject
 
@@ -19,7 +20,9 @@ internal class WalletAuthenticator {
                     iconUri = Uri.parse("favicon.ico"),
                     identityName = "PlotRelay",
                 )
-        )
+        ).apply {
+            blockchain = Solana.Mainnet
+        }
     suspend fun authenticate(
         context: Context,
         sender: ActivityResultSender,
