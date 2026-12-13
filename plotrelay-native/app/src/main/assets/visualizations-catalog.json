@@ -1,5 +1,81 @@
 [
   {
+    "id": "seeker-conch-v1",
+    "label": "Caracola Seeker",
+    "labelEn": "Seeker Conch",
+    "engine": "rive",
+    "category": "news",
+    "dataSource": "market/news-flash",
+    "assetUrl": "https://rives.593ec.net/seeker-conch-v1.riv",
+    "thumbnailUrl": "visualization-assets/seeker-conch-v1.png",
+    "supportedSizes": [
+      "1x1",
+      "2x1",
+      "4x1",
+      "4x2",
+      "2x2"
+    ],
+    "recommendedSize": "4x2",
+    "aiSelectable": false
+  },
+  {
+    "id": "seeker-lighthouse-v1",
+    "label": "Faro Seeker",
+    "labelEn": "Seeker Lighthouse",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools/buy-radar",
+    "assetUrl": "https://rives.593ec.net/seeker-lighthouse-v1.riv",
+    "thumbnailUrl": "visualization-assets/seeker-lighthouse-v1.png",
+    "supportedSizes": [
+      "1x1",
+      "2x1",
+      "4x1",
+      "4x2",
+      "2x2"
+    ],
+    "recommendedSize": "4x2",
+    "aiSelectable": false
+  },
+  {
+    "id": "seeker-reactor-v1",
+    "label": "Reactor Seeker",
+    "labelEn": "Seeker Reactor",
+    "engine": "rive",
+    "category": "portfolio",
+    "dataSource": "market/wallets/:address",
+    "assetUrl": "https://rives.593ec.net/seeker-reactor-v1.riv",
+    "thumbnailUrl": "visualization-assets/seeker-reactor-v1.png",
+    "supportedSizes": [
+      "1x1",
+      "2x1",
+      "4x1",
+      "4x2",
+      "2x2"
+    ],
+    "recommendedSize": "4x2",
+    "aiSelectable": false
+  },
+  {
+    "id": "seeker-observatory-v1",
+    "label": "Observatorio Seeker",
+    "labelEn": "Seeker Observatory",
+    "engine": "rive",
+    "category": "discovery",
+    "dataSource": "market/pools/hot-marquee",
+    "assetUrl": "https://rives.593ec.net/seeker-observatory-v1.riv",
+    "thumbnailUrl": "visualization-assets/seeker-observatory-v1.png",
+    "supportedSizes": [
+      "1x1",
+      "2x1",
+      "4x1",
+      "4x2",
+      "2x2"
+    ],
+    "recommendedSize": "4x2",
+    "aiSelectable": false
+  },
+  {
     "id": "classic",
     "label": "Gráfico Clásico",
     "labelEn": "Classic Chart",

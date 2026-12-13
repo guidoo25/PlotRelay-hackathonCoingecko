@@ -1,5 +1,4 @@
 .DS_Store
-design/
 /plotrelay/
 .impeccable
 .pnpm-store/
@@ -7,12 +6,55 @@ AGENTS.md
 *.postman_collection.json
 /PlotRelay-*.png
 .wrangler/
-scripts
-workers/
-
-scripts/
-workers/
-*.riv
 *firebase-adminsdk*.json
 firebase-adminsdk.json
 /landing
+
+# Keep the Rive access gate in source control, excluding Wrangler state.
+!/workers/
+/workers/*
+!/workers/rives-proxy/
+/workers/rives-proxy/*
+!/workers/rives-proxy/wrangler.jsonc
+!/workers/rives-proxy/src/
+/workers/rives-proxy/src/*
+!/workers/rives-proxy/src/index.ts
+
+# Ignore local Rive/R2 scripts
+/scripts/
+
+# Keep read-only thumbnail endpoint
+!/workers/rive-previews/
+/workers/rive-previews/*
+!/workers/rive-previews/wrangler.jsonc
+!/workers/rive-previews/index.js
+
+# Keep editable art, runtime binaries and exports on the development machine.
+/design/
+*.[rR][iI][vV]
+*.[rR][mM][lL]
+*.[rR][eE][vV]
+*.rivx
+*.rivpkg
+rive.yaml
+rive.yml
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+
+# Only the current signed installable is distributed from Git.
+*.apk
+*.aab
+*.apks
+*.idsig
+/releases/*
+!/releases/PlotRelay-0.1.3-release.apk
+
+# Local Android credentials and signing material
+*.jks
+*.keystore
+*.p12
+*.pass
+/plotrelay-native/rive-client.properties

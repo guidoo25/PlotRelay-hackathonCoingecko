@@ -55,6 +55,7 @@ internal fun JSONObject.useWalletPortfolio(address: String?) {
 }
 
 internal fun JSONObject.selectVisualization(id: String, walletAddress: String?) {
+    if (!id.availableOnDevice()) return
     put("visualization", id)
     if (id.acceptsWalletSource()) useWalletPortfolio(walletAddress)
     if (id == "balance-v1" || id == "prism-yield-v1") put("metric", "transactions.h24")

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable } from '@nestjs/common';
 import { canonicalWallet } from '../auth/signatures';
 import { CoinGeckoClient } from './coingecko.client';
 
@@ -46,7 +46,8 @@ export class WhaleLake {
     const wallet = await this.market.get('wallets/' + canonicalWallet(address) + '/balances', {
       networks: 'solana',
     });
-    const positions = (wallet?.data?.attributes?.balances ?? []) as Position[];
+    const positions = wallet?.data?.attributes?.balances as Position[];
+    if (!Array.isArray(positions)) throw new BadGatewayException('Wallet balances unavailable');
     const assets = new Map<string, Position>();
     for (const entry of positions.slice().sort((a, b) => (decimal(b.value_usd) ?? 0) - (decimal(a.value_usd) ?? 0))) {
       const mint = entry.token_type === 'native' ? wrappedSol : entry.address;

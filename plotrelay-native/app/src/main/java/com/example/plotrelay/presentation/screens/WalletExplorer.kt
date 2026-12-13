@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,12 +29,12 @@ import java.util.Currency
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
-internal fun LazyListScope.walletExplorer(bloc: PanelBloc) {
-    item(key = "wallet") { WalletLookup(bloc) }
+internal fun LazyListScope.walletExplorer(bloc: PanelBloc, allowLookup: Boolean = false) {
+    item(key = "wallet") { WalletLookup(bloc, allowLookup) }
 }
 
 @Composable
-private fun WalletLookup(bloc: PanelBloc) {
+private fun WalletLookup(bloc: PanelBloc, allowLookup: Boolean) {
     val repository = bloc.repository
     val state by bloc.state.collectAsState()
     val sessionWallet = state.profile?.optString("wallet").orEmpty().takeIf(::isValidSolanaAddress)
@@ -47,7 +50,7 @@ private fun WalletLookup(bloc: PanelBloc) {
     var loading by remember { mutableStateOf(false) }
     var asset by remember { mutableStateOf<JSONObject?>(null) }
     var tradeAsset by remember { mutableStateOf<JSONObject?>(null) }
-    var tradeDemo by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable(submitted) { mutableStateOf("") }
 
     LaunchedEffect(submitted, request) {
         if (submitted.isEmpty()) return@LaunchedEffect
@@ -71,39 +74,45 @@ private fun WalletLookup(bloc: PanelBloc) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(address, { address = it.take(100); error = 0 },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(tr(R.string.wallet_address_hint)) })
-        Button(enabled = address.isNotBlank(), onClick = {
-            val candidate = address.trim()
-            if (isValidSolanaAddress(candidate)) {
-                submitted = candidate
-                request++
-            } else {
-                error = R.string.wallet_invalid
-            }
-        }) { Text(tr(R.string.wallet_lookup)) }
-        if (holdings == null && !loading) {
-            androidx.compose.foundation.lazy.LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(PRESET_TEST_WALLETS.size) { idx ->
-                    val preset = PRESET_TEST_WALLETS[idx]
-                    FilterChip(
-                        selected = submitted == preset.address,
-                        onClick = {
-                            address = preset.address
-                            submitted = preset.address
-                            request++
-                        },
-                        label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
-                    )
+        if (allowLookup || sessionWallet.isBlank()) {
+            OutlinedTextField(address, { address = it.take(100); error = 0 },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(tr(R.string.wallet_address_hint)) })
+            Button(enabled = address.isNotBlank(), onClick = {
+                val candidate = address.trim()
+                if (isValidSolanaAddress(candidate)) {
+                    submitted = candidate
+                    request++
+                } else {
+                    error = R.string.wallet_invalid
+                }
+            }) { Text(tr(R.string.wallet_lookup)) }
+            if (holdings == null && !loading) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(PRESET_TEST_WALLETS.size) { idx ->
+                        val preset = PRESET_TEST_WALLETS[idx]
+                        FilterChip(
+                            selected = submitted == preset.address,
+                            onClick = {
+                                address = preset.address
+                                submitted = preset.address
+                                request++
+                            },
+                            label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
                 }
             }
         }
-        TextButton(onClick = { tradeDemo = true }) { Text(tr(R.string.trade_try)) }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error != 0) Text(tr(error), color = MaterialTheme.colorScheme.error)
+        if (error != 0) {
+            Text(tr(error), color = MaterialTheme.colorScheme.error)
+            if (sessionWallet.isNotBlank()) TextButton(onClick = { request++ }) {
+                Text(tr(R.string.retry_action))
+            }
+        }
         holdings?.let { wallet ->
             val usd = remember { NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance("USD") } }
             val totalUsd = wallet.optDouble("total_value_usd").takeIf { it.isFinite() }
@@ -170,7 +179,28 @@ private fun WalletLookup(bloc: PanelBloc) {
             }
 
             if (assets.isEmpty()) Text(tr(R.string.wallet_empty))
-            assets.forEach { holding ->
+            if (assets.isNotEmpty()) {
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it.take(100) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(18.dp), singleLine = true,
+                    placeholder = { Text(tr(R.string.wallet_token_search)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Outlined.Close, tr(R.string.wallet_clear_query))
+                        }
+                    },
+                )
+            }
+            val term = query.trim()
+            val matches = assets.filter {
+                term.isEmpty() || it.optString("symbol").contains(term, ignoreCase = true) ||
+                    it.optString("name").contains(term, ignoreCase = true) ||
+                    it.walletAssetMint()?.contains(term) == true
+            }
+            if (matches.isEmpty() && term.isNotEmpty()) Text(tr(R.string.wallet_no_match))
+            matches.forEach { holding ->
                 val valueUsd = holding.optDouble("value_usd").takeIf { it.isFinite() }
                 val amount = holding.optDouble("amount").takeIf { it.isFinite() }
                 val sharePct = if (totalUsd != null && totalUsd > 0 && valueUsd != null) {
@@ -179,9 +209,8 @@ private fun WalletLookup(bloc: PanelBloc) {
 
                 Surface(
                     onClick = { asset = holding },
-                    color = Color(0xFF161616),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -202,7 +231,7 @@ private fun WalletLookup(bloc: PanelBloc) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 holding.optString("symbol").ifEmpty { "TOKEN" },
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -219,7 +248,7 @@ private fun WalletLookup(bloc: PanelBloc) {
                             if (sub.isNotEmpty()) {
                                 Text(
                                     sub,
-                                    color = Color.White.copy(alpha = 0.58f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -230,7 +259,7 @@ private fun WalletLookup(bloc: PanelBloc) {
                             if (valueUsd != null) {
                                 Text(
                                     usd.format(valueUsd),
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -238,7 +267,7 @@ private fun WalletLookup(bloc: PanelBloc) {
                             if (sharePct != null && sharePct >= 0.1) {
                                 Text(
                                     String.format(java.util.Locale.US, "%.1f%%", sharePct),
-                                    color = Color(0xFFB8FF8D),
+                                    color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -256,10 +285,9 @@ private fun WalletLookup(bloc: PanelBloc) {
             tradeAsset = holding
         }
     }
-    if (tradeDemo || tradeAsset != null) {
+    if (tradeAsset != null) {
         TradePreviewSheet(repository, tradeAsset) {
             tradeAsset = null
-            tradeDemo = false
         }
     }
 }

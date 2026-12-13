@@ -1,9 +1,12 @@
+import { dynamicRives } from './visualizations/dynamic-rives';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets } from './styles';
 import { VISUALIZATIONS_SEED } from './visualizations/visualizations.seed';
 
-const VISUALIZATION_IDS = VISUALIZATIONS_SEED.map((item) => item.id);
+// These ids ship in the Seeker editor only. Keep them out of the public AI catalog.
+const VISUALIZATION_IDS = [...dynamicRives.map(v => v.id), ...VISUALIZATIONS_SEED.map((item) => item.id),
+  'seeker-reactor-v1', 'seeker-observatory-v1', 'seeker-lighthouse-v1', 'seeker-conch-v1'];
 
 class Sticker {
   @Matches(/^[a-z0-9-]{1,64}$/) assetId!: string;

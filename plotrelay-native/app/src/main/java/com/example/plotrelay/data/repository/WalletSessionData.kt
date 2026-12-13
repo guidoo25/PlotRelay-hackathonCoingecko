@@ -19,9 +19,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 internal class WalletSessionData(private val repository: PanelRepository) {
-    private val wallets = LruCache<String, JSONObject>(12)
-    private val sources = LruCache<String, JSONObject>(24)
+    internal val apiBase get() = repository.base
+    private class Entry(val json: JSONObject) {
+        private val storedAt = android.os.SystemClock.elapsedRealtime()
+        private val ttl = if (json.optBoolean("emptyWallet") ||
+            listOf("items", "balances", "slots").any { json.optJSONArray(it)?.length() == 0 }
+        ) 30_000L else 60_000L
+
+        fun fresh() = json.takeIf { android.os.SystemClock.elapsedRealtime() - storedAt < ttl }
+    }
+
+    private val wallets = LruCache<String, Entry>(12)
+    private val sources = LruCache<String, Entry>(24)
     private val sourceLock = Mutex()
+    // A slow dynamic provider must not queue legacy panels behind it.
+    private val dynamicLocks = Array(16) { Mutex() }
     private val candles = LruCache<String, List<DoubleArray>>(72)
     private val icons = LruCache<String, ByteArray>(120)
     private val walletLock = Mutex()
@@ -32,17 +44,22 @@ internal class WalletSessionData(private val repository: PanelRepository) {
         wallets.evictAll()
         sources.evictAll()
         candles.evictAll()
-        whaleUpdatedAt.evictAll()
+
     }
 
     suspend fun wallet(address: String): JSONObject = walletLock.withLock {
         val key = "${repository.base}:$address"
-        wallets[key] ?: repository.json("market/wallets/${PanelRepository.encode(address)}")
+        wallets[key]?.fresh() ?: repository.json("market/wallets/${PanelRepository.encode(address)}")
             .getJSONObject("data").getJSONObject("attributes")
-            .put("wallet_address", address).also { wallets.put(key, it) }
+            .put("wallet_address", address).also { wallets.put(key, Entry(it)) }
     }
 
-    private val whaleUpdatedAt = android.util.LruCache<String, Long>(32)
+    // Wait for pending writes before invalidating. Keep downloaded icons and Rive files.
+    suspend fun invalidateFeed() {
+        walletLock.withLock { wallets.evictAll() }
+        sourceLock.withLock { sources.evictAll() }
+        candleLock.withLock { candles.evictAll() }
+    }
 
     suspend fun panelSource(source: WalletPanelSource): JSONObject {
         val passthrough =
@@ -55,6 +72,7 @@ internal class WalletSessionData(private val repository: PanelRepository) {
                 source.path.endsWith("/xray") ||
                 source.path.contains("/rich") ||
                 source.path.startsWith("market/tokens/") ||
+                source.path.startsWith("market/rive-v1/") ||
                 source.path.startsWith("market/news-flash") ||
                 source.path.startsWith("market/opportunities?") ||
                 source.path.startsWith("market/rwa-vault") ||
@@ -67,31 +85,24 @@ internal class WalletSessionData(private val repository: PanelRepository) {
         if (!passthrough) {
             return wallet(android.net.Uri.decode(source.path.substringAfterLast('/')))
         }
+        if (source.path.startsWith("market/rive-v1/")) {
+            val key = "${repository.base}:${source.path}"
+            return dynamicLocks[key.hashCode() and 15].withLock {
+                sources[key]?.fresh() ?: repository.json(source.path).also { sources.put(key, Entry(it)) }
+            }
+        }
         return sourceLock.withLock {
             val key = "${repository.base}:${source.path}"
-            val cached = sources[key]
-            if (!source.path.contains("/whale-lake")) {
-                cached ?: runCatching { repository.json(source.path) }.getOrElse { err ->
-                    resolvePoolPulseFallback(source.path) ?: throw err
-                }.also { sources.put(key, it) }
-            } else {
-                val now = android.os.SystemClock.elapsedRealtime()
-                val updated = whaleUpdatedAt[key]
-                if (cached != null && updated != null && now - updated < 60_000) cached
-                else runCatching { repository.json(source.path) }.getOrElse { err ->
-                    val fallbackPath = when {
-                        source.path.startsWith("market/tokens/whale-lake") ->
-                            source.path.replaceFirst("market/tokens/whale-lake", "market/tokens/rich")
-                        source.path.endsWith("/whale-lake") ->
-                            source.path.removeSuffix("/whale-lake") + "/rich"
-                        else -> throw err
-                    }
-                    repository.json(fallbackPath)
-                }.also {
-                    sources.put(key, it)
-                    whaleUpdatedAt.put(key, now)
+            sources[key]?.fresh() ?: runCatching { repository.json(source.path) }.getOrElse { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                when {
+                    source.path.startsWith("market/tokens/whale-lake") ->
+                        repository.json(source.path.replaceFirst("market/tokens/whale-lake", "market/tokens/rich"))
+                    source.path.endsWith("/whale-lake") ->
+                        repository.json(source.path.removeSuffix("/whale-lake") + "/rich")
+                    else -> resolvePoolPulseFallback(source.path) ?: throw err
                 }
-            }
+            }.also { sources.put(key, Entry(it)) }
         }
     }
 

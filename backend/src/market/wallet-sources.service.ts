@@ -1,3 +1,4 @@
+import { authority, topTen } from './trade-signals';
 import { gapCandidates, portfolioGaps, type CandidateQuote, type GapHolding } from './portfolio-gaps';
 import { holderStadium } from './holder-stadium';
 import { BadGatewayException, Injectable } from '@nestjs/common';
@@ -46,6 +47,24 @@ function liquidityScore(reserveUsd: number | null, mcapUsd: number | null): numb
 
 @Injectable()
 export class WalletSources {
+  // Only remember confirmed empty results from normal widget requests.
+  private readonly emptyUntil = new Map<string, number>();
+
+  private recentlyEmpty(wallet: string): boolean {
+    return (this.emptyUntil.get(wallet) ?? 0) > Date.now();
+  }
+
+  private rememberBalances(wallet: string, balances: unknown, count: number) {
+    if (!Array.isArray(balances)) return;
+    this.emptyUntil.delete(wallet);
+    if (count) return;
+    if (this.emptyUntil.size >= 2000) {
+      const oldest = this.emptyUntil.keys().next().value;
+      if (oldest) this.emptyUntil.delete(oldest);
+    }
+    this.emptyUntil.set(wallet, Date.now() + 300_000);
+  }
+
   private readonly infoCache = new Map<string, { expiresAt: number; attrs: any }>();
 
   constructor(private readonly market: CoinGeckoClient, private readonly solana: SolanaRpcClient) {}
@@ -230,12 +249,16 @@ export class WalletSources {
 
   async protection(address: string) {
     const wallet = canonicalWallet(address);
-    const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
+    const cachedEmpty = this.recentlyEmpty(wallet);
+    const balancesRes = cachedEmpty ? null : await this.market.get('wallets/' + wallet + '/balances', {
       networks: 'solana',
     });
     const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
       balancesRes?.data?.attributes?.balances ?? [];
 
+    if (!cachedEmpty && !Array.isArray(balancesRes?.data?.attributes?.balances)) {
+      throw new BadGatewayException('Wallet balances unavailable');
+    }
     const mintOf = (asset: (typeof rawBalances)[number]) =>
       asset.token_type === 'native'
         ? 'So11111111111111111111111111111111111111112'
@@ -251,6 +274,7 @@ export class WalletSources {
       .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
       .sort((a, b) => b.valueUsd - a.valueUsd)
       .slice(0, 4);
+    this.rememberBalances(wallet, balancesRes?.data?.attributes?.balances, top4.length);
 
     const infos = await Promise.all(
       top4.map((t) =>
@@ -263,9 +287,9 @@ export class WalletSources {
       const gtScore = decimal(attrs?.gt_score);
       const mintAuth = attrs?.mint_authority;
       const freezeAuth = attrs?.freeze_authority;
-      const top10Pct = decimal(attrs?.holders?.top_10_holders_percentage);
-      const hasMintAuth = typeof mintAuth === 'string' && mintAuth.trim().length > 0;
-      const hasFreezeAuth = typeof freezeAuth === 'string' && freezeAuth.trim().length > 0;
+      const top10Pct = topTen(attrs?.holders);
+      const hasMintAuth = authority(mintAuth) === true;
+      const hasFreezeAuth = authority(freezeAuth) === true;
       const isBroken =
         (gtScore !== null && gtScore < 40) ||
         hasMintAuth ||
@@ -295,7 +319,7 @@ export class WalletSources {
         ? `${slots.length}/4 auditados · ${brokenCount} ${brokenCount === 1 ? 'alerta' : 'alertas'}`
         : `${slots.length}/4 sin alertas`;
 
-    return { headerTitle, slots };
+    return { headerTitle: slots.length ? headerTitle : "NO ASSETS", slots };
   }
 
   async xray(address: string) {
@@ -380,11 +404,15 @@ export class WalletSources {
       }));
     } else if (address) {
       const wallet = canonicalWallet(address);
-      const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
+      const cachedEmpty = this.recentlyEmpty(wallet);
+      const balancesRes = cachedEmpty ? null : await this.market.get('wallets/' + wallet + '/balances', {
         networks: 'solana',
       });
       const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
         balancesRes?.data?.attributes?.balances ?? [];
+      if (!cachedEmpty && !Array.isArray(balancesRes?.data?.attributes?.balances)) {
+        throw new BadGatewayException('Wallet balances unavailable');
+      }
       const mintOf = (asset: (typeof rawBalances)[number]) =>
         asset.token_type === 'native'
           ? 'So11111111111111111111111111111111111111112'
@@ -399,6 +427,7 @@ export class WalletSources {
         .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
         .sort((a, b) => b.valueUsd - a.valueUsd)
         .slice(0, 15);
+      this.rememberBalances(wallet, balancesRes?.data?.attributes?.balances, baseTokens.length);
     }
 
     if (baseTokens.length === 0) {
@@ -480,9 +509,9 @@ export class WalletSources {
       const volume24hUsd = decimal(poolAttrs?.volume_usd?.h24) ?? decimal(tAttrs?.volume_usd?.h24);
       const mcapUsd = decimal(tAttrs?.market_cap_usd);
       const gtScore = decimal(iAttrs?.gt_score);
-      const top10Pct = decimal(iAttrs?.holders?.top_10_holders_percentage);
-      const hasMintAuth = typeof iAttrs?.mint_authority === 'string' && iAttrs.mint_authority.trim().length > 0;
-      const hasFreezeAuth = typeof iAttrs?.freeze_authority === 'string' && iAttrs.freeze_authority.trim().length > 0;
+      const top10Pct = topTen(iAttrs?.holders);
+      const hasMintAuth = authority(iAttrs?.mint_authority) === true;
+      const hasFreezeAuth = authority(iAttrs?.freeze_authority) === true;
       const isBroken = (gtScore !== null && gtScore < 40) || hasMintAuth || hasFreezeAuth || (top10Pct !== null && top10Pct > 50);
       const weightPct = totalUsd > 0 ? (100 * t.valueUsd) / totalUsd : 0;
       const liqHealth = liquidityScore(reserveUsd, mcapUsd);

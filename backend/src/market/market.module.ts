@@ -1,6 +1,9 @@
+import { PassModule, CatalogPass } from '../premium/pass';
+import { dynamicFrame } from '../visualizations/dynamic-rives';
+import { forWalletRive } from './rive-empty-wallet';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Body, Controller, Get, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { AuthModule } from '../auth/auth.module';
 import { MarketAuthGuard } from '../auth/wallet';
@@ -40,6 +43,12 @@ class RichWalletQuery extends MintsQuery {
 }
 class OpportunitiesQuery {
   @Matches(new RegExp('^' + poolPattern + '$')) wallet!: string;
+}
+class DynamicQuery {
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '(,' + poolPattern + '){0,5}$')) mints?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) wallet?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) mint?: string;
+  @IsOptional() @Matches(new RegExp('^' + poolPattern + '$')) pool?: string;
 }
 class NewsFlashQuery {
   @IsOptional() @IsString() @Length(1, 64) coin_id?: string;
@@ -85,10 +94,23 @@ class MarketController {
     private readonly rwaVault: RwaVaultService,
     private readonly sectorRace: SectorRaceService,
     private readonly jupiter: JupiterService,
+    private readonly pass: CatalogPass,
   ) { }
+  private monitor?: NodeJS.Timeout;
+  onModuleInit() {
+    this.monitor = setInterval(() => {
+      console.info('Market usage', { jupiter: this.jupiter.stats(), coinGecko: this.client.stats() });
+    }, 60_000).unref();
+  }
+  onModuleDestroy() { clearInterval(this.monitor); }
+
   @Get('tokens/:address/price-comparison')
   priceComparison(@Param() token: Pool) {
     return this.tokenPulse.priceComparison(token.address);
+  }
+  @Get('tokens/:address/trade-insights')
+  tradeInsights(@Param() token: Pool) {
+    return this.tokenPulse.tradeInsights(token.address);
   }
   @Get('tokens/:address/holders') holders(@Param() token: Pool) {
     return this.sources.holders(token.address);
@@ -170,16 +192,18 @@ class MarketController {
     return this.sources.staking(wallet.address);
   }
   @Get('wallets/:address/whale-lake')
-  whaleLakeWallet(@Param() wallet: Pool) {
-    return this.whaleLake.forWallet(wallet.address);
+  async whaleLakeWallet(@Param() wallet: Pool) {
+    return forWalletRive(await this.whaleLake.forWallet(wallet.address));
   }
   @Get('tokens/whale-lake')
   whaleLakeTokens(@Query() query: MintsQuery) {
     return this.whaleLake.forMints(query.mints?.split(',') ?? []);
   }
-  @Get('wallets/:address/rich') richWallet(@Param() wallet: Pool, @Query() query: RichWalletQuery) {
+  @Get('wallets/:address/rich') async richWallet(@Param() wallet: Pool, @Query() query: RichWalletQuery) {
     const mints = query.mints ? query.mints.split(',') : undefined;
-    return this.sources.richInsights(wallet.address, mints, query.period);
+    const snapshot = await this.sources.richInsights(wallet.address, mints, query.period);
+    // Weekly P&L already supports empty arrays. Never add a custom token.
+    return mints || query.period ? snapshot : forWalletRive(snapshot);
   }
   @Get('wallets/:address/pnl-days') pnlDays(@Param() wallet: Pool) {
     return this.sources.pnlDays(wallet.address);
@@ -336,6 +360,12 @@ class MarketController {
       assetUrl: `sticker-assets/${chosen.id}.${ext}`,
     };
   }
+  @Get('rive-v1/:id')
+  async getDynamicFrame(@Param('id') id: string, @Query() query: DynamicQuery, @Headers('x-plotrelay-build') build?: string,
+    @Headers('authorization') header?: string) {
+    await this.pass.assertFrame(header,id);
+    return dynamicFrame(id, { mints: query.mints?.split(','), wallet: query.wallet, mint: query.mint, pool: query.pool, tokenPulse: this.tokenPulse, newsFlash: this.newsFlash, sources: this.sources }, Number(build ?? 0));
+  }
   @Get('news-flash')
   getNewsFlash(@Query() query: NewsFlashQuery) {
     return this.newsFlash.getFlash({
@@ -361,14 +391,17 @@ class MarketController {
     return this.sectorRace.getRace();
   }
   @Get('jupiter/quote')
-  jupiterQuote(@Query() query: JupiterQuoteQuery) {
+  @Header('Cache-Control', 'private, no-store')
+  async jupiterQuote(@Query() query: JupiterQuoteQuery, @Headers('x-plotrelay-quote') mode?: string) {
     const usdcMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-    return this.jupiter.quote({
+    const data = await this.jupiter.quote({
       inputMint: query.inputMint ?? usdcMint,
       outputMint: query.outputMint,
       amount: query.amount,
       slippageBps: query.slippageBps ? Number(query.slippageBps) : undefined,
-    });
+    }, mode);
+    const seconds = Number(process.env.SWAP_REFRESH_SECONDS);
+    return { ...data, refreshSeconds: Number.isInteger(seconds) && seconds >= 30 && seconds <= 300 ? seconds : 30 };
   }
   @Post('jupiter/swap')
   jupiterSwap(@Body() body: JupiterSwapBody) {
@@ -378,5 +411,5 @@ class MarketController {
     });
   }
 }
-@Module({ imports: [AuthModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService, JupiterService], exports: [CoinGeckoClient, WalletSources, TokenPulse, NewsFlashService] })
+@Module({ imports: [AuthModule, PassModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService, JupiterService], exports: [CoinGeckoClient, WalletSources, TokenPulse, NewsFlashService] })
 export class MarketModule { }

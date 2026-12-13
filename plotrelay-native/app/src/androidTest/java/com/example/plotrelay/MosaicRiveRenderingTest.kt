@@ -39,7 +39,7 @@ class MosaicRiveRenderingTest {
             Triple(WhalePanelLayout.Large, MosaicPlacement(0, 0, 4, 2), 900 to 480),
             Triple(WhalePanelLayout.Tall, MosaicPlacement(0, 0, 2, 2), 440 to 480),
         )
-        val charts = recomposedMosaicRives.map { id ->
+        val charts = recomposedMosaicRives.filter { it.availableOnDevice() }.map { id ->
             JSONObject().put("visualization", id).put("portfolioWallet", "So11111111111111111111111111111111111111112")
                 .put("pool", "fixture-pool").put("tokenSymbol", "SOL")
         }

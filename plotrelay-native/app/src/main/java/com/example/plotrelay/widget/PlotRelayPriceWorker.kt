@@ -20,9 +20,13 @@ import org.json.JSONObject
 class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result {
+        CatalogPermissions.initialize(applicationContext)
         WidgetPanels.migrate(applicationContext)
         val requestedId = inputData.getInt(WidgetPanels.ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         val cachedOnly = inputData.getBoolean("render_cached", false)
+        if (!cachedOnly) runBlocking {
+            CatalogPermissions.refresh(applicationContext, PanelRepository(applicationContext))
+        }
         val refresher = WidgetRefresher(applicationContext, cachedOnly) { isStopped }
         val ids = WidgetPanels.ids(applicationContext)
         var retry = false
@@ -375,6 +379,9 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
                         connectTimeout = 5000
                         readTimeout = 5000
                         requestMethod = "GET"
+                        if (urlString.contains("/market/rive-v1/")) {
+                            setRequestProperty("X-PlotRelay-Build", BuildConfig.VERSION_CODE.toString())
+                        }
                         if (!token.isNullOrBlank()) {
                             setRequestProperty("Authorization", "Bearer $token")
                         }

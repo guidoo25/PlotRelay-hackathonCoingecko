@@ -1,3 +1,4 @@
+import { PassModule } from './premium/pass';
 import { AuthModule } from './auth/auth.module';
 import { SocialController, SocialService } from './social/social';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -20,7 +21,7 @@ import { PaymentsService } from './payments/payments.service';
 import { PaymentGateway } from './payments/payment-gateway';
 import { NotificationsModule } from './notifications/notifications.module';
 @Module({
-  imports: [AuthModule, MarketModule, AiModule, NotificationsModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
+  imports: [PassModule, AuthModule, MarketModule, AiModule, NotificationsModule, TypeOrmModule.forRoot(database.options), TypeOrmModule.forFeature([Dashboard, Visualization])],
   controllers: [CatalogController, PanelsController, SocialController, ChallengesController, PerksController, PaymentsController],
   providers: [PanelsService, SocialService, ChallengesService, PerksService, SolanaHoldings, PaymentsService, PaymentGateway, VisualizationsService],
 })

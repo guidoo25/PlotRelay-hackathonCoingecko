@@ -19,6 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -36,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedScreen(
         state: PanelState,
@@ -43,6 +50,14 @@ internal fun FeedScreen(
         listState: LazyListState = rememberLazyListState(),
         onAgent: () -> Unit = {},
 ) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, bloc) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) bloc.refreshFeed(onResume = true)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     val myProfileId = state.profile?.optString("id").orEmpty()
     var feedCarouselMode by rememberSaveable { mutableStateOf(false) }
     var lastFollowing by rememberSaveable { mutableStateOf(state.homeFollowing) }
@@ -65,56 +80,79 @@ internal fun FeedScreen(
                             )
                     )
     ) {
-        if (state.posts.isEmpty()) {
-            Box(
-                    Modifier.fillMaxSize().padding(top = topHeaderHeight, bottom = 96.dp),
-                    contentAlignment = Alignment.Center,
-            ) {
-                if (state.busy) {
-                    PlotRelayLogoLoader(size = 34.dp)
-                } else {
-                    Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.padding(horizontal = 32.dp),
-                    ) {
-                        Text(
-                                tr(R.string.no_panels),
-                                color = Color.White.copy(alpha = .85f),
-                                fontSize = 15.sp,
+        val pull = rememberPullToRefreshState()
+        PullToRefreshBox(
+            isRefreshing = state.refreshingFeed,
+            onRefresh = { bloc.refreshFeed() },
+            state = pull,
+            modifier = Modifier.fillMaxSize(),
+            indicator = {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = topHeaderHeight)) {
+                    if (state.refreshingFeed) {
+                        PlotRelayLogoLoader(size = 36.dp)
+                    } else {
+                        PullToRefreshDefaults.Indicator(
+                            state = pull, isRefreshing = false,
+                            containerColor = Color(0xFF232433), color = Color(0xFFBAF776),
                         )
-                        if (state.homeFollowing) {
-                            OutlinedButton(
-                                    onClick = { bloc.dispatch(PanelEvent.Load("home", "")) },
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = .45f)),
-                                    colors =
-                                            ButtonDefaults.outlinedButtonColors(
-                                                    contentColor = Color.White
-                                            ),
-                            ) { Text(tr(R.string.community)) }
+                    }
+                }
+            },
+        ) {
+            if (state.posts.isEmpty()) {
+                Box(
+                        Modifier.fillMaxSize().padding(top = topHeaderHeight, bottom = 96.dp).verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center,
+                ) {
+                    if (state.busy) {
+                        PlotRelayLogoLoader(size = 34.dp)
+                    } else {
+                        Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(horizontal = 32.dp),
+                        ) {
+                            Text(
+                                    tr(R.string.no_panels),
+                                    color = Color.White.copy(alpha = .85f),
+                                    fontSize = 15.sp,
+                            )
+                            if (state.homeFollowing) {
+                                OutlinedButton(
+                                        onClick = { bloc.dispatch(PanelEvent.Load("home", "")) },
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = .45f)),
+                                        colors =
+                                                ButtonDefaults.outlinedButtonColors(
+                                                        contentColor = Color.White
+                                                ),
+                                ) { Text(tr(R.string.community)) }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = topHeaderHeight + 4.dp, bottom = 110.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    items(
+                            items = state.posts,
+                            key = { it.optString("id").ifBlank { it.hashCode().toString() } },
+                    ) { post ->
+                        key(state.feedRevision) {
+                            InstagramMosaicPost(
+                                post = post,
+                                bloc = bloc,
+                                myProfileId = myProfileId,
+                                feedCarouselMode = feedCarouselMode,
+                            )
                         }
                     }
                 }
             }
-        } else {
-            LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = topHeaderHeight + 4.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                items(
-                        items = state.posts,
-                        key = { it.optString("id").ifBlank { it.hashCode().toString() } },
-                ) { post ->
-                    InstagramMosaicPost(
-                            post = post,
-                            bloc = bloc,
-                            myProfileId = myProfileId,
-                            feedCarouselMode = feedCarouselMode,
-                    )
-                }
-            }
+
         }
 
         FeedTopOverlay(

@@ -30,6 +30,15 @@ internal fun CatalogSheet(
     onDismiss: () -> Unit,
     onSelect: (JSONObject) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var showPass by remember { mutableStateOf(false) }
+    val access = CatalogPermissions.current
+    if (showPass && !access.owned && access.ids.isNotEmpty()) {
+        CatalogPassDialog(repository) { showPass = false }
+    }
+    LaunchedEffect(kind, repository) {
+        if (kind == "visualizations") CatalogPermissions.refresh(context, repository)
+    }
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -59,6 +68,7 @@ internal fun CatalogSheet(
                 if (kind == "visualizations") {
                     val vizFilters = listOf(
                         "all" to R.string.visualization_filter_all,
+                        "seeker" to R.string.visualization_filter_seeker,
                         "portfolio" to R.string.visualization_filter_portfolio,
                         "pnl" to R.string.visualization_filter_pnl,
                         "order_flow" to R.string.visualization_filter_order_flow,
@@ -83,6 +93,10 @@ internal fun CatalogSheet(
                                 label = { Text(tr(labelRes)) },
                             )
                         }
+                        rows.map { it.optString("collection") }.filter { it.isNotBlank() }.distinct().forEach { name ->
+                            FilterChip(selected = category == "collection:$name",
+                                onClick = { category = "collection:$name" }, label = { Text(name) })
+                        }
                     }
                 } else if (kind == "stickers")
                     Row(
@@ -100,7 +114,8 @@ internal fun CatalogSheet(
             }
             val filtered =
                 rows.filter { item ->
-                    category == "all" ||
+                    category == "all" || category == "collection:" + item.optString("collection") ||
+                        (category == "seeker" && item.optString("id").startsWith("seeker-")) ||
                         item.optString("category") == category ||
                         item.optJSONArray("moods")?.let { moods ->
                             (0 until moods.length()).any { moods.optString(it) == category }
@@ -127,8 +142,12 @@ internal fun CatalogSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     group.forEach { item ->
+                        val id = item.optString("id")
+                        val locked = kind == "visualizations" && !id.availableOnDevice()
+                        val premium = kind == "visualizations" && access.locked(id)
                         Surface(
-                            onClick = { onSelect(item) },
+                            enabled = !locked,
+                            onClick = { if (premium) showPass = true else if (!locked) onSelect(item) },
                             shape = RoundedCornerShape(14.dp),
                             color = Color(0xFFF4F0FC),
                             modifier = Modifier.weight(1f),
@@ -138,7 +157,14 @@ internal fun CatalogSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                CatalogImage(item, repository, kind)
+                                if (locked) SeekerLockedPreview(id, Modifier.fillMaxWidth().height(116.dp), repository, item.optString("thumbnailUrl"), item.optString("asset"), item.optString("sha256"))
+                                else CatalogImage(item, repository, kind)
+                                if (premium && !locked) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = Color(0xFF563591))
+                                        Text(" Premium · " + access.price, fontSize = 11.sp, color = Color(0xFF563591))
+                                    }
+                                }
                                 Text(
                                     catalogLabel(item),
                                     fontSize = if (kind == "visualizations") 12.sp else 10.sp,
@@ -160,7 +186,11 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
     val itemId = item.optString("id")
     val thumbnailUrl = item.optString("thumbnailUrl")
     val bundledUrl = if (kind == "visualizations") thumbnailUrl else item.optString("assetUrl")
-    val bitmap by produceState<Bitmap?>(null, itemId, bundledUrl, thumbnailUrl) {
+    val bitmap by produceState<Bitmap?>(null, itemId, bundledUrl, thumbnailUrl, item.optString("asset"), item.optString("sha256")) {
+        if (kind == "visualizations" && itemId.isDynamicRive()) {
+            value = dynamicThumbnail(repository.base, thumbnailUrl, item.optString("asset"), item.optString("sha256"))
+            return@produceState
+        }
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val assetName = bundledUrl.substringAfterLast('/').ifBlank { "$itemId.png" }
             val bundled = runCatching {
@@ -195,7 +225,7 @@ internal fun CatalogImage(item: JSONObject, repository: PanelRepository, kind: S
             } else {
                 Modifier.size(70.dp)
             },
-            contentScale = if (kind == "visualizations") androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
+            contentScale = if (kind == "visualizations" && !itemId.isDynamicRive()) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit,
         )
     } else if (kind == "visualizations") {
         Box(

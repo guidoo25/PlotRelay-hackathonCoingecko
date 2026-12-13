@@ -37,7 +37,7 @@ internal const val PRICE_TARGET_DARKROOM = "price-target-darkroom-v1"
 internal fun String.usesWhaleLayout() = this == WHALE_LAKE || this == WHALE_BRIDGE
 
 internal fun String.usesMosaicRiveLayout() =
-        this in recomposedMosaicRives ||
+        isDynamicRive() || this in recomposedMosaicRives ||
                 usesWhaleLayout() ||
                 this == PNL_HARVEST ||
                 this == ORDER_FLOW_GRID ||
@@ -63,7 +63,7 @@ internal enum class WhalePanelLayout(val artboard: String, val width: Int, val h
 
     fun canFill(id: String, targetWidth: Float, targetHeight: Float): Boolean {
         val relativeRatio = (targetWidth / targetHeight) / (width.toFloat() / height)
-        return id in recomposedMosaicRives && relativeRatio in 0.94f..1.06f
+        return (id.isDynamicRive() || id in recomposedMosaicRives) && relativeRatio in 0.94f..1.06f
     }
 
     companion object {
@@ -188,6 +188,7 @@ internal val recomposedMosaicRives =
                         CONTRACT_BREAKER,
                         CONTRACT_PASSPORT_BOARD,
                         CONTRACT_PRINTER,
+                        SEEKER_REACTOR, SEEKER_OBSERVATORY, SEEKER_LIGHTHOUSE, SEEKER_CONCH,
                         HOT_POOLS_GRILL,
                         HOT_POOLS_POKER, BUY_RADAR_SONAR,
                         PNL_SMOKE_TABLE,

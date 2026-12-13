@@ -44,17 +44,22 @@ internal object WalletWidgetFrames {
         val locale = LanguageSettings.current(context).locale
         for (chart in charts.distinctBy(::key)) {
             val id = chart.optString("visualization")
+            if (!id.availableOnDevice()) continue
+            if (CatalogPermissions.current.locked(id)) {
+                images[key(chart)] = messageFrame("PlotRelay Premium")
+                continue
+            }
             val source = WalletPanelSource.from(chart)
             val needsWalletSnapshot =
                     id in marketGridScenes ||
                             id in pnlScenes ||
                             id == "prism-yield-v1" ||
                             id in portfolioRiveScenes ||
-                            id in extendedRiveScenes ||
+                            id.isDynamicRive() || id in extendedRiveScenes ||
                             id == "news-flash-v1"
             val snapshot =
                     source?.let { snapshots.optJSONObject(it.path) }
-                            ?: if (id == GM_REKT_CLOCK || !needsWalletSnapshot ||
+                            ?: if (id.isDynamicRive() || id == GM_REKT_CLOCK || !needsWalletSnapshot ||
                                 (source == null && (id in portfolioRiveScenes || id == "prism-yield-v1"))) JSONObject()
                             else continue
             val frame =
@@ -373,10 +378,13 @@ internal object WalletWidgetFrames {
                                     model.setString("clockText", clock)
                                 }
                             }
-                            in extendedRiveScenes -> {
-                                val spec = extendedRiveScenes.getValue(id)
+                            in extendedRiveScenes, id.takeIf { it.isDynamicRive() } -> {
+                                val dynamic = if (id.isDynamicRive()) DynamicScene.parse(id, snapshot) else null
+                                val candidates = dynamic?.let { listOfNotNull(it.asset, it.previous) }
+                                val loaded = mutableMapOf<DynamicAsset, ByteArray?>()
+                                val spec = extendedRiveScenes[id]
                                 val payload =
-                                        buildExtendedRivePayload(
+                                        dynamic?.payload(icons, allowIconNetwork) ?: buildExtendedRivePayload(
                                                 id,
                                                 snapshot,
                                                 icons,
@@ -390,13 +398,14 @@ internal object WalletWidgetFrames {
                                             whaleLayouts[key].orEmpty().ifEmpty {
                                                 setOf(WhalePanelLayout.Large)
                                             }) {
-                                        images["$key:${variant.artboard}"] =
+                                        val layout = dynamic?.layout(variant) ?: variant
+                                        suspend fun render(verified: ByteArray?) =
                                                 renderRive(
                                                         context,
                                                         id,
-                                                        variant.artboard to spec.machine,
+                                                        layout.artboard to (dynamic?.machine ?: checkNotNull(spec).machine),
                                                         payload.logos,
-                                                        variant
+                                                        layout, verified
                                                 ) { model ->
                                                     payload.strings.forEach { (k, v) ->
                                                         runCatching { model.setString(k, v) }
@@ -414,13 +423,24 @@ internal object WalletWidgetFrames {
                                                         runCatching { model.setColor(k, v) }
                                                     }
                                                 }
+                                        val result = if (candidates == null) render(null) else candidates.firstNotNullOfOrNull { asset ->
+                                            if (asset !in loaded) loaded[asset] = RiveAssets.verified(context, id, asset)
+                                            val bytes = loaded[asset] ?: return@firstNotNullOfOrNull null
+                                            try { render(bytes) }
+                                            catch (e: CancellationException) { throw e }
+                                            catch (_: Exception) { null }
+                                        }
+                                        if (result != null) images["$key:${variant.artboard}"] = result
+                                        else if (dynamic != null && key !in images && allowIconNetwork) {
+                                            dynamicThumbnail(icons.apiBase, dynamic.thumbnail, dynamic.asset.name, dynamic.asset.sha)?.let { images[key] = it }
+                                        }
                                     }
                                     continue
                                 }
                                 renderRive(
                                         context,
                                         id,
-                                        spec.artboard to spec.machine,
+                                        checkNotNull(spec).artboard to spec.machine,
                                         payload.logos
                                 ) { model ->
                                     payload.strings.forEach { (k, v) ->
@@ -465,7 +485,9 @@ internal object WalletWidgetFrames {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        null
+                        if (id.isDynamicRive() && allowIconNetwork && validDynamicId(id))
+                            dynamicThumbnail(icons.apiBase, snapshot.optString("thumbnailUrl", "visualization-assets/$id.png"), snapshot.optString("asset"), snapshot.optString("sha256"))
+                        else null
                     }
             if (frame != null) images[key(chart)] = frame
         }
@@ -506,7 +528,7 @@ internal object WalletWidgetFrames {
             if (id in portfolioRiveScenes) WhalePanelLayout.entries.toSet() else setOf(WhalePanelLayout.Large)
         }) {
             images["$key:${variant.artboard}"] =
-                    renderRive(context, id, variant.artboard to machine, logos, variant, safeBind)
+                    renderRive(context, id, variant.artboard to machine, logos, variant, bind = safeBind)
         }
         return null
     }
@@ -518,10 +540,11 @@ internal object WalletWidgetFrames {
             scene: Pair<String, String>?,
             logos: Map<String, ByteArray> = emptyMap(),
             whaleLayout: WhalePanelLayout? = null,
+            verified: ByteArray? = null,
             bind: (ViewModelInstance) -> Unit,
     ): Bitmap {
         val bytes =
-                RiveAssets.load(context, asset) ?: throw java.io.FileNotFoundException("$asset.riv")
+                verified ?: RiveAssets.load(context, asset) ?: throw java.io.FileNotFoundException("$asset.riv")
         return withTimeout(6_000) {
             val worker = CommandQueue()
             val imageAssets = mutableListOf<ImageAsset>()
@@ -536,7 +559,8 @@ internal object WalletWidgetFrames {
                             }
                     artboard.use { ab ->
                         val machine =
-                                if (scene != null) {
+                                if (scene != null && asset.isDynamicRive()) StateMachine.create(ab, scene.second)
+                                else if (scene != null) {
                                     runCatching { StateMachine.create(ab, scene.second) }
                                             .getOrNull()
                                             ?: StateMachine.create(ab)
@@ -561,7 +585,7 @@ internal object WalletWidgetFrames {
                                         else sm.advance(0.milliseconds)
 
                                         val artboardSize = whaleLayout?.let { ab.getSize() }
-                                        val fillsCell = whaleLayout != null && asset in recomposedMosaicRives
+                                        val fillsCell = whaleLayout != null && (asset.isDynamicRive() || asset in recomposedMosaicRives)
                                         val gridScene = marketGridScenes[asset]
                                         val extScene = extendedRiveScenes[asset]
                                         val width =

@@ -1,94 +1,96 @@
 package com.example.plotrelay
 
-import android.net.Uri
-import android.content.Context
+import android.app.Application
 import android.util.Base64
+import androidx.activity.ComponentActivity
 import com.funkatronics.encoders.Base58
-import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
-import com.solana.mobilewalletadapter.clientlib.ConnectionIdentity
-import com.solana.mobilewalletadapter.clientlib.MobileWalletAdapter
-import com.solana.mobilewalletadapter.clientlib.Solana
-import com.solana.mobilewalletadapter.clientlib.TransactionResult
+import com.solanamobile.seekerconnect.DappIdentity
+import com.solanamobile.seekerconnect.SeekerConnect
+import com.solanamobile.seekerconnect.SeekerConnectConfig
+import com.solanamobile.seekerconnect.WalletAvailability
+import com.solanamobile.seekerconnect.android.MwaSeekerLink
+import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
 import org.json.JSONObject
 
-internal class WalletAuthenticator {
-    private val wallet =
-        MobileWalletAdapter(
-            connectionIdentity =
-                ConnectionIdentity(
-                    identityUri = Uri.parse("https://plotrelay.app"),
-                    iconUri = Uri.parse("favicon.ico"),
-                    identityName = "PlotRelay",
-                )
-        ).apply {
-            blockchain = Solana.Mainnet
+internal class WalletAuthenticator(application: Application) {
+    val dialogs = SeekerConnectDialogState()
+    private val wallet = SeekerConnect(
+        SeekerConnectConfig(
+            identity = DappIdentity("PlotRelay", "https://plotrelay.app", "favicon.ico"),
+            chain = "solana:mainnet",
+        ),
+        MwaSeekerLink(application),
+        presenter = dialogs,
+    )
+
+    val hasCertifiedWallet get() = wallet.walletAvailability() == WalletAvailability.CERTIFIED
+
+    suspend fun disconnect() = wallet.disconnect()
+
+    suspend fun authenticate(host: ComponentActivity, repository: PanelRepository): JSONObject {
+        if (wallet.walletAvailability() == WalletAvailability.NONE) {
+            error(Intl.text(host, R.string.wallet_missing))
         }
-    suspend fun authenticate(
-        context: Context,
-        sender: ActivityResultSender,
-        repository: PanelRepository,
-    ): JSONObject {
-        var session: JSONObject? = null
-        val result =
-            wallet.transact(sender) { auth ->
-                val account = auth.accounts.first().publicKey
-                val challenge =
-                    repository.request(
-                        "auth/challenge",
-                        "POST",
-                        JSONObject().put("wallet", Base58.encodeToString(account)),
-                    ) as JSONObject
-                val signed =
-                    signMessagesDetached(
-                        arrayOf(challenge.getString("message").toByteArray()),
-                        arrayOf(account),
-                    )
-                val signature = signed.messages.first().signatures.first()
-                val verifyBody =
-                    JSONObject()
-                        .put("challengeId", challenge.getString("challengeId"))
-                        .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP))
-                if (repository.isGuest) {
-                    repository.deviceSecret?.takeIf { it.length >= 32 }?.let {
-                        verifyBody.put("deviceSecret", it)
-                    }
-                }
-                session = repository.request("auth/verify", "POST", verifyBody) as JSONObject
+        // A new login can follow logout or an account switch.
+        wallet.disconnect()
+        val proof = wallet.transact(host) { auth ->
+            val address = auth.accounts.first().address
+            val challenge = repository.request(
+                "auth/challenge",
+                "POST",
+                JSONObject().put("wallet", address),
+            ) as JSONObject
+            val message = challenge.getString("message").encodeToByteArray()
+            val signed = signMessages(listOf(address), listOf(message)).single()
+            // MWA returns the original message followed by one Ed25519 signature.
+            require(signed.size == message.size + 64 && signed.copyOf(message.size).contentEquals(message))
+            val signature = signed.copyOfRange(message.size, signed.size)
+            JSONObject()
+                .put("challengeId", challenge.getString("challengeId"))
+                .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP))
+        }
+        if (repository.isGuest) {
+            repository.deviceSecret?.takeIf { it.length >= 32 }?.let {
+                proof.put("deviceSecret", it)
             }
-        return when (result) {
-            is TransactionResult.Success -> checkNotNull(session)
-            is TransactionResult.NoWalletFound ->
-                error(Intl.text(context, R.string.wallet_missing))
-            is TransactionResult.Failure -> throw result.e
+        }
+        return repository.request("auth/verify", "POST", proof) as JSONObject
+    }
+
+    suspend fun buyCatalogPass(host: ComponentActivity, access: CatalogAccess, quote: JSONObject) {
+        val bytes = checkedPassTransaction(quote, access)
+        wallet.transact(host) { auth ->
+            require(auth.accounts.first().address == access.wallet)
+            signAndSendTransactions(listOf(bytes)).single()
         }
     }
 
     suspend fun signAndSendSwap(
-        context: Context,
-        sender: ActivityResultSender,
+        host: ComponentActivity,
         repository: PanelRepository,
         quoteResponse: JSONObject,
-    ): String {
-        var signature: String? = null
-        val result =
-            wallet.transact(sender) { auth ->
-                val account = auth.accounts.first().publicKey
-                val userPublicKey = Base58.encodeToString(account)
-                val swapBody =
-                    JSONObject()
-                        .put("userPublicKey", userPublicKey)
-                        .put("quoteResponse", quoteResponse)
-                val swapResponse =
-                    repository.request("market/jupiter/swap", "POST", swapBody) as JSONObject
-                val txBytes = Base64.decode(swapResponse.getString("swapTransaction"), Base64.DEFAULT)
-                val sent = signAndSendTransactions(arrayOf(txBytes))
-                signature = Base58.encodeToString(sent.signatures.first())
-            }
-        return when (result) {
-            is TransactionResult.Success -> checkNotNull(signature)
-            is TransactionResult.NoWalletFound ->
-                error(Intl.text(context, R.string.wallet_missing))
-            is TransactionResult.Failure -> throw result.e
-        }
+    ): String = wallet.transact(host) { auth ->
+        val swapBody = JSONObject()
+            .put("userPublicKey", auth.accounts.first().address)
+            .put("quoteResponse", quoteResponse)
+        val swapResponse = repository.request("market/jupiter/swap", "POST", swapBody) as JSONObject
+        val txBytes = Base64.decode(swapResponse.getString("swapTransaction"), Base64.DEFAULT)
+        Base58.encodeToString(signAndSendTransactions(listOf(txBytes)).single())
     }
+}
+
+// Check the complete single-instruction legacy message before asking the connected wallet to sign.
+internal fun checkedPassTransaction(quote: JSONObject, access: CatalogAccess): ByteArray {
+    require(!access.owned && access.lamports > 0 && access.wallet.isNotBlank())
+    require(quote.getLong("priceLamports") == access.lamports && quote.getString("wallet") == access.wallet &&
+        quote.getString("recipient") == access.recipient)
+    val bytes = Base64.decode(quote.getString("transaction"), Base64.DEFAULT)
+    require(bytes.size == 248 && bytes[0] == 1.toByte() && bytes.copyOfRange(1,65).all { it == 0.toByte() })
+    require(bytes.copyOfRange(65,69).contentEquals(byteArrayOf(1,0,2,4)))
+    require(Base58.encodeToString(bytes.copyOfRange(69,101)) == access.wallet)
+    require(Base58.encodeToString(bytes.copyOfRange(101,133)) == access.recipient)
+    require(bytes.copyOfRange(165,197).all { it == 0.toByte() })
+    require(bytes.copyOfRange(229,240).contentEquals(byteArrayOf(1,3,3,0,1,2,12,2,0,0,0)))
+    require(java.nio.ByteBuffer.wrap(bytes,240,8).order(java.nio.ByteOrder.LITTLE_ENDIAN).long == access.lamports)
+    return bytes
 }

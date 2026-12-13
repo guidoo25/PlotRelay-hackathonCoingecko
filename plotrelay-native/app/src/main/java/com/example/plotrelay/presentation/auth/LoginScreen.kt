@@ -1,6 +1,7 @@
 package com.example.plotrelay
 
 import android.graphics.BitmapFactory
+import com.solanamobile.seekerconnect.compose.SeekerConnectButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -151,31 +152,39 @@ internal fun Login(busy: Boolean, connect: () -> Unit, onGuest: (String) -> Unit
                                         .animateContentSize(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Button(
+                    if (LocalWallet.current?.hasCertifiedWallet == true) {
+                        SeekerConnectButton(
                             onClick = connect,
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors =
-                                    ButtonDefaults.buttonColors(
-                                            containerColor = PhantomLavender,
-                                            contentColor = PhantomCream,
-                                            disabledContainerColor =
-                                                    PhantomLavender.copy(alpha = 0.55f),
-                                            disabledContentColor = PhantomCream.copy(alpha = 0.75f),
-                                    ),
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                    ) {
-                        PhantomGhostMark(modifier = Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                                tr(R.string.connect_with_wallet),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f),
-                                textAlign = TextAlign.Center,
                         )
-                        Spacer(Modifier.width(24.dp))
+                    } else {
+                        Button(
+                                onClick = connect,
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth().height(56.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors =
+                                        ButtonDefaults.buttonColors(
+                                                containerColor = PhantomLavender,
+                                                contentColor = PhantomCream,
+                                                disabledContainerColor =
+                                                        PhantomLavender.copy(alpha = 0.55f),
+                                                disabledContentColor = PhantomCream.copy(alpha = 0.75f),
+                                        ),
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                        ) {
+                            PhantomGhostMark(modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                    tr(R.string.connect_with_wallet),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                    textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.width(24.dp))
+                        }
                     }
 
                     AnimatedContent(targetState = guestExpanded, label = "guest mode morph") {

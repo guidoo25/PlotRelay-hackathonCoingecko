@@ -49,6 +49,7 @@ private val FALLBACK_TRIGGERS =
         )
 
 private val BRIEF_PLAYBACK_SCENES = setOf(
+        SEEKER_REACTOR, SEEKER_OBSERVATORY, SEEKER_LIGHTHOUSE, SEEKER_CONCH,
         PNL_RANCH,
         PNL_MARINA_DAYS,
         PNL_NEIGHBORHOOD_DAYS,
@@ -68,10 +69,19 @@ internal fun rememberRivePlayback(
         view: RiveAnimationView?,
         id: String,
         visible: Boolean,
-): State<Boolean> = produceState(false, view, id, visible) {
-    value = view != null && visible && ValueAnimator.areAnimatorsEnabled()
-    if (value && id in BRIEF_PLAYBACK_SCENES) {
-        delay(1_800)
+    motion: String? = null,
+): State<Boolean> = produceState(false, view, id, visible, motion) {
+    value = motion != "static" && view != null && visible && ValueAnimator.areAnimatorsEnabled()
+    if (value && motion == "ambient") {
+        while (true) {
+            delay(1800)
+            value = false
+            delay(8200)
+            value = true
+        }
+    }
+    if (value && (motion == "brief" || id in BRIEF_PLAYBACK_SCENES)) {
+        delay(if (motion == "brief") 3_000L else 1_800L)
         value = false
     }
 }
@@ -212,6 +222,10 @@ internal fun riveBackgroundColor(id: String): Color =
             CONTRACT_PASSPORT_BOARD -> Color(0xFF272F39)
             CONTRACT_PRINTER -> Color(0xFFF1E3C8)
             HOT_POOLS_GRILL -> Color(0xFFF4EFE6)
+            SEEKER_CONCH -> Color(0xFF073961)
+                SEEKER_LIGHTHOUSE -> Color(0xFF17416B)
+            SEEKER_REACTOR -> Color(0xFF225662)
+            SEEKER_OBSERVATORY -> Color(0xFF292550)
             BUY_RADAR_SONAR -> Color(0xFF163033)
             HOT_POOLS_POKER -> Color(0xFF4D2E23)
             PNL_SMOKE_TABLE, PNL_SMOKE_TABLE_WEEKLY -> Color(0xFF232931)

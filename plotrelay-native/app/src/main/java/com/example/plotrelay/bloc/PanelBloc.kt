@@ -30,6 +30,8 @@ data class PanelState(
     val demo: Boolean = false,
     val offlineDemo: Boolean = false,
     val previewWallet: String? = null,
+    val refreshingFeed: Boolean = false,
+    val feedRevision: Long = 0,
     val homeFollowing: Boolean = false,
     val publicWallet: JSONObject? = null,
 )
@@ -86,6 +88,7 @@ internal fun isValidSolanaAddress(value: String): Boolean =
     value.trim().matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}"))
 
 class PanelBloc(application: Application) : AndroidViewModel(application) {
+    internal val authenticator = WalletAuthenticator(application)
     val repository = PanelRepository(application)
     private val mutable = MutableStateFlow(PanelState())
     val state = mutable.asStateFlow()
@@ -142,6 +145,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         repository.deviceSecret = null
         repository.isGuest = false
         repository.token = session.getString("token")
+        viewModelScope.launch { CatalogPermissions.refresh(getApplication(), repository) }
         demoSavedPosts.clear()
         demoPublishedPosts.clear()
         mutable.value = PanelState(profile = profile, demo = false, offlineDemo = false, previewWallet = null, tab = "home", route = "home")
@@ -255,10 +259,27 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var lastFeedLoad = 0L
+
+    fun refreshFeed(onResume: Boolean = false) {
+        val current = mutable.value
+        if (current.route != "home" || current.busy || current.refreshingFeed || loadJob?.isActive == true) return
+        if (onResume && android.os.SystemClock.elapsedRealtime() - lastFeedLoad < 300_000L) return
+        loadJob = task {
+            mutable.update { it.copy(refreshingFeed = true) }
+            try {
+                repository.walletData.invalidateFeed()
+                load("home", if (current.homeFollowing) "@following" else "", refresh = true)
+            } finally {
+                mutable.update { it.copy(refreshingFeed = false) }
+            }
+        }
+    }
+
     private suspend fun fetchCommunityFeed(query: String): List<JSONObject> =
         repository.rows("feed?q=${PanelRepository.encode(query)}")
 
-    private suspend fun load(tab: String, query: String) {
+    private suspend fun load(tab: String, query: String, refresh: Boolean = false) {
         val s = mutable.value
         if (tab == "explore") {
             val data =
@@ -296,8 +317,10 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
                             else fetchCommunityFeed(query)
                     }
                 }
+            if (tab == "home") lastFeedLoad = android.os.SystemClock.elapsedRealtime()
             mutable.update {
                 it.copy(
+                    feedRevision = if (refresh) it.feedRevision + 1 else it.feedRevision,
                     posts = posts,
                     communityPosts = if (isCommunityFeed && query.isBlank()) posts else it.communityPosts,
                 )
@@ -362,6 +385,7 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
             when (event) {
                 is PanelEvent.Demo -> startDemo(event.walletAddress)
                 PanelEvent.Logout -> {
+                    authenticator.disconnect()
                     loadJob?.cancel()
                     runCatching { FcmTokenSync.unregisterCurrent(repository) }
                     runCatching { repository.request("auth/session", "DELETE") }

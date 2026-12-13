@@ -1,5 +1,6 @@
 package com.example.plotrelay
 
+import androidx.lifecycle.repeatOnLifecycle
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -51,26 +52,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.solana.mobilewalletadapter.clientlib.ActivityResultSender
+import com.solanamobile.seekerconnect.compose.SeekerConnectDialogs
 
-internal val LocalActivityResultSender = staticCompositionLocalOf<ActivityResultSender?> { null }
+internal val LocalWallet = staticCompositionLocalOf<WalletAuthenticator?> { null }
 
 class MainActivity : ComponentActivity() {
     private val bloc: PanelBloc by viewModels()
     private val languageBloc: LanguageBloc by viewModels()
-    private val authenticator = WalletAuthenticator()
-    private lateinit var sender: ActivityResultSender
     private var showBackgroundPermissionDialog by mutableStateOf(false)
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        sender = ActivityResultSender(this)
+        CatalogPermissions.initialize(this)
         setContent {
-            CompositionLocalProvider(LocalActivityResultSender provides sender) {
+            androidx.compose.runtime.LaunchedEffect(bloc) {
+                lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                    while (true) {
+                        CatalogPermissions.refresh(this@MainActivity, bloc.repository)
+                        kotlinx.coroutines.delay(10 * 60_000L)
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalWallet provides bloc.authenticator) {
                 LanguageProvider(languageBloc) {
                     PlotRelayApp(bloc, ::connect)
+                    SeekerConnectDialogs(bloc.authenticator.dialogs)
                     if (showBackgroundPermissionDialog) {
                         BatteryOptimizationModal(
                             onAllow = {
@@ -153,7 +161,7 @@ class MainActivity : ComponentActivity() {
 
     private fun connect() {
         bloc.task {
-            bloc.authenticated(authenticator.authenticate(applicationContext, sender, bloc.repository))
+            bloc.authenticated(bloc.authenticator.authenticate(this@MainActivity, bloc.repository))
         }
     }
 }

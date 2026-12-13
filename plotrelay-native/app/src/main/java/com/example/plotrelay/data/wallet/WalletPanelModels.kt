@@ -33,14 +33,14 @@ internal val pnlScenes =
         )
 
 internal fun String.acceptsWalletSource() =
-        this in portfolioRiveScenes ||
+        isDynamicRive() || this in portfolioRiveScenes ||
                 this in pnlScenes ||
                 this in marketGridScenes ||
                 this in walletRichScenes ||
                 this == CONTRACT_PASSPORT_BOARD ||
                 this == PNL_MARINA_DAYS ||
                 this == PNL_NEIGHBORHOOD_DAYS ||
-                this == "news-flash-v1" ||
+                this == "news-flash-v1" || this == SEEKER_CONCH ||
                 this == "prism-yield-v1"
 
 internal data class WalletPanelSource(val path: String) {
@@ -49,13 +49,19 @@ internal data class WalletPanelSource(val path: String) {
 
         fun from(chart: JSONObject): WalletPanelSource? {
             val visualization = chart.optString("visualization")
+            if (visualization.isDynamicRive()) return dynamicSource(visualization, chart)
+            if (visualization == SEEKER_REACTOR) {
+                return chart.optString("portfolioWallet").takeIf { it.isNotBlank() }?.let {
+                    WalletPanelSource("market/wallets/${PanelRepository.encode(it)}")
+                }
+            }
             if (visualization == RWA_SPREAD) return WalletPanelSource("market/rwas")
             if (visualization == PEG_PARITY || visualization == PEG_CALIPER) {
                 val address = chart.optString("portfolioWallet")
                 return if (address.isNotBlank()) WalletPanelSource("market/wallets/${PanelRepository.encode(address)}")
                 else null
             }
-            if (visualization == "news-flash-v1") {
+            if (visualization == "news-flash-v1" || visualization == SEEKER_CONCH) {
                 val wallet = chart.optString("portfolioWallet")
                 val customMint = chart.optJSONArray("customTokens")?.optJSONObject(0)?.optString("mint").orEmpty()
                 val tokenMint = chart.optString("tokenMint")
@@ -87,7 +93,7 @@ internal data class WalletPanelSource(val path: String) {
             if (extended != null) {
                 return when (extended.kind) {
                     ExtendedRiveKind.HOT_POOLS -> WalletPanelSource(
-                            if (visualization == BUY_RADAR_SONAR) "market/pools/buy-radar" else "market/pools/hot-marquee",
+                            if (visualization == BUY_RADAR_SONAR || visualization == SEEKER_LIGHTHOUSE) "market/pools/buy-radar" else "market/pools/hot-marquee",
                     )
                     ExtendedRiveKind.TOKEN_PULSE -> {
                         val customMint =

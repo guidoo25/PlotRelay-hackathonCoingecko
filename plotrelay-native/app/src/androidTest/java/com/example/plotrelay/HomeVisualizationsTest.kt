@@ -51,7 +51,7 @@ class HomeVisualizationsTest {
             )
         val original = keys.associateWith { prefs.getString(it, null) }
         val fixture = File(context.filesDir, "widget-visualization-checks").apply { mkdirs() }
-        val repository = PanelRepository(context).apply { preview = true }
+        val repository = PanelRepository(context)
         val work = WorkManager.getInstance(context)
         val ids = listOf("balance-v1", "prism-yield-v1") + WidgetVisualizations.portfolioPreviews
         try {

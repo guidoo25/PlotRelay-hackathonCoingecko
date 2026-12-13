@@ -1,13 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { canonicalWallet } from '../auth/signatures';
 import { CoinGeckoClient } from '../market/coingecko.client';
 import { WalletSources } from '../market/wallet-sources.service';
 import { MOSAIC_MODES } from '../panel.dto';
+import { dynamicAiCatalog } from '../visualizations/dynamic-rives';
 import { VISUALIZATIONS_SEED, type VisualizationSeed, type WalletTaxonomy } from '../visualizations/visualizations.seed';
 import { VisualizationsService } from '../visualizations/visualizations.service';
 
 const DEFAULT_SOL_POOL = '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2';
 const WSOL_MINT = 'So11111111111111111111111111111111111111112';
+const SCAN_STRIPS = ['hot-pools-marquee-v1', 'launchyard-v1', 'departure-board-v1', 'hot-pools-grill-v1', 'hot-pools-poker-v1'];
+const SOL_VIEWS = ['token-pet-v1', 'token-pulse-reactor-v1', 'token-liquidity-diver-pov-v1'];
+const SCAN_IDS = new Set(['buy-radar-sonar-v1', 'sector-race-v1', ...SCAN_STRIPS, ...SOL_VIEWS]);
 const SOLANA_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const STABLES = new Set(['USDC', 'USDT', 'PYUSD', 'USDS', 'USDG', 'DAI', 'FDUSD', 'UXD']);
 const MAJORS = new Set(['SOL', 'WSOL', 'WBTC', 'WETH', 'JUP', 'JITOSOL', 'MSOL', 'BSOL', 'PYTH', 'JTO', 'RAY']);
@@ -248,7 +252,13 @@ export class AiMosaicService {
     ];
     const suggestedHero = heroPool[Math.floor(Math.random() * heroPool.length)];
 
-    const systemPrompt = [
+    const scanning = params.wallet.walletType === 'empty_wallet';
+    const systemPrompt = scanning ? [
+      'Build a Solana discovery mosaic. Never imply the user owns any assets.',
+      'Return JSON {"blocks":[{"mode":"grid","cells":[{"visualization":"id"}]}]}.',
+      'Choose one market strip and one SOL view from the catalog. Radar and Sector Race are already included.',
+      'Prefer options outside avoidRepeatingIds. No wallet or P&L widgets.',
+    ].join(' ') : [
       'You are PlotRelay AI, a Solana dashboard mosaic architect.',
       'Return ONLY valid JSON with shape: {"title":string,"summary":string,"blocks":[{"id":"b1","mode":"grid","cells":[{"id":string,"span":1,"placement":{"x":0..3,"y":0..3,"width":1..4,"height":1..4},"split":"none","visualization":string,"tokenSymbol"?:string,"tokenMint"?:string,"pool"?:string}]}]}.',
       'Rules:',
@@ -271,7 +281,7 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     ].join('\n');
 
     const userMessage = JSON.stringify({
-      userPrompt: 'Analyze my wallet holdings, risks, liquidity and 24h PnL and build the best 4x4 mosaic',
+      userPrompt: scanning ? 'Scan Solana markets and SOL' : 'Analyze my wallet holdings, risks, liquidity and 24h PnL and build the best 4x4 mosaic',
       avoidRepeatingIds: params.avoidRepeatingIds,
       wallet: {
         address: params.wallet.address ?? null,
@@ -319,24 +329,27 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
   private buildFallbackRaw(
     wallet: Awaited<ReturnType<AiMosaicService['loadWalletContext']>>,
     language: 'es' | 'en',
+    suggestions: string[] = [],
+    recent: string[] = [],
   ) {
     const lead = wallet.tokens[0];
     if (wallet.walletType === 'empty_wallet') {
+      const choose = (options: string[]) => {
+        const candidates = [...suggestions.filter(id => options.includes(id)), ...options];
+        return candidates.find(id => !recent.includes(id)) ?? candidates[0];
+      };
       return {
         title: language === 'es' ? 'Radar de Mercado Solana' : 'Solana Market Radar',
-        summary: language === 'es' ? 'Lanzamientos, sectores, pools calientes y pulso de SOL.' : 'Launches, sectors, hot pools and SOL pulse.',
-        blocks: [
-          {
-            id: 'b1',
-            mode: 'grid',
-            cells: [
-              { id: 'c1', span: 1, placement: { x: 0, y: 0, width: 4, height: 1 }, visualization: 'launchyard-v1' },
-              { id: 'c2', span: 1, placement: { x: 0, y: 1, width: 2, height: 2 }, visualization: 'sector-race-v1' },
-              { id: 'c3', span: 1, placement: { x: 2, y: 1, width: 2, height: 2 }, visualization: 'token-pet-v1', tokenSymbol: 'SOL', tokenMint: WSOL_MINT, pool: DEFAULT_SOL_POOL },
-              { id: 'c4', span: 1, placement: { x: 0, y: 3, width: 4, height: 1 }, visualization: 'hot-pools-grill-v1' },
-            ],
-          },
-        ],
+        summary: language === 'es' ? 'Radar de oportunidades, sectores y pulso de SOL.' : 'Market opportunities, sector trends and SOL activity.',
+        blocks: [{
+          id: 'b1', mode: 'grid',
+          cells: [
+            { id: 'c1', placement: { x: 0, y: 0, width: 4, height: 2 }, visualization: 'buy-radar-sonar-v1' },
+            { id: 'c2', placement: { x: 0, y: 2, width: 2, height: 1 }, visualization: 'sector-race-v1' },
+            { id: 'c3', placement: { x: 2, y: 2, width: 2, height: 1 }, visualization: choose(SOL_VIEWS) },
+            { id: 'c4', placement: { x: 0, y: 3, width: 4, height: 1 }, visualization: choose(SCAN_STRIPS) },
+          ],
+        }],
       };
     }
     if (wallet.walletType === 'xstocks_trader' || wallet.walletType === 'stocks_and_stables') {
@@ -384,13 +397,15 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
   ) {
     const validModes = new Set<string>(MOSAIC_MODES);
     const usedCategories = new Set<string>();
-    const defaultToken = wallet.tokens[0];
+    const scanning = wallet.walletType === 'empty_wallet' && catalogMap.has('buy-radar-sonar-v1');
+    const holdings = scanning ? [] : wallet.tokens;
+    const defaultToken = scanning ? { symbol: 'SOL', mint: WSOL_MINT, pool: DEFAULT_SOL_POOL } : wallet.tokens[0];
     const blocks: any[] = [];
     const charts: any[] = [];
 
     const buildChart = (spec: VisualizationSeed, rawChart: any) => {
       const matchedToken =
-        wallet.tokens.find(
+        holdings.find(
           (t) =>
             t.mint === rawChart?.tokenMint ||
             t.symbol.toUpperCase() === String(rawChart?.tokenSymbol ?? '').toUpperCase(),
@@ -464,7 +479,8 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
         const rawChart = rc?.chart ?? rc;
         const vizId = typeof rawChart?.visualization === 'string' ? rawChart.visualization : '';
         const spec = catalogMap.get(vizId);
-        if (!spec || usedCategories.has(spec.category)) continue;
+        // The curated scan grid has three different instruments in discovery.
+        if (!spec || (!scanning && usedCategories.has(spec.category))) continue;
         const p = rc?.placement;
         const px = Number.isInteger(p?.x) ? p.x : -1;
         const py = Number.isInteger(p?.y) ? p.y : -1;
@@ -602,7 +618,7 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
 
         usedCategories.add(spec.category);
         const matchedToken =
-          wallet.tokens.find(
+          holdings.find(
             (t) =>
               t.mint === rawChart?.tokenMint ||
               t.symbol.toUpperCase() === String(rawChart?.tokenSymbol ?? '').toUpperCase(),
@@ -655,7 +671,7 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     return { charts, blocks };
   }
 
-  async generateMosaic(input: { wallet?: string; preset?: MosaicPreset; periodDays?: number; language?: 'es' | 'en'; excludeIds?: string[] }) {
+  async generateMosaic(input: { locked?: Set<string>; build?: number; wallet?: string; preset?: MosaicPreset; periodDays?: number; language?: 'es' | 'en'; excludeIds?: string[] }) {
     const language = input.language === 'en' ? 'en' : 'es';
     const wallet = await this.loadWalletContext(input.wallet);
 
@@ -664,6 +680,7 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
       const preset = input.preset === 'pnl'
         ? { id: periodDays === 15 ? 'pnl-marina-days-v1' : periodDays === 30 ? 'pnl-neighborhood-days-v1' : 'pnl-smoke-table-7d-v1', es: periodDays === 365 ? 'P&L anual estimado' : `P&L de ${periodDays} días`, en: periodDays === 365 ? 'Estimated annual P&L' : `${periodDays}-day P&L` }
         : FIXED_PRESETS[input.preset];
+      if (input.locked?.has(preset.id)) throw new BadRequestException('Catalog pass required');
       const catalog = new Map(VISUALIZATIONS_SEED.filter(item => item.id === preset.id).map(item => [item.id, item]));
       const normalized = this.normalizeBlocks([{
         mode: 'grid',
@@ -686,13 +703,21 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
       this.visualizationsService.listContext({ scope: 'single_token' }),
     ]);
 
+    // The model and automatic gap fillers must respect the same wallet constraints.
+    // Seeker skins are applied on device. Token balances cannot attest a phone model.
+    const dynamic = dynamicAiCatalog(input.build ?? 0);
+    const eligible = [...VISUALIZATIONS_SEED, ...dynamic].filter(seed => !seed.id.startsWith('seeker-') && !input.locked?.has(seed.id)).filter(
+      (seed) => wallet.walletType === 'empty_wallet'
+        ? seed.aiSelectable && SCAN_IDS.has(seed.id)
+        : seed.scope !== 'wallet' || Boolean(wallet.address),
+    );
+    const eligibleById = new Map(eligible.map((seed) => [seed.id, seed]));
     const mergedById = new Map<string, VisualizationSeed>();
-    for (const item of [...walletCatalog, ...discoveryCatalog, ...singleTokenCatalog]) {
-      const seed = VISUALIZATIONS_SEED.find((s) => s.id === item.id);
+    for (const item of [...walletCatalog, ...discoveryCatalog, ...singleTokenCatalog, ...dynamic]) {
+      const seed = eligibleById.get(item.id);
       if (seed) mergedById.set(seed.id, seed);
     }
     const catalog = [...mergedById.values()];
-    const allSeedMap = new Map(VISUALIZATIONS_SEED.map((s) => [s.id, s]));
 
     const aiResponse = await this.askDeepSeek({
       language,
@@ -701,15 +726,18 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
       avoidRepeatingIds,
     });
 
-    const raw =
-      aiResponse && Array.isArray(aiResponse.blocks) && aiResponse.blocks.length > 0
+    const proposals = Array.isArray(aiResponse?.blocks) ? aiResponse.blocks : [];
+    const raw = wallet.walletType === 'empty_wallet'
+      ? this.buildFallbackRaw(wallet, language, proposals.flatMap((block: any) =>
+          Array.isArray(block?.cells) ? block.cells.map((cell: any) => cell?.visualization) : []), avoidRepeatingIds)
+      : proposals.length > 0
         ? aiResponse
         : this.buildFallbackRaw(wallet, language);
 
-    let normalized = this.normalizeBlocks(raw.blocks, wallet, allSeedMap, avoidRepeatingIds);
+    let normalized = this.normalizeBlocks(raw.blocks, wallet, eligibleById, avoidRepeatingIds);
     if (normalized.blocks.length === 0) {
       const fb = this.buildFallbackRaw(wallet, language);
-      normalized = this.normalizeBlocks(fb.blocks, wallet, allSeedMap, avoidRepeatingIds);
+      normalized = this.normalizeBlocks(fb.blocks, wallet, eligibleById, avoidRepeatingIds);
     }
 
     const generatedIds = normalized.charts.map((c: any) => String(c.visualization)).filter(Boolean);

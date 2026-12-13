@@ -1,3 +1,4 @@
+import { authority, topTen } from './trade-signals';
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { CoinGeckoClient } from './coingecko.client';
 
@@ -14,6 +15,8 @@ type TokenResponse = {
       market_cap_usd?: string | null;
       image_url?: string;
       price_usd?: string | null;
+      last_trade_timestamp?: string | number;
+      price_change_percentage?: { h24?: string | number | null };
       volume_usd?: { h24?: string };
     };
   };
@@ -43,6 +46,31 @@ function nonnegative(value: unknown): number | null {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
+
+function tradeAge(timestamp: unknown, now: number) {
+    const last = nonnegative(timestamp);
+    const age = last && Number.isInteger(last) && last <= now ? now - last : null;
+    const beatState = age === null ? 5 : age < 60 ? 0 : age < 300 ? 1 : age < 900 ? 2 : age < 3600 ? 3 : 4;
+    const ageText = age === null ? '—' : age < 60 ? age + 's' : age < 3600 ? Math.floor(age / 60) + 'm'
+      : age < 86400 ? Math.floor(age / 3600) + 'h ' + Math.floor(age % 3600 / 60) + 'm' : Math.floor(age / 86400) + 'd';
+    return { age, ageText, beatState };
+}
+
+function tradePrice(raw: unknown) {
+    const price = nonnegative(raw);
+    return !price ? '—' : '$' + (price < 0.000001 ? price.toExponential(2) :
+          price.toLocaleString('en-US', price < 1 ? { maximumSignificantDigits: 4 } :
+            { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+}
+
+const defaultRadar = [
+  'So11111111111111111111111111111111111111112',
+  'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+  'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+  'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+  'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+];
 
 function rankedPools(token: TokenResponse, address: string) {
   const id = 'solana_' + address;
@@ -107,6 +135,106 @@ export class TokenPulse {
     }
   }
 
+  async radar(wallet?: string, custom: string[] = []) {
+    let requested = custom;
+    if (!custom.length && wallet) {
+      const res = await this.market.get('wallets/' + wallet + '/balances', { networks: 'solana' }).catch(() => null);
+      const balances: { value_usd?: number; token_type?: string; address?: string }[] =
+        res?.data?.attributes?.balances ?? [];
+      requested = [...balances].sort((a,b) => (nonnegative(b.value_usd) ?? 0) - (nonnegative(a.value_usd) ?? 0))
+        .map(asset => asset.token_type === 'native' ? defaultRadar[0] : asset.address ?? '');
+    } else if (!custom.length) requested = defaultRadar;
+    const slots = [...new Set(requested.filter(m => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)))].slice(0,6);
+    // Canonical order shares cached market data without moving the user's channels.
+    const response = slots.length ? await this.market.get('networks/solana/tokens/multi/' +
+      [...slots].sort().join(',')).catch(() => null) : null;
+    const tokens = new Map<string, {symbol?: string; price_usd?: string; last_trade_timestamp?: string | number}>();
+    for (const item of response?.data ?? []) {
+      const key = item.attributes?.address ?? item.id?.replace(/^solana_/, '');
+      if (key && item.attributes) tokens.set(key, item.attributes);
+    }
+    const now = Math.floor(Date.now()/1000);
+    const numbers: Record<string,number> = {};
+    const strings: Record<string,string> = {};
+    for (let i = 0; i < 6; i++) {
+      const mint = slots[i];
+      const data = tokens.get(mint);
+      const prefix = 'slot' + (i+1);
+      const { ageText, beatState } = tradeAge(data?.last_trade_timestamp, now);
+      strings[prefix+'Symbol'] = data?.symbol?.trim().slice(0,12) ||
+        (mint ? mint.slice(0,4) + '…' + mint.slice(-4) : '—');
+      strings[prefix+'Price'] = tradePrice(data?.price_usd);
+      strings[prefix+'Age'] = ageText;
+      numbers[prefix+'State'] = beatState;
+    }
+    return { strings, numbers };
+  }
+
+  async heartbeat(mint?: string, pool?: string) {
+    let address = mint;
+    if (!address && pool) {
+      const lookup = await this.market.get('networks/solana/pools/' + pool).catch(() => null) as PoolLookupResponse | null;
+      const id = lookup?.data?.relationships?.base_token?.data?.id;
+      if (id?.startsWith('solana_')) address = id.slice(7);
+    }
+    if (!address && !pool) address = 'So11111111111111111111111111111111111111112';
+    // Same request key as priceComparison and tradeInsights. No trade-history request.
+    const token: TokenResponse | null = address ? await this.market.get('networks/solana/tokens/' + address,
+      { include: 'top_pools' }).catch(() => null) : null;
+    const attrs = token?.data?.attributes;
+    const now = Math.floor(Date.now() / 1000);
+    const { beatState, ageText, age } = tradeAge(attrs?.last_trade_timestamp, now);
+    const top = token && address ? rankedPools(token, address)[0] : null;
+    const volume = nonnegative(top?.pool.attributes?.volume_usd?.h24);
+    const trades = top?.pool.attributes?.transactions?.h24;
+    const count = (value?: number) => nonnegative(value)?.toLocaleString('en-US') ?? '—';
+    return {
+      strings: {
+        symbol: attrs?.symbol?.trim().slice(0, 14) || (address ? address.slice(0, 4) + '…' + address.slice(-4) : '—'),
+        asOf: clock.format(now * 1000) + ' UTC',
+        clockText: age === null ? '—' : clock.format((now - age) * 1000),
+        ageText, statusText: ['LIVE', 'ACTIVE', 'SLOW', 'QUIET', 'STALE', 'NO DATA'][beatState],
+        priceText: tradePrice(attrs?.price_usd),
+        volumeText: volume === null ? '—' : usd.format(volume),
+        buysText: count(top?.isBase ? trades?.buys : trades?.sells),
+        sellsText: count(top?.isBase ? trades?.sells : trades?.buys),
+      },
+      numbers: { beatState },
+    };
+  }
+
+  async tradeInsights(address: string) {
+    const path = 'networks/solana/tokens/' + address;
+    const [token, meta, prices] = await Promise.all([
+      this.market.get(path, { include:'top_pools' }).catch(() => null) as Promise<TokenResponse | null>,
+      this.market.get(path + '/info').catch(() => null),
+      this.market.simplePrice('usd-coin', 'usd').catch(() => null),
+    ]);
+    const info = meta?.data?.attributes;
+    const top = token && rankedPools(token,address).find(({pool,isBase}) =>
+      (nonnegative(isBase ? pool.attributes?.base_token_price_usd : pool.attributes?.quote_token_price_usd) ?? 0) > 0);
+    const pool = top?.pool.attributes;
+    const trades = pool?.transactions?.h24;
+    const usdc = prices?.['usd-coin'];
+    const age = Date.now()/1000 - Number(usdc?.last_updated_at);
+    const score = nonnegative(info?.gt_score);
+    return {
+      usdcUsd: age >= -60 && age <= 300 ? nonnegative(usdc?.usd) : null,
+      poolAddress: pool?.address ?? null,
+      reserveUsd: top?.reserve ?? null,
+      volume24hUsd: nonnegative(pool?.volume_usd?.h24),
+      buys24h: nonnegative(top?.isBase ? trades?.buys : trades?.sells),
+      sells24h: nonnegative(top?.isBase ? trades?.sells : trades?.buys),
+      lastTrade: nonnegative(token?.data?.attributes?.last_trade_timestamp),
+      gtScore: score !== null && score <= 100 ? score : null,
+      top10Pct: topTen(info?.holders),
+      mintActive: authority(info?.mint_authority),
+      freezeActive: authority(info?.freeze_authority),
+      honeypot: typeof info?.is_honeypot === 'boolean' ? info.is_honeypot :
+        info?.is_honeypot === 'yes' ? true : info?.is_honeypot === 'no' ? false : null,
+    };
+  }
+
   async priceComparison(address: string) {
     const token: TokenResponse = await this.market.get('networks/solana/tokens/' + address, {
       include: 'top_pools',
@@ -118,7 +246,10 @@ export class TokenPulse {
     });
     const spot = selected?.isBase ? selected.pool.attributes?.base_token_price_usd
       : selected?.pool.attributes?.quote_token_price_usd;
+    const change = token.data?.attributes?.price_change_percentage?.h24;
+    const changePct = change == null || String(change).trim() === '' ? NaN : Number(change);
     return {
+      change24hPct: Number.isFinite(changePct) && changePct >= -100 ? changePct : null,
       poolAddress: selected?.pool.attributes?.address ?? null,
       poolPriceUsd: spot ?? null,
       referencePriceUsd: (nonnegative(reference) ?? 0) > 0 ? reference : null,
@@ -157,11 +288,13 @@ export class TokenPulse {
     const infoAttrs = info?.data?.attributes;
     const gtScore = nonnegative(infoAttrs?.gt_score);
     const roundedGt = gtScore === null ? null : Math.round(Math.min(100, gtScore));
-    const top10Pct = nonnegative(infoAttrs?.holders?.top_10_holders_percentage);
-    const hasMintRisk = typeof infoAttrs?.mint_authority === 'string' && infoAttrs.mint_authority.trim().length > 0;
-    const hasFreezeRisk = typeof infoAttrs?.freeze_authority === 'string' && infoAttrs.freeze_authority.trim().length > 0;
+    const top10Pct = topTen(infoAttrs?.holders);
+    const mint = authority(infoAttrs?.mint_authority);
+    const freeze = authority(infoAttrs?.freeze_authority);
+    const hasMintRisk = mint === true;
+    const hasFreezeRisk = freeze === true;
     const hasConcentrationRisk = top10Pct !== null && top10Pct >= 50;
-    const isHoneypot = roundedGt !== null && roundedGt < 25 && hasFreezeRisk;
+    const isHoneypot = infoAttrs?.is_honeypot === 'yes' || infoAttrs?.is_honeypot === true;
 
     const refPrice = nonnegative(attributes.price_usd);
     const rawSpot = selected?.isBase
@@ -220,9 +353,9 @@ export class TokenPulse {
       isHoneypot,
       top10Pct: top10Pct !== null ? Math.round(top10Pct) : null,
       scoreHeaderText: roundedGt === null ? `${tokenSymbol.toUpperCase()} · GT --` : `${tokenSymbol.toUpperCase()} · GT ${roundedGt}/100`,
-      statusBadgeText: isHoneypot ? 'HIGH RISK' : (hasMintRisk || hasFreezeRisk || hasConcentrationRisk) ? 'ALERTS ACTIVE' : `GT ${roundedGt ?? '--'} · CLEAR`,
-      mintStatusText: hasMintRisk ? 'MINT · ACTIVE' : 'MINT · INACTIVE',
-      freezeStatusText: hasFreezeRisk ? 'FREEZE · ACTIVE' : 'FREEZE · INACTIVE',
+      statusBadgeText: isHoneypot ? 'HIGH RISK' : (hasMintRisk || hasFreezeRisk || hasConcentrationRisk) ? 'ALERTS ACTIVE' : (mint === null || freeze === null || top10Pct === null || roundedGt === null) ? 'LIMITED DATA' : `GT ${roundedGt} · CLEAR`,
+      mintStatusText: mint === null ? 'MINT · —' : hasMintRisk ? 'MINT · ACTIVE' : 'MINT · INACTIVE',
+      freezeStatusText: freeze === null ? 'FREEZE · —' : hasFreezeRisk ? 'FREEZE · ACTIVE' : 'FREEZE · INACTIVE',
       whalePctText: top10Pct === null ? '-- TOP10' : `${Math.round(top10Pct)}% TOP10`,
       sentimentPct,
       crowdState,

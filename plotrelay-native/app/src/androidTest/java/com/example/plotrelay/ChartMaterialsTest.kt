@@ -46,7 +46,7 @@ class ChartMaterialsTest {
 
     @Test
     fun animatedEffectsAndAnchorsChangePixelsWithoutAnotherMarketRequest() = runBlocking {
-        val repository = PanelRepository(context).apply { preview = true }
+        val repository = PanelRepository(context)
         val spec = PanelRepository.starter()
         val chart = spec.getJSONArray("charts").getJSONObject(0)
         chart.put("textureId", "carbon-v1").put("textureMode", "tile")
@@ -83,7 +83,7 @@ class ChartMaterialsTest {
 
     @Test
     fun materialsProduceDistinctChartsAndExportPreview() = runBlocking {
-        val repository = PanelRepository(context).apply { preview = true }
+        val repository = PanelRepository(context)
         val textures =
             listOf("carbon-v1", "metal-v1", "hex-v1", "scales-v1", "fabric-v1", "diamonds-v1")
         val preview = Bitmap.createBitmap(1280, 1680, Bitmap.Config.ARGB_8888)

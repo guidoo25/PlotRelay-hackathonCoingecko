@@ -91,7 +91,7 @@ internal fun Explore(state: PanelState, bloc: PanelBloc) {
             }
         }
         error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-        if (category == 5) walletExplorer(bloc)
+        if (category == 5) walletExplorer(bloc, allowLookup = true)
         else if (category == 4)
             items(state.pools) { pool ->
                 val attrs = pool.optJSONObject("attributes") ?: pool

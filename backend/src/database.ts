@@ -1,3 +1,4 @@
+import { CatalogPass1796170200000 } from "./premium/schema";
 import { SocialAccounts1796169700000 } from "./social/schema";
 import 'dotenv/config';
 import { DataSource, MigrationInterface, QueryRunner } from 'typeorm';
@@ -23,5 +24,5 @@ class CreateDashboard1796169600000 implements MigrationInterface {
 export const database = new DataSource({
   type: 'postgres', url: process.env.DATABASE_URL, entities: [Dashboard, Visualization],
   migrations: [CreateDashboard1796169600000, SocialAccounts1796169700000, PublicChallenges1796169800000,
-    ChallengeMarketValuations1796169900000, TokenPerks1796170000000, SolanaPayments1796170100000], synchronize: false,
+    ChallengeMarketValuations1796169900000, TokenPerks1796170000000, SolanaPayments1796170100000, CatalogPass1796170200000], synchronize: false,
 });

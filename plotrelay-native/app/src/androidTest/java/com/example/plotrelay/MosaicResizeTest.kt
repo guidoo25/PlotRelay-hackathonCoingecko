@@ -38,7 +38,7 @@ class MosaicResizeTest {
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val repository = PanelRepository(context).apply { preview = true }
+                val repository = PanelRepository(context)
                 activity.setContent {
                     Box(Modifier.padding(top = 56.dp)) {
                         MosaicGridEditor(

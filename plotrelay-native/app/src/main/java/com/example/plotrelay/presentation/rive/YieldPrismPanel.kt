@@ -24,6 +24,7 @@ internal fun YieldPrismPanel(
     placement: MosaicPlacement? = null,
 ) {
     val context = LocalContext.current
+    val description = tr(R.string.yield_prism_accessibility)
     val progress = chart.optDouble("stakingProgress", 64.0).toFloat().coerceIn(0f, 100f)
     val stakingDays = chart.optDouble("stakingDays", 21.0).toFloat().coerceAtLeast(0f)
     val rewardsSol = chart.optDouble("stakingRewardsSol", 0.84).toFloat().coerceAtLeast(0f)
@@ -77,7 +78,7 @@ internal fun YieldPrismPanel(
                                 else view.pause()
                             }
                             .onFailure { failure = true }
-                        view.contentDescription = context.getString(R.string.yield_prism_accessibility)
+                        view.contentDescription = description
                     },
                 )
             }

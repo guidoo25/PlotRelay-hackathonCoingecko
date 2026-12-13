@@ -29,8 +29,10 @@ internal object RiveAssets {
     private val failedAt = ConcurrentHashMap<String, Long>()
 
     suspend fun load(context: Context, id: String): ByteArray? = withContext(Dispatchers.IO) {
+        CatalogPermissions.initialize(context)
+        if (CatalogPermissions.current.locked(id)) return@withContext null
         val assetId = if (id == PNL_SMOKE_TABLE_WEEKLY) PNL_SMOKE_TABLE else id
-        if (!ids.matches(id)) return@withContext null
+        if (id.isDynamicRive() || !id.availableOnDevice() || !ids.matches(id)) return@withContext null
         if (origin.isEmpty()) return@withContext bundled(context, assetId)
 
         // The recomposed portfolio cards have an extended ViewModel contract.
@@ -61,10 +63,30 @@ internal object RiveAssets {
         }
     }
 
+    // Content-addressed files preserve the previous verified revision across upgrades.
+    suspend fun verified(context: Context, id: String, asset: DynamicAsset): ByteArray? =
+        withContext(Dispatchers.IO) {
+            CatalogPermissions.initialize(context)
+            if (CatalogPermissions.current.locked(id)) return@withContext null
+            if (!validDynamicId(id) || !id.availableOnDevice() || origin.isEmpty()) return@withContext null
+            locks.getOrPut(id, ::Mutex).withLock {
+                val directory = File(context.cacheDir, "rive/$cacheDirectory")
+                val cache = AtomicFile(File(directory, "$id-${asset.sha}.riv"))
+                fun read(file: AtomicFile) = try {
+                    file.openRead().use { it.readRive() }?.takeIf { it.matchesRiveDigest(asset.sha) }
+                } catch (_: IOException) { null }
+                read(cache) ?: (read(AtomicFile(File(directory, "$id.riv")))
+                    ?: fetch(asset.name.removeSuffix(".riv"))?.takeIf { it.matchesRiveDigest(asset.sha) })
+                    ?.also { cache.save(it) }
+            }
+        }
+
     private fun fetch(id: String): ByteArray? {
         val connection = URL("$origin/$id.riv").openConnection() as HttpURLConnection
         return try {
             connection.instanceFollowRedirects = false
+            val access = CatalogPermissions.current
+            if (access.owned) connection.setRequestProperty("X-PlotRelay-Pass", access.ticket)
             connection.connectTimeout = 6000
             connection.readTimeout = 10000
             if (BuildConfig.RIVE_ASSETS_CLIENT_TOKEN.isNotEmpty()) {

@@ -1,9 +1,10 @@
 import java.net.URI
+import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.compose.compiler)
     id("com.google.gms.google-services")
 }
 
@@ -12,8 +13,13 @@ val riveAssetsBaseUrl = providers.gradleProperty("riveAssetsBaseUrl")
     .getOrElse("")
     .trim()
     .trimEnd('/')
+val localRiveClient = Properties().apply {
+    val file = rootProject.file("rive-client.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
 val riveAssetsClientToken = providers.gradleProperty("riveAssetsClientToken")
     .orElse(providers.environmentVariable("RIVE_ASSETS_CLIENT_TOKEN"))
+    .orElse(localRiveClient.getProperty("riveAssetsClientToken", ""))
     .getOrElse("")
     .trim()
 if (riveAssetsBaseUrl.isNotEmpty()) {
@@ -31,8 +37,8 @@ android {
         applicationId = "com.plotrelay.guido"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 4
+        versionName = "0.1.3"
         buildConfigField("String", "RIVE_ASSETS_BASE_URL", "\"$riveAssetsBaseUrl\"")
         buildConfigField("String", "RIVE_ASSETS_CLIENT_TOKEN", "\"$riveAssetsClientToken\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -54,20 +60,21 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.04.01"))
-    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
     implementation("androidx.fragment:fragment:1.8.9")
-    implementation("androidx.compose.material3:material3")
+    implementation(libs.androidx.compose.material3)
     implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.0")
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("app.rive:rive-android:11.17.1")
-    implementation("com.solanamobile:mobile-wallet-adapter-clientlib-ktx:2.0.7")
-    implementation("io.github.funkatronics:multimult:0.2.0")
+    implementation(libs.seeker.connect)
+    implementation(libs.seeker.connect.compose)
+    implementation(libs.multimult)
     implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
     implementation("com.google.firebase:firebase-messaging")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.6.2")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -34,6 +34,10 @@ internal data class ExtendedRiveSpec(
 
 internal val extendedRiveScenes =
         mapOf(
+                SEEKER_CONCH to ExtendedRiveSpec("Card_4x2", "Seeker Conch", ExtendedRiveKind.HOT_POOLS, 900, 480),
+                SEEKER_LIGHTHOUSE to ExtendedRiveSpec("Card_4x2", "Seeker Lighthouse", ExtendedRiveKind.HOT_POOLS, 900, 480),
+                SEEKER_REACTOR to ExtendedRiveSpec("Card_4x2", "Seeker Reactor", ExtendedRiveKind.WALLET_RICH, 900, 480),
+                SEEKER_OBSERVATORY to ExtendedRiveSpec("Card_4x2", "Seeker Observatory", ExtendedRiveKind.HOT_POOLS, 900, 480),
                 "alchemist-potion-shelf-v1" to
                         ExtendedRiveSpec(
                                 "Alchemist Potion Shelf",
@@ -421,6 +425,7 @@ internal suspend fun buildExtendedRivePayload(
 ): RiveBindPayload? {
     val spec = extendedRiveScenes[id] ?: return null
     val nowClock = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    if (id == SEEKER_REACTOR || id == SEEKER_OBSERVATORY || id == SEEKER_LIGHTHOUSE || id == SEEKER_CONCH) return seekerPayload(id, snapshot, nowClock)
     return when (spec.kind) {
         ExtendedRiveKind.HOT_POOLS ->
                 if (id == BUY_RADAR_SONAR) buildBuyRadarPayload(snapshot, icons, nowClock, allowIconNetwork)
@@ -506,7 +511,7 @@ private fun targetLogoSize(id: String): Int =
             else -> 18
         }
 
-private suspend fun loadSlotLogo(
+internal suspend fun loadSlotLogo(
         id: String,
         icons: WalletSessionData,
         url: String,
@@ -1428,8 +1433,10 @@ private suspend fun buildDepthCockpitPayload(
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty()) return null
+    val raw = snapshot.optJSONArray("items") ?: return null
+    // Legacy server rows only exist to keep older APKs rendering.
+    val items = raw.objects().filterNot { it.optBoolean("placeholder") }
+    if (raw.length() > 0 && items.isEmpty() && !snapshot.optBoolean("emptyWallet")) return null
 
     data class CockpitSlot(
             val symbol: String,
@@ -1486,6 +1493,7 @@ private suspend fun buildDepthCockpitPayload(
     strings["dataSourceText"] = ""
     strings["summaryText"] =
             when {
+                mapped.isEmpty() -> "NO POSITIONS"
                 measured.isEmpty() -> "POOL LIQUIDITY UNAVAILABLE"
                 highRiskCount > 0 -> "$highRiskCount HIGH-RISK POSITION${if (highRiskCount > 1) "S" else ""}"
                 cautionCount > 0 -> "$cautionCount CAUTION POSITION${if (cautionCount > 1) "S" else ""}"
@@ -1592,14 +1600,23 @@ private suspend fun buildRwaVuConsolePayload(
     return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
 }
 
+// Override embedded preview logos without a network lookup.
+private val blankTokenLogo by lazy {
+    android.util.Base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
+        android.util.Base64.DEFAULT,
+    )
+}
+
 private suspend fun buildContractPassportPayload(
         snapshot: JSONObject,
         icons: WalletSessionData,
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val slots = snapshot.optJSONArray("slots")?.objects().orEmpty()
-    if (slots.isEmpty()) return null
+    val raw = snapshot.optJSONArray("slots") ?: return null
+    val slots = raw.objects()
+    if (raw.length() > 0 && slots.isEmpty()) return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
@@ -1613,7 +1630,18 @@ private suspend fun buildContractPassportPayload(
             if (avgGt.isFinite()) "AVG GT ${avgGt.roundToInt()}" else "${slots.size} TOKENS"
 
     for (n in 1..4) {
-        val slot = slots.getOrNull(n - 1) ?: continue
+        val slot = slots.getOrNull(n - 1)
+        if (slot == null) {
+            strings["row${n}Symbol"] = "—"
+            strings["row${n}VerdictText"] = "—"
+            numbers["row${n}State"] = 1f
+            for (field in listOf("Mint", "Freeze", "Top10", "Lp")) {
+                strings["row${n}${field}Text"] = "—"
+                numbers["row${n}${field}State"] = 1f
+            }
+            logos["row${n}Logo"] = blankTokenLogo
+            continue
+        }
         val sym = slot.optString("ticker", "SOL").take(8)
         val gt = slot.optInt("gtScore", 70)
         val broken = slot.optBoolean("isBroken", false)
@@ -1800,8 +1828,10 @@ private suspend fun buildPortfolioArrivalsPayload(
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty()) return null
+    val raw = snapshot.optJSONArray("items") ?: return null
+    // Legacy server rows only exist to keep older APKs rendering.
+    val items = raw.objects().filterNot { it.optBoolean("placeholder") }
+    if (raw.length() > 0 && items.isEmpty() && !snapshot.optBoolean("emptyWallet")) return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
@@ -2015,8 +2045,10 @@ private suspend fun buildPnlSushiBeltPayload(
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty()) return null
+    val raw = snapshot.optJSONArray("items") ?: return null
+    // Legacy server rows only exist to keep older APKs rendering.
+    val items = raw.objects().filterNot { it.optBoolean("placeholder") }
+    if (raw.length() > 0 && items.isEmpty() && !snapshot.optBoolean("emptyWallet")) return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
@@ -2051,7 +2083,7 @@ private suspend fun buildPnlSushiBeltPayload(
         }
     }
 
-    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "SOL"
+    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "—"
     strings["headerTitle"] = "24H SUSHI BELT"
     strings["clockText"] = nowClock
     strings["netPnlText"] = formatCompactSignedUsd(netUsd)
@@ -2060,7 +2092,7 @@ private suspend fun buildPnlSushiBeltPayload(
     strings["sourceText"] = "CoinGecko"
     numbers["netState"] = if (netUsd >= 1.0) 0f else if (netUsd > -100.0) 1f else 2f
     numbers["moverCategoryIndex"] = (bestCatIdx + 1).toFloat()
-    logos["moverLogo"] =
+    logos["moverLogo"] = if (bestItem == null) blankTokenLogo else
             loadSlotLogo(
                     PNL_SUSHI_BELT,
                     icons,

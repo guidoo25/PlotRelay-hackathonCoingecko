@@ -57,6 +57,7 @@ async function bootstrap() {
   app.use('/api/texture-assets', express.static(join(__dirname,'../textures'), {
     immutable:true, maxAge:'1y', index:false, setHeaders: res => res.setHeader('Cross-Origin-Resource-Policy','cross-origin'),
   }));
+  app.use('/api/visualization-assets', express.static(join(__dirname,'visualization-assets'), { index: false }));
   app.use('/api/visualization-assets', express.static(join(__dirname,'../visualizations'), { index: false }));
   app.use('/api/sticker-assets', express.static(join(__dirname,'../stickers'), {
     immutable:true, maxAge:'1y', index:false, setHeaders: res => res.setHeader('Cross-Origin-Resource-Policy','cross-origin'),

@@ -97,7 +97,7 @@ class BalanceIntegrationTest {
     @Test
     fun liveTwoAndFourCellMosaicsHaveReadableUnstretchedViews() {
         val application = context.applicationContext as android.app.Application
-        val repository = PanelRepository(context).apply { preview = true }
+        val repository = PanelRepository(context)
         fun spec(count: Int): JSONObject {
             val charts = org.json.JSONArray()
             repeat(count) { i ->
@@ -198,7 +198,7 @@ class BalanceIntegrationTest {
                 .getJSONObject("chart")
                 .getString("visualization"),
         )
-        val repository = PanelRepository(context).apply { preview = true }
+        val repository = PanelRepository(context)
         val renderer = repository.prepareRenderer(spec, true)
         assertEquals(62, renderer.balanceData(spec.getJSONArray("charts").getJSONObject(0))!!.frame)
         val bitmap = repository.render(spec, true)!!

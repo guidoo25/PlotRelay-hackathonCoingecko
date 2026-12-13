@@ -1,80 +1,105 @@
 # PlotRelay
 
-Which holding moved your Solana wallet today? PlotRelay lets you combine portfolio changes, token liquidity and price targets in a mosaic you can pin to your Android home screen.
+**Which token moved your wallet today? And when did it last trade?** PlotRelay turns Solana wallet balances, pool activity and market prices into a panel you can pin to your Android home screen.
 
-[Download the signed Android APK · v0.1.1](https://raw.githubusercontent.com/guidoo25/PlotRelay-hackathonCoingecko/main/releases/PlotRelay-0.1.1-release.apk)
+[**Download the signed APK · v0.1.3**](releases/PlotRelay-0.1.3-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
 
-<img src="docs/screenshots/community.png" width="28%" alt="Community feed with price targets and portfolio mosaics"> <img src="docs/screenshots/agent.png" width="28%" alt="AI agent with wallet and time period options"> <img src="docs/screenshots/editor.png" width="28%" alt="Mosaic editor with a selected visualization">
+**Superteam × CoinGecko Long Tail Hackathon** · Solana Mobile · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
-## What to try
+<p align="center">
+  <img src="docs/screenshots/community.png" width="30%" alt="Community feed with price targets and portfolio mosaics">
+  <img src="docs/screenshots/agent.png" width="30%" alt="AI agent with a wallet and time period selected">
+  <img src="docs/screenshots/editor.png" width="30%" alt="Mosaic editor with resize controls around the selected tile">
+</p>
 
-After signing in, open the AI agent and generate a mosaic for your wallet. Open the draft in the editor, select a visualization and drag a corner to resize it. Save the panel and pin it to your Android home screen. Compare the widget with the interactive version in the app.
+## Judge walkthrough
 
-## How CoinGecko API is used
+You can explore PlotRelay without a funded wallet. Install the APK, open **Test mode** and choose a preset public wallet. The app needs internet access for market data and remote visualizations.
 
-The NestJS backend requests Solana wallet balances, token prices, pool liquidity and token metadata from [CoinGecko API](https://www.coingecko.com/en/api). Token Pet uses market and liquidity signals to show how one token is doing. Target Ascent compares the latest price with the entry price and the user's goal. The backend caches responses and combines concurrent requests for the same data.
+1. **Build a panel.** Open the AI agent and ask “Show what moved my wallet in the last 24 hours.” Open the draft in the editor. Tap a tile, then drag a corner to resize it.
+2. **Check a quiet token.** Open **Visualizations → Order Flow → Market Heartbeat**. Look at the time since the last trade alongside the price. A gray question mark means the timestamp is missing. A red flat line means the last known trade was at least an hour ago.
+3. **Pin it.** Save the panel and pin it to the Android home screen. Compare the animated in-app panel with the widget's most recent snapshot.
+4. **Inspect a quote.** In **My wallet**, search for SOL and open the buy preview. Compare the Jupiter quote for your amount with CoinGecko's reference, then inspect **24 h**, **Safety** and **Liquidity**. You can stop here without signing a transaction.
 
-The [CoinGecko client](backend/src/market/coingecko.client.ts) reads the API key from the server environment. The Android app fetches the resulting data from PlotRelay.
+## Seeker exclusives
 
-## How Solana Mobile is used
+Open **Visualizations → Seeker** on a Solana Seeker. On other Android phones the designs appear locked. These previews use sample data so judges can inspect all four designs on any device.
 
-The [native Kotlin client](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/WalletAuthenticator.kt) connects through Mobile Wallet Adapter on Solana Mainnet. The wallet signs a login challenge. The [backend](backend/src/auth/wallet.ts) checks the signature and consumes the challenge. Signing in requires no token transfer. A Jupiter swap is a separate action requiring transaction approval in the wallet.
+| **Seeker Reactor** | **Seeker Lighthouse** |
+| --- | --- |
+| ![Reactor displaying the combined USD value and separate SKR and SOL balances](docs/screenshots/seeker/reactor.png) | ![Lighthouse showing price, buy activity, score and liquidity for a candidate token](docs/screenshots/seeker/lighthouse.png) |
+| See the combined value of SKR and SOL and how much each contributes. | Inspect the leading buy-radar result alongside its liquidity and activity. |
+| **Seeker Observatory** | **Seeker Conch** |
+| ![Observatory comparing six-hour volume for three Solana pools](docs/screenshots/seeker/observatory.png) | ![Conch displaying a market headline, token symbol and price movement](docs/screenshots/seeker/conch.png) |
+| Compare six-hour volume across three active pools. | Read a headline beside the token symbol and its price change. |
 
-## Built during Long Tail
+The [Seeker implementation](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/rive/SeekerScenes.kt) checks the phone model. SKR holdings affect the Reactor's display and do not grant access. A compatible phone can also substitute Seeker scenes into AI-generated panels.
 
-The repository history starts on December 2, 2026. Work during the hackathon included the Android home-screen widget, the Kotlin mosaic editor, wallet authentication, CoinGecko market data integration, AI-generated layouts and widget alerts.
+## Long-tail token activity
 
-## Install and try PlotRelay
+A flat price can hide very different trading histories. PlotRelay reports elapsed time since the **token's** last recorded trade. A trade may have occurred in a different pool from the one shown for volume and liquidity.
 
-1. Download the APK above on an Android 8.0 or newer device.
-2. Open the downloaded file and follow the Android installation prompt. Android may ask you to allow app installs from the browser or file manager you used.
-3. Open **PlotRelay**. Tap **Connect with wallet** to sign in with a compatible Solana wallet such as Phantom. Approve the sign-in message in the wallet. PlotRelay uses Solana Mainnet.
-4. To explore without connecting a wallet, tap **Test mode** on the sign-in screen.
+![Market Heartbeat with a live signal, last trade time, reference price and 24-hour pool activity](backend/visualizations/dyn-market-heartbeat-v1.png)
 
-The signed APK uses PlotRelay's hosted backend. You can install it without building the project or running a local server.
+**Six-token designs in this repository** · Availability in the app depends on the deployed catalog. Both designs use the same grouped request and preserve your token order. If you use a wallet instead of a custom list, the backend selects up to six holdings by USD value.
+
+| Trade Radar | Duck Desk |
+| --- | --- |
+| ![Radar with six numbered signals linked to token prices and last trades](backend/visualizations/dyn-trade-radar-v1.png) | ![Six duck traders with color-coded elapsed times and prices](backend/visualizations/dyn-duck-desk-v1.png) |
+| Match each numbered contact to its price and last trade. | Read the same data with a brief greeting that plays once. |
+
+## How CoinGecko and Solana Mobile fit together
+
+| Question | Data and implementation |
+| --- | --- |
+| Which holdings matter most? | [Wallet sources](backend/src/market/wallet-sources.service.ts) use CoinGecko wallet balances and token data to rank positions and build portfolio views. |
+| Is the price current? | [Token Pulse](backend/src/market/token-pulse.service.ts) uses token timestamps, pool reserves, volume and transaction counts. The [CoinGecko client](backend/src/market/coingecko.client.ts) caches responses and shares identical requests in flight. |
+| What would I receive? | [Smart Swap](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/screens/TradePreviewSheet.kt) compares indicative quotes at 10, 50, 100 and 500 USDC. If Jupiter has no route, the app withholds the receive estimate. It requests an individual quote before opening the wallet. |
+| What am I signing? | [Seeker Connect and Mobile Wallet Adapter](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/WalletAuthenticator.kt) request a sign-in message. The [backend](backend/src/auth/wallet.ts) verifies the challenge. A Solana Mainnet swap requires a separate wallet approval. |
+| How do new designs reach the phone? | The [registry](backend/src/visualizations/dynamic-rives.json) declares sizes, motion, minimum app version and asset hash. [Android](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/rive/DynamicRive.kt) binds the data and [verifies the downloaded animation](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/RiveAssets.kt). Compatible designs can ship through the backend and Cloudflare R2. |
+
+## Signed Android release
 
 | Field | Value |
 | --- | --- |
-| Application ID | `com.plotrelay.guido` |
-| Release | `0.1.1` (version code `2`) |
-| Minimum Android version | Android 8.0 (API 26) |
-| APK SHA-256 | `cdf5122a59d742991292a5180d65b77afe45b6d158b85a34df55d9c03573dcd9` |
+| Package | `com.plotrelay.guido` |
+| Release | **0.1.3** · version code **4** |
+| Minimum version | Android 8.0 · API 26 |
+| APK SHA-256 | `dadcf704a26aa25ba00dd7be3cd36d0fc7f89d11b4511325afba11f8ce675e04` |
 
-For USB installation, run this from the repository root with Android platform tools installed.
+Download the [APK](releases/PlotRelay-0.1.3-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
 
 ```sh
-adb install -r releases/PlotRelay-0.1.1-release.apk
+shasum -a 256 releases/PlotRelay-0.1.3-release.apk
+adb install -r releases/PlotRelay-0.1.3-release.apk
 ```
 
-## Repository layout
+## Build and verify
 
-- `plotrelay-native/` contains the native Android app.
-- `backend/` contains the NestJS API, PostgreSQL integration and visualization catalog.
-
-## Run from source
+The signed APK uses the hosted API. The public source tree includes preview images and implementation code. Editable artwork, standalone Rive binaries, local credentials and signing material are excluded. Some animations and rendering tests require private assets. The APK includes the login and buy-preview animations.
 
 ### Backend
 
-Requires Node.js 20+, pnpm and a running PostgreSQL database.
+Use Node.js 20+, pnpm and PostgreSQL. Set `DATABASE_URL` and `COINGECKO_API_KEY` in the local environment before starting the service. See [environment settings](backend/.env.example).
 
 ```sh
 cd backend
 cp .env.example .env
-# Set DATABASE_URL and COINGECKO_API_KEY in .env.
-pnpm install
+pnpm install --frozen-lockfile
 pnpm run build
+node --test test/dynamic-rives.test.cjs test/market-heartbeat.test.cjs test/trade-radar.test.cjs test/jupiter-refresh.test.cjs test/trade-comparison.test.cjs
 pnpm run start
 ```
 
-The API listens at `http://localhost:3000/api` by default.
-
 ### Android
 
-Requires JDK 17 and the Android SDK.
+Use JDK 17 and Android SDK 36. The project targets the hosted API by default. For a local backend on the emulator, append `-PapiUrl=http://10.0.2.2:3000/api`. Configure your own asset origin and client access for remote animations. See the [Android guide](plotrelay-native/README.md).
 
 ```sh
 cd plotrelay-native
 ./gradlew :app:assembleDebug
 ```
 
-You can also open `plotrelay-native/` in Android Studio and run the `app` module. The default API URL, `http://10.0.2.2:3000/api`, points to the host machine from the Android emulator. For a USB-connected device, run `adb reverse tcp:3000 tcp:3000` and build with `-PapiUrl=http://127.0.0.1:3000/api`. You can also set `-PapiUrl` to your hosted API URL.
+### Further reading
+
+[Dynamic catalog](docs/dynamic-rives.md) · [Quote refresh and caching](backend/SWAP-REFRESH.md) · [Swap details](docs/smart-swap.md) · [Seeker tests](plotrelay-native/app/src/androidTest/java/com/example/plotrelay/SeekerScenesTest.kt)

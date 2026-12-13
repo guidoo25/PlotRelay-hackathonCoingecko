@@ -26,7 +26,6 @@ class EditorActionsTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 bloc = PanelBloc(activity.application)
-                bloc.repository.preview = true
                 bloc.dispatch(PanelEvent.Draft(PanelRepository.starter(), "Mosaic actions"))
                 bloc.dispatch(PanelEvent.Navigate("editor"))
                 activity.setContent {

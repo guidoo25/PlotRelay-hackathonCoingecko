@@ -72,6 +72,7 @@ export class VisualizationsService implements OnModuleInit {
   private serialize(v: Visualization) {
     return {
       id: v.id,
+      sortOrder: v.sortOrder,
       label: v.label,
       labelEn: v.labelEn,
       engine: v.engine,

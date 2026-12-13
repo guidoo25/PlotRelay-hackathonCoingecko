@@ -1,6 +1,7 @@
+import { dynamicCatalog } from './visualizations/dynamic-rives';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, Headers } from '@nestjs/common';
 import { mosaicTemplates, presets } from './styles';
 import { VisualizationsService } from './visualizations/visualizations.service';
 
@@ -9,8 +10,10 @@ export class CatalogController {
   constructor(private readonly visualizationsService: VisualizationsService) {}
 
   @Get('visualizations')
-  visualizations() {
-    return this.visualizationsService.listCatalog();
+  async visualizations(@Query('rive') version?: string, @Headers('x-plotrelay-build') build?: string) {
+    const catalog = await this.visualizationsService.listCatalog();
+    if (version !== '1') return catalog;
+    return [...catalog, ...dynamicCatalog(Number(build ?? 0))].sort((a,b) => a.sortOrder - b.sortOrder);
   }
 
   @Get('chart-effects') effects() {

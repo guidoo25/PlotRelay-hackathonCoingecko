@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Module, Post, UseGuards } from '@nestjs/common';
+import { PassModule, CatalogPass } from '../premium/pass';
+import { BadRequestException, Body, Controller, Headers, Module, Post, UseGuards } from '@nestjs/common';
 import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
@@ -19,14 +20,17 @@ class GenerateMosaicDto {
 @UseGuards(MarketAuthGuard)
 @Controller('ai')
 class AiController {
-  constructor(private readonly aiMosaic: AiMosaicService) {}
+  constructor(private readonly aiMosaic: AiMosaicService, private readonly pass: CatalogPass) {}
 
   @Post('mosaic')
-  generate(@Body() body: GenerateMosaicDto) {
+  async generate(@Body() body: GenerateMosaicDto, @Headers('x-plotrelay-build') build?: string, @Headers('authorization') auth?: string) {
     if ((body.preset === 'pnl' || body.preset === 'staking') && !body.wallet) {
       throw new BadRequestException('This preset requires a wallet');
     }
+    const access = await this.pass.status(auth);
     return this.aiMosaic.generateMosaic({
+      locked: new Set(access.owned ? [] : access.premiumIds),
+      build: Number(build ?? 0),
       wallet: body.wallet,
       preset: body.preset,
       periodDays: body.periodDays,
@@ -37,7 +41,7 @@ class AiController {
 }
 
 @Module({
-  imports: [AuthModule, MarketModule, TypeOrmModule.forFeature([Visualization])],
+  imports: [PassModule, AuthModule, MarketModule, TypeOrmModule.forFeature([Visualization])],
   controllers: [AiController],
   providers: [VisualizationsService, AiMosaicService],
 })

@@ -78,6 +78,10 @@ internal object WidgetVisualizations {
                 CONTRACT_PASSPORT_BOARD -> 0xFF272F39.toInt()
                 CONTRACT_PRINTER -> 0xFFF1E3C8.toInt()
                 HOT_POOLS_GRILL -> 0xFFF4EFE6.toInt()
+                SEEKER_CONCH -> 0xFF073961.toInt()
+                SEEKER_LIGHTHOUSE -> 0xFF17416B.toInt()
+                SEEKER_REACTOR -> 0xFF225662.toInt()
+                SEEKER_OBSERVATORY -> 0xFF292550.toInt()
                 BUY_RADAR_SONAR -> 0xFF163033.toInt()
                 HOT_POOLS_POKER -> 0xFF4D2E23.toInt()
                 PNL_SMOKE_TABLE, PNL_SMOKE_TABLE_WEEKLY -> 0xFF232931.toInt()
@@ -99,6 +103,7 @@ internal object WidgetVisualizations {
                 "order-flow-grid-v1", "mirror-aquarium-v1" -> 0xFFFFFFFF.toInt()
                 else -> 0xFF151124.toInt()
             }
+        if (id.isDynamicRive() && walletFrame != null) paint.color = walletFrame.getPixel(0, 0)
         if (id.usesMosaicRiveLayout()) canvas.drawRect(bounds, paint)
         else canvas.drawRoundRect(bounds, 18f, 18f, paint)
         val checkpoint = canvas.save()
@@ -109,7 +114,8 @@ internal object WidgetVisualizations {
             val scale = min(sx, sy)
             val width = walletFrame.width * scale / 2
             val height = walletFrame.height * scale / 2
-            val fittedBounds = if (layout?.canFill(id, bounds.width(), bounds.height()) == true) bounds else
+            val fittedBounds = if (layout?.canFill(id, bounds.width(), bounds.height()) == true &&
+                (!id.isDynamicRive() || sx / sy in 0.94f..1.06f)) bounds else
                 RectF(bounds.centerX() - width, bounds.centerY() - height,
                     bounds.centerX() + width, bounds.centerY() + height)
             canvas.drawBitmap(walletFrame, null, fittedBounds, paint)

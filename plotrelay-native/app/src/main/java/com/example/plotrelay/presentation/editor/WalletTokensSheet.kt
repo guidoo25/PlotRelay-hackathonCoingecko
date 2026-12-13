@@ -29,8 +29,9 @@ internal fun WalletTokensSheet(
     onDismiss: () -> Unit,
     onSave: (JSONArray?) -> Unit,
 ) {
+    val limit = if (chart.optString("visualization").isDynamicRive()) 6 else 12
     val initial = remember(chart) {
-        chart.optJSONArray("customTokens")?.objects().orEmpty()
+        chart.optJSONArray("customTokens")?.objects().orEmpty().take(limit)
     }
     var customMode by remember { mutableStateOf(initial.isNotEmpty()) }
     var selected by remember { mutableStateOf(initial) }
@@ -135,7 +136,7 @@ internal fun WalletTokensSheet(
                         val alreadyAdded = selected.any { it.optString("mint") == mint }
                         Surface(
                             onClick = {
-                                if (!alreadyAdded && mint.isNotBlank()) {
+                                if (!alreadyAdded && selected.size < limit && mint.isNotBlank()) {
                                     selected = selected + JSONObject()
                                         .put("symbol", sym)
                                         .put("mint", mint)
@@ -166,7 +167,7 @@ internal fun WalletTokensSheet(
                                     }
                                 }
                                 Text(
-                                    if (alreadyAdded) "Agregado" else "+ Seleccionar",
+                                    if (alreadyAdded) "Agregado" else if (selected.size >= limit) "Máx. $limit" else "+ Seleccionar",
                                     fontSize = 12.sp,
                                     color = if (alreadyAdded) Color.Gray else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium,
@@ -195,7 +196,9 @@ internal fun WalletTokensSheet(
                     val attrs = pool.optJSONObject("attributes") ?: JSONObject()
                     val name = attrs.optString("name").ifBlank { pool.optString("id") }
                     val symbol = name.substringBefore("/").trim().ifBlank { name }
-                    val address = attrs.optString("address").ifBlank { pool.optString("id") }
+                    val address = pool.optJSONObject("relationships")?.optJSONObject("base_token")
+                        ?.optJSONObject("data")?.optString("id")?.removePrefix("solana_").orEmpty()
+                    if (!isValidSolanaAddress(address)) return@forEach
                     val imageUrl = attrs.optString("image_url")
                         .ifBlank { attrs.optString("base_token_image_url") }
                     val alreadyAdded = selected.any {
@@ -204,7 +207,7 @@ internal fun WalletTokensSheet(
                     }
                     Surface(
                         onClick = {
-                            if (!alreadyAdded) {
+                            if (!alreadyAdded && selected.size < limit) {
                                 selected = selected + JSONObject()
                                     .put("symbol", symbol)
                                     .put("mint", address)
@@ -225,7 +228,7 @@ internal fun WalletTokensSheet(
                                 Text(name, fontSize = 12.sp, color = Color.Gray)
                             }
                             Text(
-                                if (alreadyAdded) "Agregado" else "+ Agregar",
+                                if (alreadyAdded) "Agregado" else if (selected.size >= limit) "Máx. $limit" else "+ Agregar",
                                 fontSize = 12.sp,
                                 color = if (alreadyAdded) Color.Gray else MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,
@@ -234,7 +237,7 @@ internal fun WalletTokensSheet(
                     }
                 }
                 if (selected.isNotEmpty()) {
-                    Text("Seleccionados (${selected.size})", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Seleccionados (${selected.size}/$limit)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     selected.forEachIndexed { index, item ->
                         val sym = item.optString("symbol")
                         Row(

@@ -31,7 +31,10 @@ class PanelRepository(private val context: Context) {
     var token: String?
         get() = prefs.getString("token", null)
         set(value) {
-            prefs.edit().putString("token", value).apply()
+            if (token != value) {
+                prefs.edit().putString("token", value).apply()
+                CatalogPermissions.clear(context)
+            }
         }
 
     var isGuest: Boolean
@@ -80,6 +83,7 @@ class PanelRepository(private val context: Context) {
             .remove("demo_wallet")
             .remove("device_secret")
             .apply()
+        CatalogPermissions.clear(context)
         walletData.clear()
     }
 
@@ -117,11 +121,15 @@ class PanelRepository(private val context: Context) {
     suspend fun request(path: String, method: String = "GET", body: JSONObject? = null): Any? =
         executeRequest(path, method, body, allowGuestRetry = true)
 
+    internal suspend fun quoteJson(path: String, mode: String) =
+        executeRequest(path, "GET", null, true, mode) as JSONObject
+
     private suspend fun executeRequest(
         path: String,
         method: String,
         body: JSONObject?,
         allowGuestRetry: Boolean,
+        quoteMode: String? = null,
     ): Any? {
         if (path.startsWith("market/") && token.isNullOrBlank()) {
             ensureGuestSession(forceRefresh = false)
@@ -132,6 +140,13 @@ class PanelRepository(private val context: Context) {
                 val connection = URL("$base/$path").openConnection() as HttpURLConnection
                 try {
                     connection.requestMethod = method
+                    if (quoteMode != null) {
+                        connection.useCaches = false
+                        connection.setRequestProperty("X-PlotRelay-Quote", quoteMode)
+                    }
+                    if (path.startsWith("visualizations?") || path.startsWith("market/rive-v1/") || path == "ai/mosaic") {
+                        connection.setRequestProperty("X-PlotRelay-Build", BuildConfig.VERSION_CODE.toString())
+                    }
                     connection.connectTimeout = 12000
                     connection.readTimeout = 15000
                     token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
@@ -150,6 +165,7 @@ class PanelRepository(private val context: Context) {
                             ?.bufferedReader()
                             ?.use { it.readText() }
                             .orEmpty()
+                    if (quoteMode != null && (code == 422 || code == 429)) throw QuoteDelay(code)
                     check(code in 200..299) { Intl.text(context, R.string.api_error, code) }
                     when {
                         text.startsWith("[") -> JSONArray(text)
@@ -162,7 +178,7 @@ class PanelRepository(private val context: Context) {
             }
         if (shouldRetryGuest) {
             ensureGuestSession(forceRefresh = true)
-            return executeRequest(path, method, body, allowGuestRetry = false)
+            return executeRequest(path, method, body, allowGuestRetry = false, quoteMode = quoteMode)
         }
         return if (parsed === Unit) null else parsed
     }
@@ -198,10 +214,16 @@ class PanelRepository(private val context: Context) {
     suspend fun catalog(kind: String): List<JSONObject> =
         withContext(Dispatchers.IO) {
             val bundled = runCatching { bundledCatalog(kind) }.getOrDefault(emptyList())
-            val remote = runCatching { rows(kind) }.getOrNull() ?: return@withContext bundled
+            val remote = runCatching { rows(if (kind == "visualizations") "visualizations?rive=1" else kind) }.getOrNull()
+                ?: return@withContext bundled
             if (kind != "visualizations" || bundled.isEmpty()) return@withContext remote
-            val seen = remote.mapTo(HashSet()) { it.optString("id") }
-            remote + bundled.filter { it.optString("id") !in seen }
+            val compatible = remote.filter { row ->
+                val id = row.optString("id")
+                !id.isDynamicRive() || (row.optString("engine") == "rive-dynamic-v1" &&
+                    row.optInt("minVersionCode", 1) <= BuildConfig.VERSION_CODE && validDynamicId(id))
+            }
+            val seen = compatible.mapTo(HashSet()) { it.optString("id") }
+            compatible + bundled.filter { it.optString("id") !in seen }
         }
 
     private fun bundledCatalog(kind: String): List<JSONObject> =
@@ -223,8 +245,9 @@ class PanelRepository(private val context: Context) {
             }
             val candles = mutableMapOf<String, List<DoubleArray>>()
             val comparisons = mutableMapOf<String, JSONObject>()
-            val tokenMints = charts.mapNotNull { it.optString("tokenMint").takeIf(String::isNotEmpty) }.toSet()
-            val pools = charts.filter { it.optString("tokenMint").isEmpty() }
+            val priceCharts = charts.filterNot { it.optString("visualization").isDynamicRive() }
+            val tokenMints = priceCharts.mapNotNull { it.optString("tokenMint").takeIf(String::isNotEmpty) }.toSet()
+            val pools = priceCharts.filter { it.optString("tokenMint").isEmpty() }
                 .map { it.optString("pool") }.distinct()
             for (mint in tokenMints) {
                 try {

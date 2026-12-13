@@ -123,7 +123,11 @@ internal fun Board(
                                             else Modifier
                                     )
                     ) {
-                        if (visualization in marketGridScenes) {
+                        if (CatalogPermissions.current.locked(visualization) && visualization.availableOnDevice()) {
+                            Box(Modifier.fillMaxSize().background(Color(0xFFF4F0FC)), contentAlignment = Alignment.Center) {
+                                Text("PlotRelay Premium", color = Color(0xFF493477))
+                            }
+                        } else if (visualization in marketGridScenes) {
                             MarketGridPanel(slot.chart, repository, visible, slot.placement)
                         } else if (visualization == "balance-v1") {
                             BalancePanel(
@@ -154,7 +158,7 @@ internal fun Board(
                                     slot.chart.optJSONArray("customTokens")?.objects().orEmpty(),
                                     slot.placement,
                             )
-                        } else if (visualization in extendedRiveScenes) {
+                        } else if (visualization in extendedRiveScenes || visualization.isDynamicRive()) {
                             ExtendedRivePanel(
                                     visualization,
                                     slot.chart,

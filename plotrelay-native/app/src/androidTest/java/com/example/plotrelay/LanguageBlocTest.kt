@@ -62,7 +62,7 @@ class LanguageBlocTest {
     fun chartsAndIntlUseTheSelectedLocale() = runBlocking {
         withRestoredLanguage {
             val bloc = LanguageBloc(application)
-            val repository = PanelRepository(application).apply { preview = true }
+            val repository = PanelRepository(application)
             bloc.dispatch(LanguageEvent.Select(AppLanguage.English))
             val english =
                 runBlocking { repository.render(PanelRepository.starter(), single = true) }!!

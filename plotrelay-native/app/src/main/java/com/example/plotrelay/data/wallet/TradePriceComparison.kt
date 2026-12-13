@@ -26,9 +26,12 @@ internal data class TradePriceComparison(val reference: BigDecimal, val poolPric
         }
 }
 
-internal suspend fun PanelRepository.tradePriceComparison(mint: String): TradePriceComparison? {
+internal data class TradeMarket(val comparison: TradePriceComparison?, val change24h: Double?, val reference: BigDecimal?)
+
+internal suspend fun PanelRepository.tradePriceComparison(mint: String): TradeMarket {
     val data = json("market/tokens/${PanelRepository.encode(mint)}/price-comparison")
     val reference = data.optString("referencePriceUsd").toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
     val spot = data.optString("poolPriceUsd").toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
-    return if (reference != null && spot != null) TradePriceComparison(reference, spot) else null
+    val comparison = if (reference != null && spot != null) TradePriceComparison(reference, spot) else null
+    return TradeMarket(comparison, data.optDouble("change24hPct").takeIf { it.isFinite() && it >= -100 }, reference)
 }

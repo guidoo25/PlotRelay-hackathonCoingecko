@@ -43,6 +43,9 @@ class AgentChatBloc(application: Application) : AndroidViewModel(application) {
                 if (preset == MosaicPreset.PNL && periodDays != null) body.put("periodDays", periodDays)
                 if (!wallet.isNullOrBlank()) body.put("wallet", wallet)
                 val draft = repository.request("ai/mosaic", "POST", body) as JSONObject
+                if (preset == MosaicPreset.AUTO || preset == MosaicPreset.NEWS) {
+                    adaptGeneratedMosaic(draft) { id -> RiveAssets.load(getApplication(), id) != null }
+                }
                 mutable.update { it.copy(busy = false, messages = it.messages + ChatMessage(draft = draft)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
