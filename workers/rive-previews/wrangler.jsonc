@@ -1,9 +1,0 @@
-{
-  "name": "plotrelay-rive-previews",
-  "main": "index.js",
-  "compatibility_date": "2026-12-08",
-  "workers_dev": false,
-  "preview_urls": false,
-  "routes": [{ "pattern": "rives.593ec.net/previews/*", "zone_name": "593ec.net" }],
-  "r2_buckets": [{ "binding": "RIVES_BUCKET", "bucket_name": "hackhatonlongtail" }]
-}

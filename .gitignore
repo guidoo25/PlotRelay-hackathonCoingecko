@@ -10,24 +10,9 @@ AGENTS.md
 firebase-adminsdk.json
 /landing
 
-# Keep the Rive access gate in source control, excluding Wrangler state.
-!/workers/
-/workers/*
-!/workers/rives-proxy/
-/workers/rives-proxy/*
-!/workers/rives-proxy/wrangler.jsonc
-!/workers/rives-proxy/src/
-/workers/rives-proxy/src/*
-!/workers/rives-proxy/src/index.ts
-
-# Ignore local Rive/R2 scripts
+# Ignore Cloudflare Workers and local Rive/R2 scripts
+/workers/
 /scripts/
-
-# Keep read-only thumbnail endpoint
-!/workers/rive-previews/
-/workers/rive-previews/*
-!/workers/rive-previews/wrangler.jsonc
-!/workers/rive-previews/index.js
 
 # Keep editable art, runtime binaries and exports on the development machine.
 /design/
