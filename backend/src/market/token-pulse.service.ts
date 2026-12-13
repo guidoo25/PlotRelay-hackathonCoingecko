@@ -26,6 +26,7 @@ type TokenResponse = {
     type: string;
     attributes?: {
       address?: string;
+      pool_created_at?: string;
       reserve_in_usd?: string;
       base_token_price_usd?: string;
       quote_token_price_usd?: string;
@@ -72,7 +73,8 @@ type TradeItem = {
 function latestTrade(
   res: { data?: TradeItem[] } | null | undefined,
   mint?: string,
-): { timestamp: number | null; priceUsd: number | null } {
+): { timestamp: number | null; priceUsd: number | null; hasEmptyTrades: boolean } {
+  const hasEmptyTrades = Array.isArray(res?.data) && res.data.length === 0;
   const rows = Array.isArray(res?.data) ? res.data : [];
   let bestTs: number | null = null;
   let bestPrice: number | null = null;
@@ -90,7 +92,7 @@ function latestTrade(
       }
     }
   }
-  return { timestamp: bestTs, priceUsd: bestPrice };
+  return { timestamp: bestTs, priceUsd: bestPrice, hasEmptyTrades };
 }
 
 function tradeAge(timestamp: unknown, now: number) {
@@ -107,6 +109,18 @@ function tradePrice(raw: unknown) {
   return !price ? '—' : '$' + (price < 0.000001 ? price.toExponential(2) :
     price.toLocaleString('en-US', price < 1 ? { maximumSignificantDigits: 4 } :
       { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+}
+
+function isFreshZeroSwapPool(pool: NonNullable<TokenResponse['included']>[number]['attributes'] | undefined, nowMs = Date.now()): boolean {
+  if (!pool) return false;
+  const h24 = pool.transactions?.h24;
+  const txCount = (nonnegative(h24?.buys) ?? 0) + (nonnegative(h24?.sells) ?? 0);
+  if (txCount > 0) return false;
+  if (!pool.pool_created_at) return true;
+  const createdMs = Date.parse(pool.pool_created_at);
+  if (!Number.isFinite(createdMs)) return true;
+  const ageHours = (nowMs - createdMs) / 3_600_000;
+  return ageHours >= 0 && ageHours <= 24;
 }
 
 const defaultRadar = [
@@ -206,11 +220,22 @@ export class TokenPulse {
       const key = item.attributes?.address ?? item.id?.replace(/^solana_/, '');
       if (key && item.attributes) tokens.set(key, item.attributes);
     }
-    const tradeByMint = new Map<string, { timestamp: number | null; priceUsd: number | null }>();
+    const tradeByMint = new Map<string, { timestamp: number | null; priceUsd: number | null; isNewPool: boolean; isStaleEmpty: boolean }>();
     await Promise.all(slots.map(async mint => {
       if (tradeTimestamp(tokens.get(mint)?.last_trade_timestamp) !== null) return;
       const res = await this.market.get('networks/solana/tokens/' + mint + '/trades').catch(() => null);
-      tradeByMint.set(mint, latestTrade(res, mint));
+      const parsed = latestTrade(res, mint);
+      let isNewPool = false;
+      let isStaleEmpty = false;
+      if (parsed.timestamp === null && parsed.hasEmptyTrades) {
+        const tok = await this.market.get('networks/solana/tokens/' + mint, { include: 'top_pools' }).catch(() => null) as TokenResponse | null;
+        const topPool = tok ? (rankedPools(tok, mint)[0]?.pool ?? tok.included?.find(p => p.type === 'pool')) : undefined;
+        if (topPool) {
+          isNewPool = isFreshZeroSwapPool(topPool.attributes);
+          if (!isNewPool) isStaleEmpty = true;
+        }
+      }
+      tradeByMint.set(mint, { timestamp: parsed.timestamp, priceUsd: parsed.priceUsd, isNewPool, isStaleEmpty });
     }));
     const now = Math.floor(Date.now() / 1000);
     const numbers: Record<string, number> = {};
@@ -221,11 +246,13 @@ export class TokenPulse {
       const fallbackTrade = mint ? tradeByMint.get(mint) : undefined;
       const prefix = 'slot' + (i + 1);
       const { ageText, beatState } = tradeAge(data?.last_trade_timestamp ?? fallbackTrade?.timestamp, now);
+      const isNew = beatState === 5 && fallbackTrade?.isNewPool === true;
+      const isStale = beatState === 5 && fallbackTrade?.isStaleEmpty === true;
       strings[prefix + 'Symbol'] = (data?.symbol?.trim() || (mint ? walletSymbols.get(mint) : undefined) || '').slice(0, 12) ||
         (mint ? mint.slice(0, 4) + '…' + mint.slice(-4) : '—');
       strings[prefix + 'Price'] = tradePrice(data?.price_usd ?? fallbackTrade?.priceUsd);
-      strings[prefix + 'Age'] = ageText;
-      numbers[prefix + 'State'] = beatState;
+      strings[prefix + 'Age'] = isNew ? 'NEW' : isStale ? '24h+' : ageText;
+      numbers[prefix + 'State'] = isNew ? 6 : isStale ? 4 : beatState;
     }
     return { strings, numbers };
   }
@@ -244,19 +271,30 @@ export class TokenPulse {
     const attrs = token?.data?.attributes;
     const top = token && address ? rankedPools(token, address)[0] : null;
     let lastTradeTs = tradeTimestamp(attrs?.last_trade_timestamp);
+    let emptyTrades = false;
     if (lastTradeTs === null && address) {
       const tokenTrades = await this.market.get('networks/solana/tokens/' + address + '/trades').catch(() => null);
-      lastTradeTs = latestTrade(tokenTrades).timestamp;
+      const parsed = latestTrade(tokenTrades);
+      lastTradeTs = parsed.timestamp;
+      emptyTrades = parsed.hasEmptyTrades;
     }
     if (lastTradeTs === null) {
       const poolAddr = pool ?? top?.pool.attributes?.address;
       if (poolAddr) {
         const poolTrades = await this.market.get('networks/solana/pools/' + poolAddr + '/trades').catch(() => null);
-        lastTradeTs = latestTrade(poolTrades).timestamp;
+        const parsed = latestTrade(poolTrades);
+        lastTradeTs = parsed.timestamp;
+        if (parsed.hasEmptyTrades) emptyTrades = true;
       }
     }
     const now = Math.floor(Date.now() / 1000);
-    const { beatState, ageText, age } = tradeAge(lastTradeTs, now);
+    const parsedAge = tradeAge(lastTradeTs, now);
+    const hasPool = Boolean(top) || Boolean(pool);
+    const isNewPool = parsedAge.beatState === 5 && emptyTrades && hasPool && (top ? isFreshZeroSwapPool(top.pool.attributes) : true);
+    const isStaleEmpty = parsedAge.beatState === 5 && emptyTrades && hasPool && !isNewPool;
+    const beatState = isNewPool ? 6 : isStaleEmpty ? 4 : parsedAge.beatState;
+    const ageText = isNewPool ? 'NEW' : isStaleEmpty ? '24h+' : parsedAge.ageText;
+    const age = parsedAge.age;
     const volume = nonnegative(top?.pool.attributes?.volume_usd?.h24);
     const trades = top?.pool.attributes?.transactions?.h24;
     const count = (value?: number) => nonnegative(value)?.toLocaleString('en-US') ?? '—';
@@ -265,7 +303,7 @@ export class TokenPulse {
         symbol: attrs?.symbol?.trim().slice(0, 14) || (address ? address.slice(0, 4) + '…' + address.slice(-4) : '—'),
         asOf: clock.format(now * 1000) + ' UTC',
         clockText: age === null ? '—' : clock.format((now - age) * 1000),
-        ageText, statusText: ['LIVE', 'ACTIVE', 'SLOW', 'QUIET', 'STALE', 'NO DATA'][beatState],
+        ageText, statusText: ['LIVE', 'ACTIVE', 'SLOW', 'QUIET', 'STALE', 'NO DATA', 'NEW'][beatState],
         priceText: tradePrice(attrs?.price_usd),
         volumeText: volume === null ? '—' : usd.format(volume),
         buysText: count(top?.isBase ? trades?.buys : trades?.sells),
@@ -314,11 +352,13 @@ export class TokenPulse {
       return { items: [] };
     const result = await this.market.get('networks/solana/tokens/multi/' + ids.join(','));
     const rows = Array.isArray(result?.data) ? result.data : [];
-    return { items: ids.map(mint => {
+    return {
+      items: ids.map(mint => {
         const attrs = rows.find((row: any) => row?.attributes?.address === mint)?.attributes;
         const price = nonnegative(attrs?.price_usd);
         return { mint, symbol: attrs?.symbol ?? null, priceUsd: price && price > 0 ? price : null };
-      }) };
+      })
+    };
   }
 
   async priceComparison(address: string) {

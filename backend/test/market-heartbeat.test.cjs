@@ -32,6 +32,14 @@ test('Heartbeat frame uses token timestamp or trades block_timestamp, missing/fu
   const fromTrades = await dynamicFrame(id,{mint:'abc',tokenPulse});
   assert.equal(fromTrades.bindings.numbers.beatState,0);
   assert.equal(fromTrades.bindings.strings.ageText,'45s');
+  const freshPulse = new TokenPulse({get: async (path) => {
+    if (path.endsWith('/trades')) return {data:[]};
+    return {data:{attributes:{symbol:'NEWP',price_usd:'0.002'}},included:[{type:'pool',relationships:{base_token:{data:{id:'solana_newp'}}},attributes:{address:'pool1',reserve_in_usd:'1000'}}]};
+  }});
+  const freshFrame = await dynamicFrame(id,{mint:'newp',tokenPulse:freshPulse});
+  assert.equal(freshFrame.bindings.numbers.beatState,6);
+  assert.equal(freshFrame.bindings.strings.ageText,'NEW');
+  assert.equal(freshFrame.bindings.strings.statusText,'NEW');
 });
 
 test('pool base resolves mint, highest reserve reverses quote-side counts',async () => {

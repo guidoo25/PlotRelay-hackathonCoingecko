@@ -2,7 +2,7 @@
 
 **Which token moved your wallet today? And when did it last trade?** PlotRelay turns Solana wallet balances, pool activity and market prices into a panel you can pin to your Android home screen.
 
-[**Download the signed APK · v0.1.4**](releases/PlotRelay-0.1.4-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
+[**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
 
 **Superteam × CoinGecko Long Tail Hackathon** · Solana Mobile · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
@@ -80,15 +80,15 @@ A flat price can hide very different trading histories. PlotRelay reports elapse
 | Field | Value |
 | --- | --- |
 | Package | `com.plotrelay.guido` |
-| Release | **0.1.4** · version code **6** |
+| Release | **0.1.5** · version code **7** |
 | Minimum version | Android 8.0 · API 26 |
-| APK SHA-256 | `ddf009360dad3720654e1bac1a9f845030b47ad9f29b054acb9fc2b84d2b1171` |
+| APK SHA-256 | `db47f8f9df40c081c1448cc9d10632c9ac136d07709b6ffa2b2c2750271fd659` |
 
-Download the [APK](releases/PlotRelay-0.1.4-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
+Download the [APK](releases/PlotRelay-0.1.5-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
 
 ```sh
-shasum -a 256 releases/PlotRelay-0.1.4-release.apk
-adb install -r releases/PlotRelay-0.1.4-release.apk
+shasum -a 256 releases/PlotRelay-0.1.5-release.apk
+adb install -r releases/PlotRelay-0.1.5-release.apk
 ```
 
 ## Build and verify

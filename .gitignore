@@ -35,7 +35,7 @@ rive.yml
 *.apks
 *.idsig
 /releases/*
-!/releases/PlotRelay-0.1.4-release.apk
+!/releases/PlotRelay-0.1.5-release.apk
 
 # Local Android credentials and signing material
 *.jks

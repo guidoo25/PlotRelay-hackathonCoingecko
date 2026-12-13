@@ -37,8 +37,8 @@ android {
         applicationId = "com.plotrelay.guido"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.1.4"
+        versionCode = 7
+        versionName = "0.1.5"
         buildConfigField("String", "RIVE_ASSETS_BASE_URL", "\"$riveAssetsBaseUrl\"")
         buildConfigField("String", "RIVE_ASSETS_CLIENT_TOKEN", "\"$riveAssetsClientToken\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.multimult)
     implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
     implementation("com.google.firebase:firebase-messaging")
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation("androidx.test:runner:1.6.2")
     debugImplementation(libs.androidx.compose.ui.tooling)

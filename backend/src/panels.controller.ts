@@ -50,7 +50,7 @@ export class PanelsController {
   @Post('dashboards/:id/remix')
   async remix(@Param('id', ParseUUIDPipe) id: string, @Headers('authorization') auth?: string) {
     const identity = await this.auth.owner(auth);
-    const { title, spec } = await this.panels.read(id);
+    const { title, spec } = await this.panels.read(id, identity);
     return this.panels.create({ title, spec }, identity, id);
   }
 }

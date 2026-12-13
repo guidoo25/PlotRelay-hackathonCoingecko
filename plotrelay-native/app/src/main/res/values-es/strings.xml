@@ -112,6 +112,7 @@
     <string name="language">"Idioma"</string>
     <string name="select_language">"Cambiar idioma"</string>
     <string name="request_failed">"No se pudo completar la solicitud."</string>
+    <string name="wallet_invalid_signature">La wallet devolvió un formato de firma inesperado. Actualiza tu wallet o prueba con otra compatible.</string>
     <string name="wallet_missing">"Instala una wallet Solana compatible para conectarte."</string>
     <string name="write_comment">"Escribe un comentario."</string>
     <string name="add_title">"Añade un título al panel."</string>

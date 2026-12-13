@@ -7,6 +7,8 @@ import com.funkatronics.encoders.Base58
 import com.solanamobile.seekerconnect.DappIdentity
 import com.solanamobile.seekerconnect.SeekerConnect
 import com.solanamobile.seekerconnect.SeekerConnectConfig
+import com.solanamobile.seekerconnect.SeekerConnectPresenter
+import com.solanamobile.seekerconnect.SeekerConnectException
 import com.solanamobile.seekerconnect.WalletAvailability
 import com.solanamobile.seekerconnect.android.MwaSeekerLink
 import com.solanamobile.seekerconnect.compose.SeekerConnectDialogState
@@ -16,14 +18,22 @@ internal class WalletAuthenticator(application: Application) {
     val dialogs = SeekerConnectDialogState()
     private val wallet = SeekerConnect(
         SeekerConnectConfig(
-            identity = DappIdentity("PlotRelay", "https://plotrelay.app", "favicon.ico"),
+            identity = DappIdentity("PlotRelay", "https://plotrelay.593ec.net", "media/plotrelay.png"),
             chain = "solana:mainnet",
         ),
         MwaSeekerLink(application),
-        presenter = dialogs,
+        // The SDK dialog copy always names Seeker Wallet, including on Phantom.
+        presenter = object : SeekerConnectPresenter {
+            override fun interactionStarted(cancel: () -> Unit): () -> Unit =
+                if (hasCertifiedWallet) dialogs.interactionStarted(cancel) else ({})
+
+            override fun interactionFailed(error: SeekerConnectException) {
+                if (hasCertifiedWallet) dialogs.interactionFailed(error)
+            }
+        },
     )
 
-    val hasCertifiedWallet get() = wallet.walletAvailability() == WalletAvailability.CERTIFIED
+    val hasCertifiedWallet: Boolean get() = wallet.walletAvailability() == WalletAvailability.CERTIFIED
 
     suspend fun disconnect() = wallet.disconnect()
 
@@ -41,10 +51,9 @@ internal class WalletAuthenticator(application: Application) {
                 JSONObject().put("wallet", address),
             ) as JSONObject
             val message = challenge.getString("message").encodeToByteArray()
-            val signed = signMessages(listOf(address), listOf(message)).single()
-            // MWA returns the original message followed by one Ed25519 signature.
-            require(signed.size == message.size + 64 && signed.copyOf(message.size).contentEquals(message))
-            val signature = signed.copyOfRange(message.size, signed.size)
+            val signed = signMessages(listOf(address), listOf(message)).singleOrNull()
+            val signature = signed?.let { walletLoginSignature(message, it) }
+                ?: error(Intl.text(host, R.string.wallet_invalid_signature))
             JSONObject()
                 .put("challengeId", challenge.getString("challengeId"))
                 .put("signature", Base64.encodeToString(signature, Base64.NO_WRAP))

@@ -40,7 +40,7 @@ const providers: Record<string, (context: Context) => Promise<Bindings>> = {
   async 'duck-desk'(context) {
     const { strings, numbers } = await providers['trade-radar'](context);
     // Bind one fill per label, avoiding six animation layers for static status colors.
-    const palette = [0xff83ecb1, 0xff85e3db, 0xffffdb75, 0xffffa76d, 0xffff8492, 0xffced2e1];
+    const palette = [0xff83ecb1, 0xff85e3db, 0xffffdb75, 0xffffa76d, 0xffff8492, 0xffced2e1, 0xffcf9bff];
     const colors: Record<string, number> = {};
     for (let i = 1; i <= 6; i++) {
       colors['slot'+i+'Tint'] = palette[numbers?.['slot'+i+'State'] ?? 5] ?? palette[5];

@@ -40,6 +40,14 @@ test('wallet picks top six; missing data clears all preview values',async()=>{
   assert.equal(missing.strings.slot1Price,'—');
   assert.equal(missing.strings.slot2Symbol,'—');
   assert.deepEqual(Object.values(missing.numbers),[5,5,5,5,5,5]);
+  const freshPool=await new TokenPulse({get:async (path,args)=>{
+    if(path.startsWith('networks/solana/tokens/multi/')) return {data:[{attributes:{address:mints[0],symbol:'FRESH',price_usd:'0.01'}}]};
+    if(path.endsWith('/trades')) return {data:[]};
+    if(args?.include==='top_pools') return {data:{attributes:{symbol:'FRESH'}},included:[{type:'pool',relationships:{base_token:{data:{id:'solana_'+mints[0]}}},attributes:{reserve_in_usd:'5000'}}]};
+    return null;
+  }}).radar(undefined,[mints[0]]);
+  assert.equal(freshPool.strings.slot1Age,'NEW');
+  assert.equal(freshPool.numbers.slot1State,6);
 });
 test('Duck Desk binds six static label colors from one batch with a short one-shot gesture', async () => {
   let multiCalls=0;
