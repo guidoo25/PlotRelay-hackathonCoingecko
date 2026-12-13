@@ -290,7 +290,7 @@ internal fun Profile(profile: JSONObject?, bloc: PanelBloc, own: Boolean, connec
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier =
                             Modifier.width(70.dp).clickable {
-                                bloc.dispatch(PanelEvent.Navigate("editor"))
+                                bloc.createDiscoveryPanel()
                             },
                     ) {
                         Box(
@@ -322,7 +322,7 @@ internal fun Profile(profile: JSONObject?, bloc: PanelBloc, own: Boolean, connec
                 color = BlackMuted,
             )
             if (own)
-                TextButton(onClick = { bloc.dispatch(PanelEvent.Navigate("editor")) }) {
+                TextButton(onClick = { bloc.createDiscoveryPanel() }) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = Color.White)
                     Text(tr(R.string.create_panel), fontSize = 12.sp, color = Color.White)
                 }

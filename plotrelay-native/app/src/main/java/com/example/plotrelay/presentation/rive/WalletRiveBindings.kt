@@ -39,7 +39,7 @@ internal suspend fun WalletSessionData.portfolio(address: String, visualization:
 }
 
 internal fun assetOrbitTotalUsd(snapshot: JSONObject, visualization: String): Double? =
-    if (visualization != "orbit-assets-v1") null else snapshot.optJSONArray("balances")?.objects()?.sumOf {
+    if (visualization !in portfolioRiveScenes) null else snapshot.optJSONArray("balances")?.objects()?.sumOf {
         it.optDouble("value_usd").takeIf { value -> value.isFinite() && value > 0.0 } ?: 0.0
     }
 
@@ -53,19 +53,6 @@ internal suspend fun List<JSONObject>.toWalletPlanets(icons: WalletSessionData, 
             if (allowIconNetwork) icons.icon(asset) else null,
             asset.walletAssetMint(),
         )
-    }
-
-internal suspend fun List<WalletPlanet>.selectCustomTokens(
-    customTokens: List<JSONObject>,
-    icons: WalletSessionData?,
-    allowIconNetwork: Boolean = true,
-): List<WalletPlanet> =
-    if (customTokens.isEmpty()) this else customTokens.map { token ->
-        val symbol = token.optString("symbol").take(12)
-        val mint = token.walletAssetMint()
-        firstOrNull { if (mint == null) it.symbol.equals(symbol, ignoreCase = true) else it.mint == mint }
-            ?: WalletPlanet(symbol.ifBlank { "TOKEN" }, 0.0, Double.NaN, Double.NaN,
-                if (allowIconNetwork) icons?.icon(token) else null, mint)
     }
 
 internal fun portfolioMosaicPayload(

@@ -1,6 +1,6 @@
 import { dynamicRives } from './visualizations/dynamic-rives';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Validate, ValidatorConstraint, ValidationArguments, ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { presets } from './styles';
 import { VISUALIZATIONS_SEED } from './visualizations/visualizations.seed';
 
@@ -28,6 +28,8 @@ class MoodStickers {
 }
 
 class CustomToken {
+  @IsOptional() @Matches(/^[0-9]{1,8}(?:[.][0-9]{1,2})?$/) budgetUsdc?: string;
+  @IsOptional() @Matches(/^[0-9]{1,12}(?:[.][0-9]{1,18})?$/) targetUsd?: string;
   @Matches(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/) mint!: string;
   @IsString() @MaxLength(24) symbol!: string;
   @IsOptional() @IsString() @MaxLength(200) name?: string;
@@ -35,7 +37,20 @@ class CustomToken {
   image_url?: string;
 }
 
+@ValidatorConstraint({ name: 'shoppingCart', async: false })
+class ShoppingCartConstraint {
+  validate(id: string, args: ValidationArguments) {
+    if (id !== 'shopping-cart-v1') return true;
+    const items = (args.object as Chart).customTokens;
+    return Array.isArray(items) && items.length >= 1 && items.length <= 6 &&
+      new Set(items.map(t => t?.mint)).size === items.length &&
+      items.every(t => t && t.mint !== 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' &&
+        Number(t.budgetUsdc) > 0 && (t.targetUsd == null || Number(t.targetUsd) > 0));
+  }
+}
+
 export class Chart {
+  @Validate(ShoppingCartConstraint)
   @IsOptional() @IsIn(VISUALIZATION_IDS) visualization?: string;
   @IsOptional() @IsNumber() @Min(0) @Max(100) stakingProgress?: number;
   @IsOptional() @IsNumber() @Min(0) @Max(100000) stakingDays?: number;

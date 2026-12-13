@@ -47,22 +47,17 @@ internal fun PortfolioRivePanel(
     val portfolio by produceState<WalletPortfolio?>(null, wallet, id, data, customKey) {
         value = null
         walletError = false
-        if (customTokens.isNotEmpty()) {
-            val base = if (wallet.isNotEmpty() && data != null) {
-                try {
-                    data.portfolio(wallet, id)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-            } else null
-            value = WalletPortfolio(base?.planets.orEmpty().selectCustomTokens(customTokens, data), base?.totalUsd)
-            return@produceState
-        }
         if (wallet.isEmpty() || data == null) return@produceState
         try {
-            value = data.portfolio(wallet, id)
+            val raw = data.wallet(wallet)
+            val balances = raw.getJSONArray("balances")
+            val assets = portfolioAssets(raw, id, customTokens)
+            if (balances.length() > 0 && assets.isEmpty() && customTokens.isEmpty()) {
+                walletError = true
+                return@produceState
+            }
+            value = WalletPortfolio(assets.toWalletPlanets(data),
+                assetOrbitTotalUsd(raw, id))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -73,12 +68,16 @@ internal fun PortfolioRivePanel(
     val payload = remember(id, portfolio, locale) {
         portfolio?.let { portfolioMosaicPayload(id, it.planets, locale, it.totalUsd) }
     }
-    if (walletError) {
+    if (wallet.isEmpty() || data == null) {
+        Text(tr(R.string.wallet_source_required), modifier)
+    } else if (planets != null && planets.size < customTokens.size) {
+        Text(tr(R.string.wallet_position_missing), modifier)
+    } else if (walletError) {
         Text(tr(R.string.wallet_unavailable), modifier)
     } else if (wallet.isNotEmpty() && planets == null) {
         Box(modifier, contentAlignment = Alignment.Center) { PlotRelayLogoLoader() }
     } else if (wallet.isNotEmpty() && planets?.isEmpty() == true) {
-        Text(tr(R.string.wallet_empty), modifier)
+        EmptyWalletTile(id, modifier)
     } else if (failure) {
         Text(tr(R.string.balance_load_error), modifier)
     } else if (bytes != null) {

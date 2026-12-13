@@ -37,8 +37,9 @@ function classifyDnaCategory(symbol: string): 'RWA' | 'STABLE' | 'MAJOR' | 'MEME
   return 'MEME';
 }
 
-function liquidityScore(reserveUsd: number | null, mcapUsd: number | null): number {
-  if (reserveUsd === null || reserveUsd <= 0) return 15;
+function liquidityScore(reserveUsd: number | null, mcapUsd: number | null): number | null {
+  if (reserveUsd === null || reserveUsd < 0) return null;
+  if (reserveUsd === 0) return 0;
   const depthScore = Math.min(60, Math.log10(Math.max(100, reserveUsd)) * 11);
   const ratio = mcapUsd && mcapUsd > 0 ? (reserveUsd / mcapUsd) * 100 : 2;
   const ratioScore = Math.min(40, ratio * 3);
@@ -57,12 +58,12 @@ export class WalletSources {
   private rememberBalances(wallet: string, balances: unknown, count: number) {
     if (!Array.isArray(balances)) return;
     this.emptyUntil.delete(wallet);
-    if (count) return;
+    if (count || balances.length) return;
     if (this.emptyUntil.size >= 2000) {
       const oldest = this.emptyUntil.keys().next().value;
       if (oldest) this.emptyUntil.delete(oldest);
     }
-    this.emptyUntil.set(wallet, Date.now() + 300_000);
+    this.emptyUntil.set(wallet, Date.now() + 30_000);
   }
 
   private readonly infoCache = new Map<string, { expiresAt: number; attrs: any }>();
@@ -132,6 +133,7 @@ export class WalletSources {
     const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
       networks: 'solana',
     });
+    if (!Array.isArray(balancesRes?.data?.attributes?.balances)) throw new BadGatewayException('Wallet balances unavailable');
     const rawBalances: { address?: string; symbol?: string; token_type?: string; value_usd?: unknown; image_url?: string }[] =
       balancesRes?.data?.attributes?.balances ?? [];
 
@@ -147,20 +149,23 @@ export class WalletSources {
         imageUrl: asset.image_url ?? null,
         valueUsd: decimal(asset.value_usd) ?? 0,
       }))
-      .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+      .filter((item) => item.mint.length >= 32 && item.valueUsd > 0)
       .sort((a, b) => b.valueUsd - a.valueUsd)
       .slice(0, 12);
 
     if (top12.length === 0) {
       return {
-        realizedUsd: 0,
-        unrealizedUsd: 0,
+        emptyWallet: rawBalances.length === 0,
+        noData: true,
+        estimated: true,
+        realizedUsd: null,
+        unrealizedUsd: null,
         period: '24h',
         profitableRealizedTokens: 0,
         winCount: 0,
         lossCount: 0,
         hasStreakBonus: false,
-        pnlSummaryText: '$0 (24h) · 0 UP / 0 DOWN',
+        pnlSummaryText: '—',
         totalUsd: 0,
         slots: [],
       };
@@ -173,7 +178,7 @@ export class WalletSources {
     const includedPools = new Map<string, any>();
     for (const inc of multiRes?.included ?? []) {
       if (inc?.type === 'pool' && typeof inc?.id === 'string') {
-        includedPools.set(inc.id, inc.attributes);
+        includedPools.set(inc.id, { ...inc.attributes, baseId: inc.relationships?.base_token?.data?.id });
       }
     }
     const h24ByMint = new Map<string, number>();
@@ -191,7 +196,8 @@ export class WalletSources {
       if (h24 === null) {
         const poolId = item?.relationships?.top_pools?.data?.[0]?.id;
         if (typeof poolId === 'string') {
-          h24 = decimal(includedPools.get(poolId)?.price_change_percentage?.h24);
+          const pool = includedPools.get(poolId);
+          if (pool?.baseId === 'solana_' + addr) h24 = decimal(pool.price_change_percentage?.h24);
         }
       }
       if (typeof addr === 'string' && h24 !== null) {
@@ -209,7 +215,7 @@ export class WalletSources {
     for (const token of top12) {
       totalUsd += token.valueUsd;
       const h24 = h24ByMint.get(token.mint);
-      if (h24 === undefined) continue;
+      if (h24 === undefined || h24 <= -100) continue;
       const meta = metaByMint.get(token.mint);
       const slot = {
         symbol: (token.symbol || meta?.symbol || token.mint.slice(0, 4)).toUpperCase(),
@@ -231,17 +237,20 @@ export class WalletSources {
     const hasStreakBonus = winCount >= 8 || (activeCount > 0 && winCount / activeCount > 0.65);
     const roundedChange = Math.round(change24hUsd);
     const sign = roundedChange >= 0 ? '+' : '-';
-    const pnlSummaryText = `${sign}$${Math.abs(roundedChange).toLocaleString('en-US')} (24h) · ${winCount} UP / ${lossCount} DOWN`;
+    const pnlSummaryText = `≈${sign}$${Math.abs(roundedChange).toLocaleString('en-US')} (24h) · ${winCount} UP / ${lossCount} DOWN`;
 
     return {
-      realizedUsd: 0,
-      unrealizedUsd: Number(change24hUsd.toFixed(2)),
+      estimated: true,
+      noData: !activeCount,
+      partial: activeCount < top12.length,
+      realizedUsd: null,
+      unrealizedUsd: !activeCount ? null : Number(change24hUsd.toFixed(2)),
       period: '24h',
       profitableRealizedTokens: winCount,
       winCount,
       lossCount,
       hasStreakBonus,
-      pnlSummaryText,
+      pnlSummaryText: activeCount ? pnlSummaryText : "—",
       totalUsd: Number(totalUsd.toFixed(2)),
       slots: [...wins, ...losses],
     };
@@ -271,7 +280,7 @@ export class WalletSources {
         valueUsd: decimal(asset.value_usd) ?? 0,
         imageUrl: asset.image_url ?? null,
       }))
-      .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+      .filter((item) => item.mint.length >= 32 && item.valueUsd > 0)
       .sort((a, b) => b.valueUsd - a.valueUsd)
       .slice(0, 4);
     this.rememberBalances(wallet, balancesRes?.data?.attributes?.balances, top4.length);
@@ -284,16 +293,17 @@ export class WalletSources {
 
     const slots = top4.map((token, idx) => {
       const attrs = infos[idx]?.data?.attributes;
-      const gtScore = decimal(attrs?.gt_score);
+      const score = decimal(attrs?.gt_score);
+      const gtScore = score !== null && score >= 0 && score <= 100 ? Math.round(score) : null;
       const mintAuth = attrs?.mint_authority;
       const freezeAuth = attrs?.freeze_authority;
       const top10Pct = topTen(attrs?.holders);
-      const hasMintAuth = authority(mintAuth) === true;
-      const hasFreezeAuth = authority(freezeAuth) === true;
+      const hasMintAuth = authority(mintAuth);
+      const hasFreezeAuth = authority(freezeAuth);
       const isBroken =
         (gtScore !== null && gtScore < 40) ||
-        hasMintAuth ||
-        hasFreezeAuth ||
+        hasMintAuth === true ||
+        hasFreezeAuth === true ||
         (top10Pct !== null && top10Pct > 50);
 
       const ticker =
@@ -303,7 +313,8 @@ export class WalletSources {
 
       return {
         ticker: ticker.toUpperCase(),
-        gtScore: gtScore !== null ? Math.round(gtScore) : 0,
+        gtScore,
+        verified: [gtScore, hasMintAuth, hasFreezeAuth, top10Pct].every(x => x !== null),
         scoreText: gtScore !== null ? `GT ${Math.round(gtScore)}` : 'GT --',
         isBroken,
         hasMintAuth,
@@ -314,12 +325,12 @@ export class WalletSources {
     });
 
     const brokenCount = slots.filter((s) => s.isBroken).length;
-    const headerTitle =
+    const headerTitle = slots.some(s => !s.verified) ? "PARTIAL DATA · " + brokenCount + " ALERTS" :
       brokenCount > 0
         ? `${slots.length}/4 auditados · ${brokenCount} ${brokenCount === 1 ? 'alerta' : 'alertas'}`
         : `${slots.length}/4 sin alertas`;
 
-    return { headerTitle: slots.length ? headerTitle : "NO ASSETS", slots };
+    return { emptyWallet: rawBalances.length === 0, noData: !slots.length, headerTitle: slots.length ? headerTitle : "NO ASSETS", slots };
   }
 
   async xray(address: string) {
@@ -327,10 +338,11 @@ export class WalletSources {
     const balancesRes = await this.market.get('wallets/' + wallet + '/balances', {
       networks: 'solana',
     });
+    if (!Array.isArray(balancesRes?.data?.attributes?.balances)) throw new BadGatewayException('Wallet balances unavailable');
     const rawBalances: { address?: string; symbol?: string; value_usd?: unknown; image_url?: string }[] =
       balancesRes?.data?.attributes?.balances ?? [];
 
-    const parsed = rawBalances.map((asset) => ({
+    const parsed = rawBalances.filter(asset => (decimal(asset.value_usd) ?? 0) > 0).map((asset) => ({
       symbol: (asset.symbol ?? '').trim() || (asset.address ?? '').slice(0, 4),
       valueUsd: decimal(asset.value_usd) ?? 0,
       imageUrl: asset.image_url ?? null,
@@ -344,6 +356,8 @@ export class WalletSources {
     const cleanRatio = totalUsd > 0 ? Math.round((liquidValueUsd / totalUsd) * 100) : 100;
 
     return {
+      emptyWallet: !rawBalances.length,
+      noData: !parsed.length,
       headerTitle: `${liquid.length} reales · ${dust.length} dust`,
       liquidValueUsd: Number(liquidValueUsd.toFixed(2)),
       liquidCount: liquid.length,
@@ -394,17 +408,13 @@ export class WalletSources {
   async richInsights(address?: string, customMints?: string[], period?: '7d') {
     let baseTokens: { mint: string; symbol: string; valueUsd: number; imageUrl: string | null }[] = [];
 
-    if (customMints && customMints.length > 0) {
-      const clean = [...new Set(customMints.filter((m) => m.length >= 32))].slice(0, 15);
-      baseTokens = clean.map((mint, idx) => ({
-        mint,
-        symbol: '',
-        valueUsd: Math.max(1, 100 - idx * 5),
-        imageUrl: null,
-      }));
-    } else if (address) {
+    const requested = [...new Set(customMints ?? [])].filter(m => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)).slice(0, 15);
+    const priced = new Set<string>();
+    let walletTotal = 0;
+    let emptyWallet = false;
+    if (address) {
       const wallet = canonicalWallet(address);
-      const cachedEmpty = this.recentlyEmpty(wallet);
+      const cachedEmpty = !requested.length && this.recentlyEmpty(wallet);
       const balancesRes = cachedEmpty ? null : await this.market.get('wallets/' + wallet + '/balances', {
         networks: 'solana',
       });
@@ -417,6 +427,14 @@ export class WalletSources {
         asset.token_type === 'native'
           ? 'So11111111111111111111111111111111111111112'
           : (asset.address ?? '');
+      emptyWallet = rawBalances.length === 0;
+      for (const asset of rawBalances) {
+        const value = decimal(asset.value_usd);
+        if (value !== null && value > 0) {
+          priced.add(mintOf(asset));
+          walletTotal += value;
+        }
+      }
       baseTokens = rawBalances
         .map((asset) => ({
           mint: mintOf(asset),
@@ -424,14 +442,19 @@ export class WalletSources {
           valueUsd: decimal(asset.value_usd) ?? 0,
           imageUrl: asset.image_url ?? null,
         }))
-        .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+        .filter(item => requested.length ? requested.includes(item.mint) : item.mint.length >= 32 && item.valueUsd > 0)
         .sort((a, b) => b.valueUsd - a.valueUsd)
         .slice(0, 15);
-      this.rememberBalances(wallet, balancesRes?.data?.attributes?.balances, baseTokens.length);
+      if (!requested.length) this.rememberBalances(wallet, balancesRes?.data?.attributes?.balances, baseTokens.length);
     }
 
+    if (requested.length) {
+      const holdings = new Map(baseTokens.map(token => [token.mint, token]));
+      baseTokens = requested.map(mint => holdings.get(mint) ?? { mint, symbol: '', valueUsd: 0, imageUrl: null });
+    }
     if (baseTokens.length === 0) {
       return {
+        emptyWallet, noData: !emptyWallet,
         totalUsd: 0,
         dna: {
           headerTitle: 'NO ASSETS',
@@ -454,7 +477,7 @@ export class WalletSources {
     const poolById = new Map<string, any>();
     for (const inc of multiRes?.included ?? []) {
       if (inc?.type === 'pool' && typeof inc?.id === 'string') {
-        poolById.set(inc.id, inc.attributes);
+        poolById.set(inc.id, { ...inc.attributes, baseId: inc.relationships?.base_token?.data?.id });
       }
     }
     const tokenAttrsByMint = new Map<string, any>();
@@ -475,7 +498,7 @@ export class WalletSources {
     });
 
     const weeklyByCoinId = new Map<string, number>();
-    if (period === '7d' && !customMints?.length) {
+    if (period === '7d') {
       const coinIds = [...new Set(uniqueMints.flatMap((mint) => {
         const id = tokenAttrsByMint.get(mint)?.coingecko_coin_id ?? infoByMint.get(mint)?.coingecko_coin_id;
         return typeof id === 'string' && id ? [id] : [];
@@ -495,7 +518,7 @@ export class WalletSources {
       }
     }
 
-    const totalUsd = baseTokens.reduce((sum, t) => sum + t.valueUsd, 0);
+    const totalUsd = walletTotal;
     const items = baseTokens.map((t) => {
       const tAttrs = tokenAttrsByMint.get(t.mint);
       const poolAttrs = topPoolByMint.get(t.mint);
@@ -504,7 +527,7 @@ export class WalletSources {
       const imageUrl = (typeof tAttrs?.image_url === 'string' ? tAttrs.image_url : null)
         ?? (typeof iAttrs?.image_url === 'string' ? iAttrs.image_url : null)
         ?? t.imageUrl;
-      const h24 = decimal(tAttrs?.price_change_percentage?.h24) ?? decimal(poolAttrs?.price_change_percentage?.h24) ?? 0;
+      const h24 = decimal(tAttrs?.price_change_percentage?.h24) ?? (poolAttrs?.baseId === 'solana_' + t.mint ? decimal(poolAttrs?.price_change_percentage?.h24) : null);
       const reserveUsd = decimal(poolAttrs?.reserve_in_usd);
       const volume24hUsd = decimal(poolAttrs?.volume_usd?.h24) ?? decimal(tAttrs?.volume_usd?.h24);
       const mcapUsd = decimal(tAttrs?.market_cap_usd);
@@ -515,14 +538,17 @@ export class WalletSources {
       const isBroken = (gtScore !== null && gtScore < 40) || hasMintAuth || hasFreezeAuth || (top10Pct !== null && top10Pct > 50);
       const weightPct = totalUsd > 0 ? (100 * t.valueUsd) / totalUsd : 0;
       const liqHealth = liquidityScore(reserveUsd, mcapUsd);
-      const category = classifyDnaCategory(symbol);
+      const category = requested.length && !tAttrs?.coingecko_coin_id && !iAttrs?.coingecko_coin_id ? 'UNKNOWN' : classifyDnaCategory(symbol);
       return {
         mint: t.mint,
+        hasPosition: priced.has(t.mint),
+        hasData: Boolean(tAttrs || iAttrs || poolAttrs || priced.has(t.mint)),
+        priceUsd: decimal(tAttrs?.price_usd),
         symbol,
         imageUrl,
-        valueUsd: Number(t.valueUsd.toFixed(2)),
+        valueUsd: t.valueUsd,
         weightPct: Number(weightPct.toFixed(1)),
-        h24: Number(h24.toFixed(2)),
+        h24: h24 === null || h24 < -100 ? null : Number(h24.toFixed(2)),
         ...(period === '7d' ? { d7: weeklyByCoinId.get(tAttrs?.coingecko_coin_id ?? iAttrs?.coingecko_coin_id) ?? null } : {}),
         gtScore: gtScore !== null ? Math.round(gtScore) : null,
         isBroken,
@@ -534,23 +560,25 @@ export class WalletSources {
       };
     });
 
-    const sortedByH24 = [...items].sort((a, b) => b.h24 - a.h24);
+    const sortedByH24 = items.filter((item): item is typeof item & { h24: number } => item.h24 !== null).sort((a, b) => b.h24 - a.h24);
     const best = sortedByH24[0];
     const worst = sortedByH24[sortedByH24.length - 1];
-    const totalsByCat: Record<string, number> = { RWA: 0, STABLE: 0, MAJOR: 0, MEME: 0 };
+    const totalsByCat: Record<string, number> = { RWA: 0, STABLE: 0, MAJOR: 0, MEME: 0, UNKNOWN: 0 };
     for (const item of items) totalsByCat[item.category] += item.valueUsd;
     const rankedCats = Object.entries(totalsByCat)
       .filter(([, val]) => val > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)
-      .map(([cat, val]) => `${Math.round((100 * val) / Math.max(1, totalUsd))}% ${cat}`);
-    const avgH24 = items.reduce((s, item) => s + item.h24 * (item.weightPct / 100), 0);
+      .map(([cat, val]) => `${Math.round((100 * val) / totalUsd)}% ${cat}`);
+    const coverage = sortedByH24.reduce((sum, item) => sum + item.weightPct, 0);
+    const avgH24 = coverage ? sortedByH24.reduce((s, item) => s + item.h24 * item.weightPct, 0) / coverage : 0;
     const walletState = avgH24 >= 2 ? 0 : avgH24 <= -5 ? 2 : 1;
 
     return {
-      totalUsd: Number(totalUsd.toFixed(2)),
+      totalUsd,
+      noData: !items.some(item => item.hasData),
       dna: {
-        headerTitle: rankedCats.join(' · ') || '100% SOLANA',
+        headerTitle: rankedCats.join(' · ') || '—',
         gainerText: best ? `${best.symbol} ${best.h24 >= 0 ? '+' : ''}${best.h24.toFixed(1)}%` : '—',
         loserText: worst ? `${worst.symbol} ${worst.h24 >= 0 ? '+' : ''}${worst.h24.toFixed(1)}%` : '—',
         gainerLogo: best?.imageUrl ?? null,
@@ -574,6 +602,7 @@ export class WalletSources {
         ? 'So11111111111111111111111111111111111111112'
         : (asset.address ?? '');
 
+    if (!Array.isArray(balancesRes?.data?.attributes?.balances)) throw new BadGatewayException('Wallet balances unavailable');
     const topTokens = rawBalances
       .map((asset) => ({
         mint: mintOf(asset),
@@ -581,36 +610,13 @@ export class WalletSources {
         imageUrl: asset.image_url ?? null,
         valueUsd: decimal(asset.value_usd) ?? 0,
       }))
-      .filter((item) => item.mint.length >= 32 && item.valueUsd >= 1)
+      .filter((item) => item.mint.length >= 32 && item.valueUsd > 0)
       .sort((a, b) => b.valueUsd - a.valueUsd)
       .slice(0, 8);
 
     const dayMs = 86_400_000;
     const todayEpochDay = Math.floor(Date.now() / dayMs);
     const epochDays = Array.from({ length: 15 }, (_, i) => todayEpochDay - (14 - i));
-
-    const emptyDays = epochDays.map((ed) => {
-      const d = new Date(ed * dayMs);
-      const label = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
-      return { label, pnlUsd: 0, value: 0 };
-    });
-
-    if (topTokens.length === 0) {
-      return {
-        periodDays: 15,
-        netPnlUsd: 0,
-        winCount: 0,
-        lossCount: 0,
-        streak: 0,
-        bestDayIndex: 1,
-        worstDayIndex: 1,
-        moverSymbol: 'SOL',
-        moverPnlUsd: 0,
-        moverLogo: null,
-        moverDayIndex: 1,
-        days: emptyDays,
-      };
-    }
 
     const nonStables = topTokens.filter((t) => classifyDnaCategory(t.symbol) !== 'STABLE').slice(0, 5);
     const multiRes = nonStables.length
@@ -639,7 +645,7 @@ export class WalletSources {
         const poolAddr = poolIdByMint.get(token.mint);
         if (!poolAddr) return { token, candles: [] as number[][] };
         const res = await this.market
-          .get('networks/solana/pools/' + poolAddr + '/ohlcv/day', { limit: '16' })
+          .get('networks/solana/pools/' + poolAddr + '/ohlcv/day', { limit: '16', token: token.mint, currency: 'usd' })
           .catch(() => null);
         const list = Array.isArray(res?.data?.attributes?.ohlcv_list) ? res.data.attributes.ohlcv_list : [];
         return { token, candles: list as number[][] };
@@ -647,11 +653,12 @@ export class WalletSources {
     );
 
     const dailyPnl = new Array<number>(15).fill(0);
-    let moverSymbol = (nonStables[0]?.symbol || topTokens[0]?.symbol || 'SOL').toUpperCase();
-    let moverLogo: string | null = nonStables[0]?.imageUrl ?? topTokens[0]?.imageUrl ?? null;
+    const measured = new Array<number>(15).fill(0);
+    let moverSymbol: string | null = null;
+    let moverLogo: string | null = null;
     let moverPnlUsd = 0;
-    let moverAbsPnl = -1;
-    let moverDayIndex = 15;
+    let moverAbsPnl = 0;
+    let moverDayIndex = 0;
 
     for (const { token, candles } of ohlcvResults) {
       if (candles.length < 2) continue;
@@ -664,6 +671,10 @@ export class WalletSources {
           closeByDay.set(ed, close);
         }
       }
+      const lastClose = closeByDay.get(Math.max(...closeByDay.keys()));
+      if (!lastClose) continue;
+      // Estimate price movement at constant holdings, not realized trading gains.
+      const units = token.valueUsd / lastClose;
       const meta = metaByMint.get(token.mint);
       const sym = (token.symbol || meta?.symbol || token.mint.slice(0, 4)).toUpperCase();
       const logo = meta?.imageUrl ?? token.imageUrl ?? null;
@@ -673,8 +684,9 @@ export class WalletSources {
         const closeToday = closeByDay.get(ed);
         const closePrev = closeByDay.get(ed - 1);
         if (!closeToday || !closePrev || closePrev <= 0) continue;
-        const pct = (closeToday - closePrev) / closePrev;
-        const pnl = token.valueUsd * pct;
+        const pnl = units * (closeToday - closePrev);
+        if (!Number.isFinite(pnl)) continue;
+        measured[i]++;
         dailyPnl[i] += pnl;
         if (Math.abs(pnl) > moverAbsPnl) {
           moverAbsPnl = Math.abs(pnl);
@@ -686,15 +698,18 @@ export class WalletSources {
       }
     }
 
+    const coveredDays = measured.filter(n => n > 0).length;
+    const complete = nonStables.length > 0 && measured.every(n => n === nonStables.length);
     const netPnlUsd = dailyPnl.reduce((s, v) => s + v, 0);
     let winCount = 0;
     let lossCount = 0;
-    let bestDayIndex = 1;
-    let worstDayIndex = 1;
+    let bestDayIndex = 0;
+    let worstDayIndex = 0;
     let bestVal = -Infinity;
     let worstVal = Infinity;
     let maxAbs = 1;
     for (let i = 0; i < 15; i++) {
+      if (!measured[i]) continue;
       const v = dailyPnl[i];
       if (v > 0.01) winCount++;
       else if (v < -0.01) lossCount++;
@@ -712,6 +727,7 @@ export class WalletSources {
     let streak = 0;
     const lastSign = dailyPnl[14] >= 0 ? 1 : -1;
     for (let i = 14; i >= 0; i--) {
+      if (!measured[i]) break;
       if (lastSign > 0 && dailyPnl[i] > 0.01) streak++;
       else if (lastSign < 0 && dailyPnl[i] < -0.01) streak--;
       else break;
@@ -722,19 +738,22 @@ export class WalletSources {
       const label = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
       const pnlUsd = Number(dailyPnl[i].toFixed(2));
       const value = Math.max(-100, Math.min(100, Math.round((dailyPnl[i] / maxAbs) * 100)));
-      return { label, pnlUsd, value };
+      return { label, pnlUsd: measured[i] ? pnlUsd : null, value: measured[i] ? value : null,
+        measured: measured[i], partial: measured[i] > 0 && measured[i] < nonStables.length };
     });
 
     return {
+      emptyWallet: rawBalances.length === 0,
       periodDays: 15,
-      netPnlUsd: Number(netPnlUsd.toFixed(2)),
+      coveredDays, complete, estimated: true,
+      netPnlUsd: coveredDays ? Number(netPnlUsd.toFixed(2)) : null,
       winCount,
       lossCount,
       streak,
       bestDayIndex,
       worstDayIndex,
       moverSymbol,
-      moverPnlUsd: Number(moverPnlUsd.toFixed(2)),
+      moverPnlUsd: moverSymbol ? Number(moverPnlUsd.toFixed(2)) : null,
       moverLogo,
       moverDayIndex,
       days,

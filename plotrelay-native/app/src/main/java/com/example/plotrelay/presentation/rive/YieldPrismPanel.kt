@@ -20,14 +20,14 @@ internal fun YieldPrismPanel(
     chart: org.json.JSONObject,
     modifier: Modifier = Modifier,
     playing: Boolean = true,
-    stakeCaption: String? = null,
+    stakeCaption: String,
     placement: MosaicPlacement? = null,
 ) {
     val context = LocalContext.current
     val description = tr(R.string.yield_prism_accessibility)
-    val progress = chart.optDouble("stakingProgress", 64.0).toFloat().coerceIn(0f, 100f)
-    val stakingDays = chart.optDouble("stakingDays", 21.0).toFloat().coerceAtLeast(0f)
-    val rewardsSol = chart.optDouble("stakingRewardsSol", 0.84).toFloat().coerceAtLeast(0f)
+    val progress = chart.optDouble("stakingProgress", 0.0).toFloat().coerceIn(0f, 100f)
+    val stakingDays = chart.optDouble("stakingDays", 0.0).toFloat().coerceAtLeast(0f)
+    val rewardsSol = chart.optDouble("stakingRewardsSol", 0.0).toFloat().coerceAtLeast(0f)
     val isUnstaking = chart.optBoolean("isUnstaking", false)
     var failure by remember { mutableStateOf(false) }
     val bytes by
@@ -71,9 +71,9 @@ internal fun YieldPrismPanel(
                                 model.getStringProperty("tokenSymbol").value =
                                     chart.optString("stakingTokenSymbol", "SOL")
                                 model.getStringProperty("stakeCaption").value =
-                                    stakeCaption ?: "${progress.toInt()}% · ${stakingDays.toInt()} d"
+                                    stakeCaption
                                 model.getStringProperty("rewardCaption").value =
-                                    if (stakeCaption != null) "" else "+$rewardsSol SOL"
+                                    ""
                                 if (playing && ValueAnimator.areAnimatorsEnabled()) view.play()
                                 else view.pause()
                             }

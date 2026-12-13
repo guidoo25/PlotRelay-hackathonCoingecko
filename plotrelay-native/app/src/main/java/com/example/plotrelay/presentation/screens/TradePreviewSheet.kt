@@ -44,6 +44,7 @@ private val amountPattern = Regex("[0-9]{0,8}([.,][0-9]{0,2})?")
 internal fun TradePreviewSheet(
     repository: PanelRepository,
     asset: JSONObject?,
+    initialAmount: String = "50",
     loadQuote: suspend (String, BigDecimal) -> JupiterQuote? = { mint, amount -> repository.jupiterQuote(mint, amount) },
     onDismiss: () -> Unit,
 ) {
@@ -60,7 +61,7 @@ internal fun TradePreviewSheet(
     var demoFairness by rememberSaveable { mutableStateOf(PriceFairness.Fair) }
     var tab by rememberSaveable { mutableStateOf(TradeTab.Price) }
     val mintAddress = asset?.walletAssetMint()
-    var amount by rememberSaveable { mutableStateOf("50") }
+    var amount by rememberSaveable(mintAddress, initialAmount) { mutableStateOf(initialAmount) }
     var reviewing by rememberSaveable { mutableStateOf(false) }
     val spend = amount.replace(',', '.').toBigDecimalOrNull()?.takeIf { it.signum() > 0 }
     var jupiterQuote by remember(mintAddress, spend, repository.base) { mutableStateOf<JupiterQuote?>(null) }
@@ -274,6 +275,9 @@ internal fun TradePreviewSheet(
                     TradePriceDetails(repository, mintAddress, jupiterQuote, market, insights, reference, cost, estimates, active)
                 }
                 TradeTab.Move -> Unit
+            }
+            if (asset?.has("budgetUsdc") == true && mintAddress != null) {
+                Text(mintAddress, color = quiet, style = MaterialTheme.typography.bodySmall)
             }
             OutlinedTextField(
                 value = amount,

@@ -94,6 +94,7 @@ export class NotificationsService implements OnModuleInit {
       return { sent: 0, failed: 0, total: unique.length, enabled: Boolean(this.messaging) };
     }
 
+    const announcement = data.type === 'info' && !data.panelId;
     let sent = 0;
     let failed = 0;
     const stale: string[] = [];
@@ -102,13 +103,15 @@ export class NotificationsService implements OnModuleInit {
       const batch = unique.slice(i, i + 500);
       const response = await this.messaging.sendEachForMulticast({
         tokens: batch,
-        notification: { title, body },
-        data,
+        // Data-only announcements go through the app service even in the background.
+        ...(announcement
+          ? { data: { type: 'info', title, body } }
+          : { notification: { title, body }, data }),
         android: {
           priority: 'high',
-          notification: {
-            channelId: 'plotrelay_updates',
-          },
+          ...(announcement ? {} : {
+            notification: { channelId: 'plotrelay_updates' },
+          }),
         },
       });
       sent += response.successCount;

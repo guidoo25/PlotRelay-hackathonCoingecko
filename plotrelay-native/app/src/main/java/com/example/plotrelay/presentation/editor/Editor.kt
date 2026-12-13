@@ -40,7 +40,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
     val spec = state.draft
     val blocks = remember(spec) { PanelRepository.layout(spec) }
     val grid = blocks.optJSONObject(0)?.takeIf { it.optString("mode") == MosaicGrid.MODE }
-    var adjusting by rememberSaveable { mutableStateOf(true) }
+    var adjusting by rememberSaveable { mutableStateOf(false) }
     var moving by rememberSaveable { mutableStateOf(false) }
     var gridSelection by rememberSaveable { mutableStateOf<String?>(null) }
     var quickAction by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
@@ -73,6 +73,12 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         }
         if (charts.length() in 1..12)
             bloc.dispatch(PanelEvent.Draft(next.put("charts", charts), state.draftTitle))
+    }
+    LaunchedEffect(blocks, state.draftTitle) {
+        if (blocks.targetCharts().isNotEmpty()) {
+            val layout = JSONArray(blocks.toString())
+            if (layout.targetCharts().initializeTargets(bloc.repository.walletData)) update(layout)
+        }
     }
     fun addRow() {
         val chart = PanelRepository.starter().getJSONArray("charts").getJSONObject(0)
@@ -129,17 +135,25 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         next.put("blocks", PanelRepository.layout(next))
         bloc.dispatch(PanelEvent.Draft(next, state.draftTitle))
     }
+    val trSearchUnavailable = tr(R.string.panel_data_error)
+    val noTokenData = tr(R.string.token_no_data)
     LaunchedEffect(query) {
-        if (query.length > 1) {
+        pools = emptyList()
+        searchError = null
+        if (query.trim().length > 1) {
             kotlinx.coroutines.delay(350)
             runCatching {
                     pools =
                         bloc.repository
-                            .json("market/search?q=${PanelRepository.encode(query)}")
+                            .json("market/search?q=${PanelRepository.encode(query.trim())}")
                             .getJSONArray("data")
                             .objects()
                 }
-                .onFailure { searchError = it.message }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    searchError = trSearchUnavailable
+                }
+            if (pools.isEmpty() && searchError == null) searchError = noTokenData
         } else pools = emptyList()
     }
     Column(
@@ -192,40 +206,37 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                     fontSize = 11.sp,
                     color = Color(0xFF9498B8),
                 )
-                OutlinedTextField(
-                    query,
-                    { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(tr(R.string.search_pool), fontSize = 14.sp) },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(21.dp)) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = fieldColors(),
-                )
-                searchError?.let {
-                    Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
-                }
-                pools.take(4).forEach { pool ->
-                    val attrs = pool.getJSONObject("attributes")
-                    TextButton(
-                        onClick = {
-                            changeCell {
-                                it.getJSONObject("chart").useMarketPool(attrs.getString("address"))
+                val activeAddress = selected ?: pieceSelection?.let { it.first to it.second }
+                val targetChart = activeAddress?.let { (block, index) ->
+                    blocks.optJSONObject(block)?.optJSONArray("cells")?.optJSONObject(index)?.optJSONObject(editField)
+                } ?: blocks.optJSONObject(0)?.optJSONArray("cells")?.optJSONObject(0)?.optJSONObject("chart")
+                if (targetChart?.optString("visualization")?.acceptsAsset() == true && targetChart.optString("visualization") != CART) {
+                    OutlinedTextField(
+                        query,
+                        { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(tr(R.string.search_pool), fontSize = 14.sp) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(21.dp)) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors(),
+                    )
+                    searchError?.let {
+                        Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    pools.take(4).forEach { pool ->
+                        val attrs = pool.getJSONObject("attributes")
+                        TextButton(
+                            onClick = {
+                                val target = activeAddress ?: (0 to 0)
+                                changeCellAt(target) {
+                                    it.getJSONObject(editField).useSearchResult(pool)
+                                }
+                                query = ""
                             }
-                            if (selected == null) {
-                                val layout = JSONArray(blocks.toString())
-                                layout
-                                    .getJSONObject(0)
-                                    .getJSONArray("cells")
-                                    .getJSONObject(0)
-                                    .getJSONObject("chart")
-                                    .useMarketPool(attrs.getString("address"))
-                                update(layout)
-                            }
-                            query = ""
+                        ) {
+                            Text(attrs.optString("name") + " · " + (pool.baseMint() ?: attrs.optString("address")).shortMint())
                         }
-                    ) {
-                        Text(attrs.getString("name"))
                     }
                 }
             }
@@ -283,11 +294,6 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
             if (adjusting) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.End) {
-                    val field = pieceSelection?.takeIf { it.first to it.second == address }?.third
-                        ?: "chart"
-                    PieceTool(Icons.Outlined.Tune, R.string.mosaic_quick_actions) { anchor ->
-                        openActions(address.first, address.second, field, anchor)
-                    }
                     if (canAdd && vacancy != null) {
                         PieceTool(Icons.Outlined.Add, R.string.mosaic_add_piece, background = Violet) {
                             addPiece()
@@ -318,7 +324,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 pieceTools = { index, cell ->
                     val target = Triple(0, index, "chart")
                     EditablePieceTools(cell, pieceSelection?.takeIf { it.second == index }?.third,
-                        onSelect = { pieceSelection = target.copy(third = it); selected = 0 to index; editField = it },
+                        onSelect = { pieceSelection = target.copy(third = it); editField = it },
                         onTools = { field, anchor -> openActions(0, index, field, anchor) },
                         onRemove = { removing = 0 to index }.takeIf { cells.size > 1 },
                     )
@@ -384,7 +390,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                         val address = blockIndex to index
                         EditablePieceTools(cell,
                             pieceSelection?.takeIf { it.first to it.second == address }?.third,
-                            onSelect = { pieceSelection = Triple(blockIndex, index, it); selected = address; editField = it },
+                            onSelect = { pieceSelection = Triple(blockIndex, index, it); editField = it },
                             onTools = { field, anchor -> openActions(blockIndex, index, field, anchor) },
                             onRemove = { removing = address }.takeIf {
                                 blocks.length() > 1 || block.getJSONArray("cells").length() > 1
@@ -445,18 +451,20 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
         { address, field -> selected = address; editField = field },
         { id -> gridSelection = id; adjusting = true; moving = true },
         { id -> gridSelection = id; adjusting = true; moving = false },
+        { address -> removing = address },
         { menu -> wheel = menu; quickAction = actionTarget },
         { quickAction = null })
     selected?.let { (blockIndex, cellIndex) ->
         blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let { cell ->
-            val walletChart = cell.getJSONObject(editField).optString("visualization").acceptsWalletSource()
-            val showWallet = if (walletChart) state.walletSourceAddress() != null else state.publicWallet != null
+            val viz = cell.getJSONObject(editField).optString("visualization")
+            val walletChart = viz.acceptsWalletSource() && !viz.discoveryOnly()
+            val showWallet = if (viz == CART || viz == DIP || viz == WHAT_IF) false else if (walletChart) state.walletSourceAddress() != null else state.publicWallet != null
             EditChartSheet(cell, editField, ::changeCell, { selected = null }, { kind -> catalog = kind },
                 { axis -> splitChoice = axis }, {
-                    if (walletChart) changeCell { it.getJSONObject(editField).useWalletPortfolio(state.walletSourceAddress()) }
+                    if (walletChart) changeCell { it.getJSONObject(editField).apply { resetSelection(); useWalletPortfolio(state.walletSourceAddress()) } }
                     else walletPicker = true
-                }.takeIf { showWallet },
-                { tokensPicker = true }.takeIf { walletChart })
+                }.takeIf { showWallet && (walletChart || viz.acceptsAsset()) },
+                { tokensPicker = true }.takeIf { viz.acceptsAsset() || viz.rwaSelector() || viz.holdingsFilter() && state.walletSourceAddress() != null })
         }
     }
     EditorLayoutDialogs(spec, blocks, splitChoice, distribution, ::changeCell, ::update,
@@ -469,8 +477,14 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
     }
     if (tokensPicker) selected?.let { (blockIndex, cellIndex) ->
         blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)?.let { cell ->
+            val target = cell.getJSONObject(editField)
+            val singleSearch = target.optString("visualization").tokenLimit() == 0
             WalletTokensSheet(
-                chart = cell.getJSONObject(editField),
+                chart = target,
+                onSearchResult = if (singleSearch) { pool ->
+                    changeCell { it.getJSONObject(editField).useSearchResult(pool) }
+                    tokensPicker = false
+                } else null,
                 repository = bloc.repository,
                 wallet = state.publicWallet,
                 walletAddress = state.walletSourceAddress(),
@@ -478,8 +492,18 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 onSave = { customTokens ->
                     changeCell { target ->
                         val chart = target.getJSONObject(editField)
-                        if (customTokens == null) chart.remove("customTokens")
-                        else chart.put("customTokens", customTokens)
+                        chart.resetSelection()
+                        if (customTokens == null) {
+                            chart.useWalletPortfolio(state.walletSourceAddress())
+                        } else {
+                            if (chart.optString("visualization").holdingsFilter()) chart.useWalletPortfolio(state.walletSourceAddress())
+                            else chart.remove("portfolioWallet")
+                            chart.put("customTokens", customTokens)
+                            val first = customTokens.getJSONObject(0)
+                            chart.put("pool", first.getString("mint"))
+                            chart.put("tokenMint", first.getString("mint"))
+                            chart.put("tokenSymbol", first.optString("symbol"))
+                        }
                     }
                     tokensPicker = false
                 },
@@ -493,6 +517,7 @@ fun Editor(state: PanelState, bloc: PanelBloc) {
                 val chart = cell.getJSONObject(editField)
                 if (catalog == "visualizations") {
                     chart.selectVisualization(id, state.walletSourceAddress())
+                    if (id == CART) tokensPicker = true
                 } else if (catalog == "textures")
                     chart.put("textureId", id).put("textureMode", choice.optString("mode", "stamp"))
                 else if (catalog == "chart-effects")

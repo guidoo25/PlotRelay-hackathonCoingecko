@@ -12,7 +12,7 @@ const DAY = 86_400_000;
 const INTERVAL = 60 * 60_000;
 const PRICE_TARGETS = new Set(['price-target-ascent-v1', 'price-target-darkroom-v1']);
 const SINGLE_TOKEN = new Set(VISUALIZATIONS_SEED.filter(item => item.scope === 'single_token').map(item => item.id));
-const ALERT_SCENES = [...new Set([...SINGLE_TOKEN, ...PRICE_TARGETS, 'news-flash-v1'])];
+const ALERT_SCENES = [...new Set([...SINGLE_TOKEN, ...PRICE_TARGETS, 'shopping-cart-v1', 'news-flash-v1'])];
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 @Injectable()
@@ -95,6 +95,20 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
     headlines: Map<string, ReturnType<NewsFlashService['getFlash']>>,
   ) {
     const id = chart.visualization ?? '';
+    if (id === 'shopping-cart-v1') {
+      const goals = (chart.customTokens ?? []).slice(0, 6).filter(t =>
+        ADDRESS.test(t.mint) && Number(t.targetUsd) > 0 && Number(t.budgetUsdc) > 0);
+      if (!goals.length) return;
+      const { items } = await this.pulse.cartPrices(goals.map(t => t.mint));
+      for (const item of items) {
+        const goal = goals.find(t => t.mint === item.mint)!;
+        if (!item.priceUsd || item.priceUsd > Number(goal.targetUsd)) continue;
+        await this.deliver(panel, 'widget_target', [panel.id, id, item.mint, goal.targetUsd].join(':'),
+          String(item.symbol || item.mint.slice(0, 6)).slice(0, 16) + ' · Target reached',
+          'Price $' + item.priceUsd + ' · Review your cart in PlotRelay.');
+      }
+      return;
+    }
     const mint = chart.customTokens?.[0]?.mint || chart.tokenMint;
     if (id === 'news-flash-v1') {
       const params = mint && ADDRESS.test(mint) ? { mint }
@@ -121,7 +135,7 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
     if (isTarget && entryPriceUsd && targetPct && targetDays && createdAtMs) {
       const price = pulse.referencePriceUsd || pulse.poolPriceUsd;
       if (!price || Date.now() >= createdAtMs + targetDays * DAY) return;
-      const target = entryPriceUsd * (1 + targetPct / 100);
+      const target = entryPriceUsd + entryPriceUsd * targetPct / 100;
       if (targetPct > 0 ? price < target : price > target) return;
       return this.deliver(panel, 'widget_target', [panel.id, address, entryPriceUsd, targetPct, targetDays, createdAtMs].join(':'),
         `${pulse.tokenSymbol} · Target hit`, `Your ${targetPct > 0 ? '+' : ''}${targetPct}% price target was reached.`);

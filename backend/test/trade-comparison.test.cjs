@@ -33,4 +33,15 @@ test('trade insights distinguish revoked authorities, missing data and quote-sid
   const missing = async()=>{throw new Error('No data')};
   const empty = await new TokenPulse({get:missing,simplePrice:missing}).tradeInsights('asset');
   assert.ok(Object.values(empty).every(x=>x===null));
+
+  const fromTrades = new TokenPulse({
+    get: async path => path.endsWith('/trades') ? {data:[{attributes:{block_timestamp:'2026-12-13T14:00:00Z'}}]} :
+      path.endsWith('/info') ? {data:{attributes:info}} : {data:{attributes:{}}, included:[pool]},
+    getV3: async () => ({ asset: { usd_24h_change: -3.5 } }),
+    simplePrice: async () => ({'usd-coin':{usd:1,last_updated_at:Date.now()/1000}}),
+  });
+  const insight = await fromTrades.tradeInsights('asset');
+  assert.equal(insight.lastTrade, Math.floor(Date.parse('2026-12-13T14:00:00Z') / 1000));
+  const comp = await fromTrades.priceComparison('asset');
+  assert.equal(comp.change24hPct, -3.5);
 });

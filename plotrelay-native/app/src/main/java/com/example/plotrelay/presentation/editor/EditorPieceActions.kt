@@ -15,7 +15,7 @@ internal fun EditorPieceActions(
     target: Triple<Int, Int, String>?, wheel: String, anchor: Offset, blocks: JSONArray, chartCount: Int,
     changeCellAt: (Pair<Int, Int>, (JSONObject) -> Unit) -> Unit,
     onEdit: (Pair<Int, Int>, String) -> Unit, onMove: (String) -> Unit,
-    onResize: (String) -> Unit, onOpen: (String) -> Unit,
+    onResize: (String) -> Unit, onRemove: (Pair<Int, Int>) -> Unit, onOpen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     target?.let { target ->
@@ -24,6 +24,7 @@ internal fun EditorPieceActions(
         val cell = blocks.optJSONObject(blockIndex)?.optJSONArray("cells")?.optJSONObject(cellIndex)
         if (cell != null) {
             if (!cell.has(field)) return
+            val totalCells = blocks.objects().sumOf { it.optJSONArray("cells")?.length() ?: 0 }
             val actions = when (wheel) {
                 "split" -> buildList {
                     for ((axis, label, icon) in listOf(
@@ -62,6 +63,10 @@ internal fun EditorPieceActions(
                     add(WheelAction(tr(R.string.mosaic_split_piece), Icons.Outlined.CallSplit,
                         enabled = cell.has("miniChart") || chartCount < 12) {
                         onOpen("split")
+                    })
+                    add(WheelAction(tr(R.string.mosaic_remove_piece), Icons.Outlined.DeleteOutline,
+                        enabled = totalCells > 1) {
+                        onRemove(address)
                     })
                     add(WheelAction(tr(R.string.move_chart), Icons.Outlined.OpenWith) {
                         onMove(id)

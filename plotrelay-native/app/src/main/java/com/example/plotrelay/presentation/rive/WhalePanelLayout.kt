@@ -40,7 +40,7 @@ internal fun String.usesMosaicRiveLayout() =
         isDynamicRive() || this in recomposedMosaicRives ||
                 usesWhaleLayout() ||
                 this == PNL_HARVEST ||
-                this == ORDER_FLOW_GRID ||
+                this == CART || this == ORDER_FLOW_GRID ||
                 this in otherMosaicRives
 
 private val otherMosaicRives =

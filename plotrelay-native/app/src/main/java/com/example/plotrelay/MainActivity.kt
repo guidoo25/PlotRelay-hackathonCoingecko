@@ -60,12 +60,15 @@ class MainActivity : ComponentActivity() {
     private val bloc: PanelBloc by viewModels()
     private val languageBloc: LanguageBloc by viewModels()
     private var showBackgroundPermissionDialog by mutableStateOf(false)
+    private var cartProduct by mutableStateOf<org.json.JSONObject?>(null)
+    private var announcement by mutableStateOf<Announcement?>(null)
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CatalogPermissions.initialize(this)
+        announcement = savedInstanceState?.getString("notice")?.let { Announcement.decode(it) }
         setContent {
             androidx.compose.runtime.LaunchedEffect(bloc) {
                 lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -79,7 +82,17 @@ class MainActivity : ComponentActivity() {
                 LanguageProvider(languageBloc) {
                     PlotRelayApp(bloc, ::connect)
                     SeekerConnectDialogs(bloc.authenticator.dialogs)
-                    if (showBackgroundPermissionDialog) {
+                    val notice = announcement
+                    val product = cartProduct
+                    if (product != null) {
+                        androidx.compose.runtime.key(product) {
+                            TradePreviewSheet(bloc.repository,product,initialAmount = product.optString("budgetUsdc","")) {
+                                cartProduct = null
+                            }
+                        }
+                    } else if (notice != null) {
+                        AnnouncementDialog(notice) { announcement = null }
+                    } else if (showBackgroundPermissionDialog) {
                         BatteryOptimizationModal(
                             onAllow = {
                                 dismissBackgroundPermissionPrompt()
@@ -91,7 +104,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        openLink(intent)
+        if (savedInstanceState == null) openLink(intent)
         requestNotificationPermissionIfNeeded()
         requestBatteryOptimizationIfNeeded()
         if (WidgetPanels.ids(this).isNotEmpty()) {
@@ -141,6 +154,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        announcement?.let { outState.putString("notice", it.encode()) }
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -148,7 +166,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
+        Announcement.take(this, intent)?.let {
+            announcement = it
+            return
+        }
         val uri = intent?.data
+        if (uri?.scheme == "plotrelay" && (uri.host == "cart" || uri.host == "token")) {
+            cartProduct = cartFromWidget(this,uri)
+            return
+        }
         val panelId = when {
             uri?.scheme == "plotrelay" && uri.host == "panel" -> uri.lastPathSegment
             uri == null -> intent?.getStringExtra("panelId")?.takeIf {
@@ -156,7 +182,7 @@ class MainActivity : ComponentActivity() {
             }
             else -> null
         }
-        panelId?.let { bloc.dispatch(PanelEvent.Open(it)) }
+        panelId?.let { announcement = null; bloc.dispatch(PanelEvent.Open(it)) }
     }
 
     private fun connect() {

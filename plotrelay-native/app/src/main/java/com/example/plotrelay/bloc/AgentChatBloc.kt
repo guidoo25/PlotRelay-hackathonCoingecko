@@ -23,6 +23,9 @@ enum class MosaicPreset(val apiValue: String, val needsWallet: Boolean = false) 
     PNL("pnl", needsWallet = true),
     STAKING("staking", needsWallet = true),
     NEWS("news"),
+    SCENARIOS("scenarios"),
+    WHAT_IF("what_if"),
+    DIP("dip"),
 }
 
 class AgentChatBloc(application: Application) : AndroidViewModel(application) {

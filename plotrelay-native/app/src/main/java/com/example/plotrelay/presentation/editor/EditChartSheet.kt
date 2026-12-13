@@ -36,7 +36,7 @@ internal fun EditChartSheet(
         Column(
             Modifier.fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 20.dp)
-                .navigationBarsPadding(),
+                .navigationBarsPadding().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(tr(R.string.edit_chart), fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -49,16 +49,49 @@ internal fun EditChartSheet(
                 val walletLabel = if (isPortfolio) R.string.wallet_use_portfolio else R.string.wallet_choose_asset
                 Text(listOf(tr(walletLabel), source).filter { it.isNotBlank() }.joinToString(" · "))
             }
-            if (onTokens != null && chart.optString("visualization").acceptsWalletSource()) {
+            val activeViz = chart.optString("visualization", "classic")
+            if (activeViz == DIP || activeViz == WHAT_IF) {
+                Text(tr(if (activeViz == DIP) R.string.dip_hint else R.string.what_if_hint), color = Ink, fontSize = 12.sp)
+                if (activeViz == DIP && chart.has("customTokens")) {
+                    TextButton(onClick = { changeCell { it.getJSONObject(editField).resetSelection() } }) {
+                        Text(tr(R.string.dip_auto))
+                    }
+                }
+            }
+            if (activeViz == CART && onTokens != null) {
+                TextButton(onClick = onTokens) { Text(tr(R.string.cart_edit, chart.cartItems().size)) }
+            } else if (onTokens != null && activeViz.tokenLimit() == 0) {
+                TextButton(onClick = onTokens) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr(if (activeViz.rwaSelector()) R.string.select_stock else R.string.search_any_token))
+                }
+            } else if (onTokens != null && activeViz.acceptsWalletSource()) {
                 val customCount = chart.optJSONArray("customTokens")?.length() ?: 0
                 val tokensSummary = if (customCount > 0) {
                     plural(R.plurals.editor_selected_tokens, customCount)
                 } else tr(R.string.editor_my_wallet)
                 TextButton(onClick = onTokens) {
-                    Text(tr(R.string.editor_token_summary, tokensSummary))
+                    Text(when {
+                        activeViz.holdingsFilter() -> tr(R.string.select_positions)
+                        customCount == 0 -> tr(R.string.search_any_token)
+                        else -> tr(R.string.editor_token_summary, tokensSummary)
+                    })
                 }
             }
-            Picker(
+            if (activeViz.discoveryOnly()) {
+                val explanation = when (activeViz) {
+                    HARBOR -> R.string.harbor_hint
+                    BAKERY -> R.string.bakery_hint
+                    RWA_SPREAD -> R.string.discover_spreads
+                    LAUNCHYARD, DEPARTURE_BOARD -> R.string.discover_launches
+                    SECTOR_RACE -> R.string.discover_sectors
+                    BUY_RADAR_SONAR, SEEKER_LIGHTHOUSE -> R.string.discover_pressure
+                    else -> R.string.discover_hot
+                }
+                Text(tr(explanation), color = Ink)
+            }
+            if (activeViz.isBlank() || activeViz == "classic") Picker(
                 if (chart.has("tokenMint")) listOf("base_token_price_usd") else metrics.keys.toList(),
                 chart.optString("metric"),
                 { metrics[it]?.let { id -> tr(id) } ?: it },
@@ -72,8 +105,7 @@ internal fun EditChartSheet(
                         it.getJSONObject(editField).put("chartType", "bars")
                 }
             }
-            val activeViz = chart.optString("visualization", "classic")
-            if (activeViz == PRICE_TARGET_ASCENT || activeViz == PRICE_TARGET_DARKROOM) {
+            if (activeViz.isPriceTarget()) {
                 val currentTarget = chart.optDouble("targetPct", 10.0)
                 val currentDays = chart.optInt("targetDays", 7)
                 Text(
@@ -81,22 +113,23 @@ internal fun EditChartSheet(
                     style = MaterialTheme.typography.labelMedium,
                     color = Ink,
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5.0, 10.0, 25.0, 50.0).forEach { pct ->
-                        FilterChip(
-                            selected = currentTarget == pct,
-                            onClick = {
-                                changeCell { cell ->
-                                    cell.getJSONObject(editField).apply {
-                                        put("targetPct", pct)
-                                        if (!has("createdAtMs")) put("createdAtMs", System.currentTimeMillis())
-                                    }
-                                }
-                            },
-                            label = { Text("+${pct.toInt()}%") },
-                            modifier = Modifier.weight(1f),
-                        )
+                for (direction in listOf(1, -1)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(5, 10, 25, 50).forEach { step ->
+                            val pct = step * direction
+                            FilterChip(
+                                selected = currentTarget == pct.toDouble(),
+                                onClick = { changeCell { it.getJSONObject(editField).put("targetPct", pct) } },
+                                label = { Text((if (pct > 0) "+" else "") + "$pct%") },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
+                }
+                if (chart.hasTargetEntry()) {
+                    val entry = chart.getDouble("entryPriceUsd")
+                    Text(tr(R.string.target_prices, formatPriceCompact(entry),
+                        formatPriceCompact(entry * (1 + currentTarget / 100))), color = Ink, fontSize = 13.sp)
                 }
                 Text(
                     tr(R.string.editor_timeframe),
@@ -111,7 +144,7 @@ internal fun EditChartSheet(
                                 changeCell { cell ->
                                     cell.getJSONObject(editField).apply {
                                         put("targetDays", days)
-                                        put("createdAtMs", System.currentTimeMillis())
+                                        if (hasTargetEntry()) put("createdAtMs", System.currentTimeMillis())
                                     }
                                 }
                             },

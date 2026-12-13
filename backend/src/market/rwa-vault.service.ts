@@ -138,17 +138,28 @@ export class RwaVaultService {
 
   private resolveUnderlying(symbol?: string, mint?: string): string {
     const cleanSym = (symbol ?? '').trim().toUpperCase().replace(/(X|ON|C)$/i, '');
-    if (cleanSym && VAULT_CATALOG[cleanSym]) return cleanSym;
     if (mint) {
       for (const [key, cfg] of Object.entries(VAULT_CATALOG)) {
         if (cfg.issuers.some((iss) => iss.mintAddress === mint)) return key;
       }
     }
-    return 'NVDA';
+    if (!mint && cleanSym && Object.hasOwn(VAULT_CATALOG, cleanSym)) return cleanSym;
+    return mint || cleanSym ? '' : 'NVDA';
+  }
+
+  supportedAssets() {
+    return { data: Object.values(VAULT_CATALOG).flatMap(cfg => cfg.issuers
+      .filter(spec => spec.network === 'solana' && spec.issuer === 'xStocks')
+      .map(spec => ({
+        type: 'token', id: 'solana_' + spec.mintAddress,
+        attributes: { name: spec.symbol, address: spec.mintAddress },
+        relationships: { base_token: { data: { id: 'solana_' + spec.mintAddress } } },
+      }))) };
   }
 
   async inspect(query: { symbol?: string; mint?: string }) {
     const underlying = this.resolveUnderlying(query.symbol, query.mint);
+    if (!underlying) return { noData: true, mint: query.mint };
     const cacheKey = `${underlying}:${query.mint ?? ''}`;
     const existing = this.cache.get(cacheKey);
     if (existing && existing.expiresAt > Date.now()) {
@@ -225,6 +236,7 @@ export class RwaVaultService {
       }),
     );
 
+    if (query.mint) results.sort((a, b) => Number(b.mint === query.mint) - Number(a.mint === query.mint));
     const freshPeerPrices = results
       .slice(1)
       .filter((r) => r.priceUsd !== null && !r.isStale)
@@ -235,7 +247,7 @@ export class RwaVaultService {
       .map((r) => r.priceUsd as number);
     const peerMedian = median(freshPeerPrices.length > 0 ? freshPeerPrices : anyPeerPrices);
 
-    const held = results[0];
+    const held = query.mint ? results.find(row => row.mint === query.mint) : results[0];
     const deltaUsd = held?.priceUsd != null && peerMedian != null ? held.priceUsd - peerMedian : null;
     const diffPct =
       held?.priceUsd != null && peerMedian != null && peerMedian > 0

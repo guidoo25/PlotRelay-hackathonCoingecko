@@ -136,18 +136,8 @@ internal fun Board(
                                     visible,
                                     slot.placement,
                             )
-                        } else if (visualization in pnlScenes ||
-                                        visualization == "prism-yield-v1" &&
-                                                WalletPanelSource.from(slot.chart) != null
-                        ) {
+                        } else if (visualization in pnlScenes || visualization == "prism-yield-v1") {
                             WalletMetricsRivePanel(slot.chart, repository, visible, slot.placement)
-                        } else if (visualization == "prism-yield-v1") {
-                            YieldPrismPanel(
-                                    slot.chart,
-                                    Modifier.fillMaxSize(),
-                                    visible,
-                                    placement = slot.placement,
-                            )
                         } else if (slot.chart.optString("visualization") in portfolioRiveScenes) {
                             PortfolioRivePanel(
                                     visualization,
@@ -166,7 +156,9 @@ internal fun Board(
                                     Modifier.fillMaxSize(),
                                     visible,
                                     slot.placement,
+                                    allowProductTap = !preview,
                             )
+                            if (visualization == CART && !preview) CartTouches(slot.chart, slot.placement, repository)
                         } else if (visualization.isNotEmpty() && visualization != "classic") {
                             GenericRivePanel(
                                     visualization,
@@ -226,8 +218,14 @@ private fun GenericRivePanel(
                             wallet.isNotBlank() -> "?wallet=${PanelRepository.encode(wallet)}"
                             else -> "?coin_id=solana"
                         }
-                value = runCatching { repository.json("market/news-flash$q") }.getOrNull()
+                value = null
+                value = runCatching { repository.json("market/news-flash$q") }
+                    .getOrElse { JSONObject().put("noData", true) }
             }
+    if (id == "news-flash-v1" && news?.optBoolean("noData") != false) {
+        if (news == null) PlotRelayLogoLoader() else Text(tr(R.string.token_no_data))
+        return
+    }
     val newsLogo by
             produceState<ByteArray?>(null, news?.optString("tokenLogoUrl")) {
                 val url = news?.optString("tokenLogoUrl").orEmpty()
@@ -304,7 +302,7 @@ private fun GenericRivePanel(
                                         model.getStringProperty("tokenSymbol").value =
                                             payload.optString("tokenSymbol", "SOL")
                                         model.getStringProperty("priceDeltaText").value =
-                                            payload.optString("priceDeltaText", "+0.0%")
+                                            payload.optString("priceDeltaText", "—")
                                         model.getStringProperty("headlineText").value =
                                             payload.optString("headlineText", "")
                                         model.getStringProperty("sourceText").value =

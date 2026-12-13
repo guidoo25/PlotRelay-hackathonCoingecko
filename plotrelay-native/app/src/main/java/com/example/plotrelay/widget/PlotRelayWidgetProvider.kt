@@ -87,7 +87,11 @@ class PlotRelayWidgetProvider : AppWidgetProvider() {
                         localized.getString(R.string.widget_refresh),
                     )
                     reserveRiveRefreshArea(context, spec, width, height)
+                    removeAllViews(R.id.widget_products)
                     if (bitmap != null) {
+                        if (spec != null) {
+                            cartButtons(context,appWidgetId,spec,bitmap,width,height)
+                        }
                         setImageViewBitmap(R.id.widget_image, bitmap)
                         setViewVisibility(R.id.widget_image, View.VISIBLE)
                         setViewVisibility(R.id.widget_empty, View.GONE)

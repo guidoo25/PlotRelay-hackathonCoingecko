@@ -51,6 +51,7 @@ internal class WalletSessionData(private val repository: PanelRepository) {
         val key = "${repository.base}:$address"
         wallets[key]?.fresh() ?: repository.json("market/wallets/${PanelRepository.encode(address)}")
             .getJSONObject("data").getJSONObject("attributes")
+            .also { it.getJSONArray("balances") }
             .put("wallet_address", address).also { wallets.put(key, Entry(it)) }
     }
 

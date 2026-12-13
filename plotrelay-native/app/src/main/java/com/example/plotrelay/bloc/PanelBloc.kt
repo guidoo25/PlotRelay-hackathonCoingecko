@@ -344,6 +344,11 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun createDiscoveryPanel() {
+        val draft = PanelRepository.discoveryStarter(CatalogPermissions.current)
+        mutable.update { it.copy(route = "editor", selected = null, draft = draft, draftTitle = "") }
+    }
+
     fun createPanelFromWallet(asset: JSONObject) {
         val chart = PanelRepository.starter().getJSONArray("charts").getJSONObject(0)
         chart.useWalletAsset(asset)
@@ -546,7 +551,18 @@ class PanelBloc(application: Application) : AndroidViewModel(application) {
 
     private suspend fun savePanel(s: PanelState, publish: Boolean) {
         check(s.draftTitle.isNotBlank()) { Intl.text(getApplication(), R.string.add_title) }
-        val body = JSONObject().put("title", s.draftTitle).put("spec", s.draft)
+        val spec = s.draft.copyJson()
+        val carts = spec.optJSONArray("charts")?.objects().orEmpty().filter { it.optString("visualization") == CART }
+        check(carts.all { chart -> chart.cartItems().isNotEmpty() && chart.cartItems().all { it.cartValid() } }) {
+            Intl.text(getApplication(), R.string.cart_empty)
+        }
+        val targets = spec.optJSONArray("blocks")?.targetCharts().orEmpty() +
+            spec.optJSONArray("charts")?.objects().orEmpty().filter { it.optString("visualization").isPriceTarget() }
+        if (targets.isNotEmpty()) {
+            targets.initializeTargets(repository.walletData)
+            check(targets.all { it.hasTargetEntry() }) { Intl.text(getApplication(), R.string.target_missing_price) }
+        }
+        val body = JSONObject().put("title", s.draftTitle).put("spec", spec)
         val post =
             if (s.offlineDemo)
                 body

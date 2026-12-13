@@ -6,18 +6,24 @@ const id = 'dyn-trade-radar-v1';
 const mints = ['6','2','4','1','5','3','7'].map(c=>c.repeat(32));
 const symbols = ['SOL','JUP','BONK','WIF','JTO','USDC'];
 const now = Math.floor(Date.now()/1000);
+const offsets = [12,120,420,1740,11520];
 const mock = {get:async path=>{
+  if (path.endsWith('/trades')) {
+    const mint = path.split('/')[3];
+    const idx = mints.slice(0,6).indexOf(mint);
+    if (idx === -1 || idx === 5) return {data:[]};
+    return {data:[{attributes:{block_timestamp:new Date((now - offsets[idx])*1000).toISOString()}}]};
+  }
   assert.equal(path,'networks/solana/tokens/multi/'+mints.slice(0,6).sort().join(','));
-  return {data:mints.slice(0,6).map((address,i)=>({attributes:{address,symbol:symbols[i],price_usd:1+i,
-    last_trade_timestamp:i===5?null:now-[12,120,420,1740,11520][i]}})).reverse()};
+  return {data:mints.slice(0,6).map((address,i)=>({attributes:{address,symbol:symbols[i],price_usd:1+i}})).reverse()};
 }};
-test('radar resolves six independent states in selection order using one batch',async()=>{
-  let calls=0;
-  const tokenPulse=new TokenPulse({get:path=>{calls++;return mock.get(path)}});
+test('radar resolves six independent states in selection order using multi + token trades',async()=>{
+  let multiCalls=0;
+  const tokenPulse=new TokenPulse({get:path=>{if(path.includes('/multi/')) multiCalls++; return mock.get(path)}});
   assert.ok(!dynamicCatalog(3).find(v=>v.id===id));
   assert.ok(dynamicCatalog(4).find(v=>v.id===id));
   const frame=await dynamicFrame(id,{tokenPulse,mints:[mints[0],...mints]},4);
-  assert.equal(calls,1);
+  assert.equal(multiCalls,1);
   const {strings,numbers}=frame.bindings;
   assert.deepEqual(Object.values(numbers),[0,1,2,3,4,5]);
   symbols.forEach((s,i)=>assert.equal(strings['slot'+(i+1)+'Symbol'],s));
@@ -36,10 +42,10 @@ test('wallet picks top six; missing data clears all preview values',async()=>{
   assert.deepEqual(Object.values(missing.numbers),[5,5,5,5,5,5]);
 });
 test('Duck Desk binds six static label colors from one batch with a short one-shot gesture', async () => {
-  let calls=0;
-  const tokenPulse=new TokenPulse({get:path=>{calls++;return mock.get(path)}});
+  let multiCalls=0;
+  const tokenPulse=new TokenPulse({get:path=>{if(path.includes('/multi/')) multiCalls++; return mock.get(path)}});
   const frame=await dynamicFrame('dyn-duck-desk-v1',{tokenPulse,mints},4);
-  assert.equal(calls,1);
+  assert.equal(multiCalls,1);
   assert.equal(frame.motion,'brief');
   assert.equal(frame.bindings.strings.slot6Symbol,'USDC');
   assert.equal(frame.bindings.strings.slot6Age,'—');

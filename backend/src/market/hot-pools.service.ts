@@ -20,6 +20,15 @@ type Resource = {
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 1,
 });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+function percent(change: number | null) {
+  if (change === null) return '—';
+  if (change === 0) return '0.0%';
+  const magnitude = Math.abs(change);
+  const label = magnitude >= 1000 ? compact.format(magnitude)
+    : magnitude < 0.05 ? '<0.1' : magnitude.toFixed(1);
+  return (change > 0 ? '+' : '-') + label + '%';
+}
 const clock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC', hour: '2-digit', minute: '2-digit',
 });
@@ -69,16 +78,17 @@ export class HotPoolsService {
       const h1 = amount(attrs.volume_usd?.h1);
       const h6 = amount(attrs.volume_usd?.h6);
       const h24 = amount(attrs.volume_usd?.h24);
-      const chg24 = Number(attrs.price_change_percentage?.h24);
+      const raw = attrs.price_change_percentage?.h24;
+      const value = typeof raw === 'number' || (typeof raw === 'string' && raw.trim()) ? Number(raw) : NaN;
+      const chg24 = Number.isFinite(value) && value >= -100 ? value : null;
       const token = tokens.get(base);
-      const volDisplay = h24 ?? h6;
-      const isPopping = age < 6 || Math.max(h1 ?? 0, h6 ?? 0) > 2 * reserve;
+      const active = age < 6 || Math.max(h1 ?? 0, h6 ?? 0) > 2 * reserve;
       const poolState =
-        Number.isFinite(chg24) && chg24 <= -15
+        chg24 !== null && chg24 <= -15
           ? 2
           : reserve < 50_000
             ? 2
-            : isPopping
+            : active
               ? 0
               : 1;
       return [{
@@ -87,11 +97,11 @@ export class HotPoolsService {
         imageUrl: token?.image_url ?? null,
         symbol: token?.symbol?.trim() || attrs.name?.split(' / ')[0]?.trim() || base.slice(7, 13),
         metric: `${h6 === null ? '—' : money.format(h6)} · ${age < 1 ? '<1' : Math.floor(age)}H`,
-        volText: volDisplay === null ? '— VOL' : `${money.format(volDisplay)} VOL`,
+        volText: h24 === null ? '— VOL' : `${money.format(h24)} VOL`,
         liqText: `LIQ ${money.format(reserve)}`,
-        changeText: Number.isFinite(chg24) ? `${chg24 >= 0 ? '+' : ''}${chg24.toFixed(1)}%` : '—',
+        changeText: percent(chg24),
         poolState,
-        isPopping,
+        isPopping: poolState === 0,
         h6VolumeUsd: h6,
       }];
     });

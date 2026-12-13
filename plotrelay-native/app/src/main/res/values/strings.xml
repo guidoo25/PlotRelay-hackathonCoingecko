@@ -365,4 +365,33 @@
     <string name="trade_ref_only">Reference only</string>
     <string name="trade_no_quote">Jupiter quote unavailable</string>
     <string name="trade_review_change">The quote changed. Review the new amount and minimum before buying.</string>
+    <string name="token_no_data">No data for this token</string>
+    <string name="wallet_position_missing">No verified balance for this selection</string>
+    <string name="search_any_token">Search any token</string>
+    <string name="token_query_hint">Symbol or Solana mint</string>
+    <string name="token_suggestions">Popular pools</string>
+    <string name="token_select">Select</string>
+    <string name="target_prices">Start %1$s · Target %2$s</string>
+    <string name="target_missing_price">Price unavailable. Choose a token with a quote to start tracking.</string>
+    <string name="select_stock">Choose a tokenized stock</string>
+    <string name="select_positions">Filter wallet positions</string>
+    <string name="holdings_help">Select holdings with a USD value. Clear the selection to use the automatic list.</string>
+    <string name="discover_spreads">Compares tokenized stocks with their reference prices automatically.</string>
+    <string name="discover_launches">Tracks new pools and how they evolve after launch.</string>
+    <string name="discover_sectors">Compares sector performance automatically.</string>
+    <string name="discover_pressure">Finds pools with buying activity and available liquidity.</string>
+    <string name="discover_hot">Highlights active Solana pools by volume and price movement.</string>
+    <string name="cart_cash">USDC budget</string>
+    <string name="cart_goal">Target USD (optional)</string>
+    <string name="cart_empty">Add a token and a USDC budget to your cart.</string>
+    <string name="cart_edit">Edit cart (%1$d/6)</string>
+    <string name="cart_help" formatted="false">Green means at or below target, yellow up to 5% above, red higher. Gray means no target or price. Tap to review a purchase. Publishing shares your budgets and targets.</string>
+    <string name="ai_scenarios">Scenarios</string>
+    <string name="ai_history_hint">History only. No price forecast.</string>
+    <string name="ai_choose">AI picks</string>
+    <string name="dip_hint" formatted="false">With no list, scan active Solana pools with GT ≥ 70, liquidity ≥ $25k and at least 55% buys. Shows declines from the last 7 complete UTC days’ high.</string>
+    <string name="dip_auto">Automatic scan</string>
+    <string name="what_if_hint">Simulated $100 at the UTC open 1, 7 and 30 days ago, excluding fees. SOL by default.</string>
+    <string name="harbor_hint">Buys of $10,000 or more. Last hour first, then up to 24 hours. Each entry is a separate purchase. Ages at refresh.</string>
+    <string name="bakery_hint">Volume growth across the last two complete hours. The dollar figure shows the latest completed hour.</string>
 </resources>

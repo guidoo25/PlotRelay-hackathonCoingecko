@@ -27,8 +27,8 @@ internal object WalletWidgetFrames {
         val id = chart.optString("visualization")
         val source = if (id == "balance-v1") chart.optString("pool")
             else WalletPanelSource.from(chart)?.path ?: chart.optString("portfolioWallet")
-        val customTokens = chart.optJSONArray("customTokens")?.takeIf { id in portfolioRiveScenes }
-        return "wallet:$id:$source" + (customTokens?.let { ":$it" } ?: "")
+        val customTokens = chart.optJSONArray("customTokens")?.takeIf { id == CART || id in portfolioRiveScenes }
+        return "wallet:$id:$source" + (customTokens?.let { ":$it" } ?: "") + chart.targetKey()
     }
 
     suspend fun load(
@@ -59,15 +59,28 @@ internal object WalletWidgetFrames {
                             id == "news-flash-v1"
             val snapshot =
                     source?.let { snapshots.optJSONObject(it.path) }
-                            ?: if (id.isDynamicRive() || id == GM_REKT_CLOCK || !needsWalletSnapshot ||
-                                (source == null && (id in portfolioRiveScenes || id == "prism-yield-v1"))) JSONObject()
-                            else continue
+                            ?: if (id == CART || id.isDynamicRive() || id == GM_REKT_CLOCK || !needsWalletSnapshot) JSONObject()
+                            else {
+                                images[key(chart)] = messageFrame(Intl.text(context,
+                                    if (source == null) R.string.wallet_source_required else R.string.token_no_data))
+                                continue
+                            }
+            val issue = chart.selectionIssue(snapshot)
+            if (issue != null) {
+                if (issue == R.string.wallet_empty) {
+                    images["${key(chart)}:empty"] = emptyWalletFrame(id, locale)
+                } else images[key(chart)] = messageFrame(Intl.text(context, issue))
+                continue
+            }
             val frame =
                     try {
                         when (id) {
                             "balance-v1" -> {
                                 val data = BalanceData.fromAttributes(balanceComparisons[chart.optString("pool")])
-                                    ?: continue
+                                if (data == null) {
+                                    images[key(chart)] = messageFrame(Intl.text(context, R.string.balance_no_data))
+                                    continue
+                                }
                                 renderAdaptive(context, chart, id, "Balanza", "Balance", images, whaleLayouts) { model ->
                                     model.setNumber("motionSeconds", 0f)
                                     model.setNumber("buyShare", data.buyShare)
@@ -301,22 +314,17 @@ internal object WalletWidgetFrames {
                             }
                             "prism-yield-v1" -> {
                                 val stake = WalletStake.from(snapshot)
-                                if (source != null && stake == null) {
+                                if (stake == null) {
                                     messageFrame(Intl.text(context, R.string.wallet_no_staking))
                                 } else {
                                     renderAdaptive(context, chart, id, "PrismaYield", "Prism motion", images, whaleLayouts) { model ->
-                                        val progress = stake?.progress ?: chart.optDouble("stakingProgress", 64.0)
-                                        val days = chart.optDouble("stakingDays", 21.0)
-                                        val reward = stake?.reward ?: chart.optDouble("stakingRewardsSol", 0.84)
-                                        model.setNumber("progress", progress.toFloat().coerceIn(0f, 100f))
-                                        model.setNumber("stakingDays", days.toFloat())
-                                        model.setNumber("rewardsSol", if (stake != null) (stake.reward ?: 0.0).toFloat() else reward.toFloat())
-                                        model.setBoolean("isUnstaking", stake?.let { it.status == "deactivating" }
-                                            ?: chart.optBoolean("isUnstaking"))
-                                        model.setString("tokenSymbol", chart.optString("stakingTokenSymbol", "SOL"))
-                                        model.setString("stakeCaption", stake?.caption(locale) ?: "${progress.toInt()}% · ${days.toInt()} d")
-                                        model.setString("rewardCaption", if (stake != null) stake.rewardCaption(locale).orEmpty()
-                                            else "+$reward SOL")
+                                        model.setNumber("progress", stake.progress.toFloat().coerceIn(0f, 100f))
+                                        model.setNumber("stakingDays", 0f)
+                                        model.setNumber("rewardsSol", (stake.reward ?: 0.0).toFloat())
+                                        model.setBoolean("isUnstaking", stake.status == "deactivating")
+                                        model.setString("tokenSymbol", "SOL")
+                                        model.setString("stakeCaption", stake.caption(locale))
+                                        model.setString("rewardCaption", stake.rewardCaption(locale).orEmpty())
                                     }
                                 }
                             }
@@ -361,7 +369,7 @@ internal object WalletWidgetFrames {
                                     model.setString("tokenSymbol", sym)
                                     model.setString(
                                             "priceDeltaText",
-                                            snapshot.optString("priceDeltaText", "+0.0%")
+                                            snapshot.optString("priceDeltaText", "—")
                                     )
                                     model.setString(
                                             "headlineText",
@@ -389,7 +397,7 @@ internal object WalletWidgetFrames {
                                                 snapshot,
                                                 icons,
                                                 locale,
-                                                allowIconNetwork
+                                                allowIconNetwork, chart = chart
                                         )
                                                 ?: continue
                                 if (id.usesMosaicRiveLayout()) {
@@ -399,6 +407,7 @@ internal object WalletWidgetFrames {
                                                 setOf(WhalePanelLayout.Large)
                                             }) {
                                         val layout = dynamic?.layout(variant) ?: variant
+                                        val bound = payload.forPoolLayout(id, layout)
                                         suspend fun render(verified: ByteArray?) =
                                                 renderRive(
                                                         context,
@@ -407,7 +416,7 @@ internal object WalletWidgetFrames {
                                                         payload.logos,
                                                         layout, verified
                                                 ) { model ->
-                                                    payload.strings.forEach { (k, v) ->
+                                                    bound.strings.forEach { (k, v) ->
                                                         runCatching { model.setString(k, v) }
                                                     }
                                                     payload.numbers.forEach { (k, v) ->
@@ -431,6 +440,7 @@ internal object WalletWidgetFrames {
                                             catch (_: Exception) { null }
                                         }
                                         if (result != null) images["$key:${variant.artboard}"] = result
+                                        else if (id == CART) images["$key:${variant.artboard}"] = cartFallback(variant,payload)
                                         else if (dynamic != null && key !in images && allowIconNetwork) {
                                             dynamicThumbnail(icons.apiBase, dynamic.thumbnail, dynamic.asset.name, dynamic.asset.sha)?.let { images[key] = it }
                                         }
@@ -463,12 +473,13 @@ internal object WalletWidgetFrames {
                             in portfolioRiveScenes -> {
                                 val scene = portfolioRiveScenes.getValue(id)
                                 val custom = chart.optJSONArray("customTokens")?.objects().orEmpty()
-                                val payload = if (source != null || custom.isNotEmpty()) {
-                                    val holdings = portfolioAssets(snapshot, id)
-                                        .toWalletPlanets(icons, allowIconNetwork)
-                                        .selectCustomTokens(custom, icons, allowIconNetwork)
-                                    portfolioMosaicPayload(id, holdings, locale, assetOrbitTotalUsd(snapshot, id))
-                                } else RiveBindPayload()
+                                val holdings = portfolioAssets(snapshot, id, custom).toWalletPlanets(icons, allowIconNetwork)
+                                if (holdings.isEmpty() || holdings.size < custom.size) {
+                                    images[key(chart)] = messageFrame(Intl.text(context,
+                                        if (custom.isEmpty()) R.string.wallet_unavailable else R.string.wallet_position_missing))
+                                    continue
+                                }
+                                val payload = portfolioMosaicPayload(id, holdings, locale, assetOrbitTotalUsd(snapshot, id))
                                 renderAdaptive(context, chart, id, scene.first, scene.second, images, whaleLayouts, payload.logos) { model ->
                                     payload.strings.forEach(model::setString)
                                     payload.numbers.forEach(model::setNumber)

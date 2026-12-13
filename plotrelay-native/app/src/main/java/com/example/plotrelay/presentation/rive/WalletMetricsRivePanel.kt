@@ -58,6 +58,8 @@ internal fun WalletMetricsRivePanel(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     PlotRelayLogoLoader()
                 }
+        chart.selectionIssue(attributes) == R.string.wallet_empty -> EmptyWalletTile(visualization)
+        chart.selectionIssue(attributes) != null -> Text(tr(chart.selectionIssue(attributes)!!), color = androidx.compose.ui.graphics.Color.White)
         visualization == "prism-yield-v1" -> {
             val stake = WalletStake.from(attributes)
             if (stake == null)
@@ -551,34 +553,11 @@ private fun WalletXRayRive(
 internal fun applyCustomTokens(chart: JSONObject, data: JSONObject?): JSONObject? {
     val custom =
             chart.optJSONArray("customTokens")?.objects()?.takeIf { it.isNotEmpty() } ?: return data
-    val copy = if (data != null) JSONObject(data.toString()) else JSONObject()
-    val keys = listOf("tokens", "assets", "items")
-    val presentKeys = keys.filter { copy.has(it) }.ifEmpty { listOf("tokens", "assets") }
-    for (key in presentKeys) {
-        val existing = copy.optJSONArray(key)?.objects() ?: continue
-        val ordered = org.json.JSONArray()
-        for (wanted in custom) {
-            val wantedSym = wanted.optString("symbol")
-            val wantedMint = wanted.optString("mint")
-            val match =
-                    existing.firstOrNull { item ->
-                        (wantedMint.isNotBlank() &&
-                                (item.optString("mint") == wantedMint ||
-                                        item.optString("address") == wantedMint)) ||
-                                (wantedSym.isNotBlank() &&
-                                        item.optString("symbol")
-                                                .equals(wantedSym, ignoreCase = true))
-                    }
-            ordered.put(
-                    match
-                            ?: JSONObject()
-                                    .put("symbol", wantedSym)
-                                    .put("mint", wantedMint)
-                                    .put("name", wanted.optString("name", wantedSym))
-                                    .put("usdValue", 0.0),
-            )
-        }
-        copy.put(key, ordered)
+    if (data == null || chart.optString("visualization").tokenLimit() == 0) return data
+    val copy = JSONObject(data.toString())
+    for (key in listOf("tokens", "assets", "items")) {
+        val existing = copy.optJSONArray(key)?.objects()?.associateBy { it.walletAssetMint() } ?: continue
+        copy.put(key, org.json.JSONArray(custom.mapNotNull { it.walletAssetMint()?.let(existing::get) }))
     }
     return copy
 }

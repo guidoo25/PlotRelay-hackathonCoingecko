@@ -10,7 +10,9 @@ type Relationship = { data?: { id?: string } };
 
 type TokenResponse = {
   data?: {
+    id?: string;
     attributes?: {
+      coingecko_coin_id?: string;
       symbol?: string;
       market_cap_usd?: string | null;
       image_url?: string;
@@ -47,20 +49,64 @@ function nonnegative(value: unknown): number | null {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
+function tradeTimestamp(value: unknown): number | null {
+  const numeric = nonnegative(value);
+  if (numeric !== null) return Math.floor(numeric);
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed / 1000);
+  }
+  return null;
+}
+
+type TradeItem = {
+  attributes?: {
+    block_timestamp?: string;
+    from_token_address?: string;
+    to_token_address?: string;
+    price_from_in_usd?: string;
+    price_to_in_usd?: string;
+  };
+};
+
+function latestTrade(
+  res: { data?: TradeItem[] } | null | undefined,
+  mint?: string,
+): { timestamp: number | null; priceUsd: number | null } {
+  const rows = Array.isArray(res?.data) ? res.data : [];
+  let bestTs: number | null = null;
+  let bestPrice: number | null = null;
+  for (const row of rows) {
+    const attrs = row?.attributes;
+    const ts = tradeTimestamp(attrs?.block_timestamp);
+    if (ts !== null && (bestTs === null || ts > bestTs)) {
+      bestTs = ts;
+      if (mint) {
+        bestPrice = attrs?.to_token_address === mint
+          ? nonnegative(attrs.price_to_in_usd)
+          : attrs?.from_token_address === mint
+            ? nonnegative(attrs.price_from_in_usd)
+            : null;
+      }
+    }
+  }
+  return { timestamp: bestTs, priceUsd: bestPrice };
+}
+
 function tradeAge(timestamp: unknown, now: number) {
-    const last = nonnegative(timestamp);
-    const age = last && Number.isInteger(last) && last <= now ? now - last : null;
-    const beatState = age === null ? 5 : age < 60 ? 0 : age < 300 ? 1 : age < 900 ? 2 : age < 3600 ? 3 : 4;
-    const ageText = age === null ? '—' : age < 60 ? age + 's' : age < 3600 ? Math.floor(age / 60) + 'm'
-      : age < 86400 ? Math.floor(age / 3600) + 'h ' + Math.floor(age % 3600 / 60) + 'm' : Math.floor(age / 86400) + 'd';
-    return { age, ageText, beatState };
+  const last = tradeTimestamp(timestamp);
+  const age = last && Number.isInteger(last) && last <= now ? now - last : null;
+  const beatState = age === null ? 5 : age < 60 ? 0 : age < 300 ? 1 : age < 900 ? 2 : age < 3600 ? 3 : 4;
+  const ageText = age === null ? '—' : age < 60 ? age + 's' : age < 3600 ? Math.floor(age / 60) + 'm'
+    : age < 86400 ? Math.floor(age / 3600) + 'h ' + Math.floor(age % 3600 / 60) + 'm' : Math.floor(age / 86400) + 'd';
+  return { age, ageText, beatState };
 }
 
 function tradePrice(raw: unknown) {
-    const price = nonnegative(raw);
-    return !price ? '—' : '$' + (price < 0.000001 ? price.toExponential(2) :
-          price.toLocaleString('en-US', price < 1 ? { maximumSignificantDigits: 4 } :
-            { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const price = nonnegative(raw);
+  return !price ? '—' : '$' + (price < 0.000001 ? price.toExponential(2) :
+    price.toLocaleString('en-US', price < 1 ? { maximumSignificantDigits: 4 } :
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 }
 
 const defaultRadar = [
@@ -98,28 +144,28 @@ const clock = new Intl.DateTimeFormat('en-GB', {
 
 @Injectable()
 export class TokenPulse {
-  private trendingCache: { expiresAt: number; ranksBySymbol: Map<string, number> } | null = null;
+  private trendingCache: { expiresAt: number; ranksByCoinId: Map<string, number> } | null = null;
 
-  constructor(private readonly market: CoinGeckoClient) {}
+  constructor(private readonly market: CoinGeckoClient) { }
 
-  private async getTrendingBySymbol(): Promise<Map<string, number>> {
+  private async getTrendingByCoinId(): Promise<Map<string, number>> {
     if (this.trendingCache && this.trendingCache.expiresAt > Date.now()) {
-      return this.trendingCache.ranksBySymbol;
+      return this.trendingCache.ranksByCoinId;
     }
-    const ranksBySymbol = new Map<string, number>();
+    const ranksByCoinId = new Map<string, number>();
     const trending = await this.market.getV3('search/trending').catch(() => null);
     const coins = Array.isArray(trending?.coins) ? trending.coins : [];
     coins.forEach((entry: any, idx: number) => {
-      const sym = String(entry?.item?.symbol ?? '').trim().toUpperCase();
-      if (sym && !ranksBySymbol.has(sym)) ranksBySymbol.set(sym, idx + 1);
+      const sym = String(entry?.item?.id ?? '').trim();
+      if (sym && !ranksByCoinId.has(sym)) ranksByCoinId.set(sym, idx + 1);
     });
-    this.trendingCache = { expiresAt: Date.now() + 5 * 60 * 1000, ranksBySymbol };
-    return ranksBySymbol;
+    this.trendingCache = { expiresAt: Date.now() + 5 * 60 * 1000, ranksByCoinId };
+    return ranksByCoinId;
   }
 
-  async forPoolOrToken(address: string, timeframe: PulseTimeframe) {
+  async forPoolOrToken(address: string, timeframe: PulseTimeframe, pet = false) {
     try {
-      return await this.forToken(address, timeframe);
+      return await this.forToken(address, timeframe, pet);
     } catch (error) {
       const is404 =
         error instanceof NotFoundException ||
@@ -131,41 +177,55 @@ export class TokenPulse {
       const baseId = pool?.data?.relationships?.base_token?.data?.id ?? '';
       const baseMint = baseId.startsWith('solana_') ? baseId.slice('solana_'.length) : '';
       if (!baseMint) throw error;
-      return this.forToken(baseMint, timeframe);
+      return this.forToken(baseMint, timeframe, pet);
     }
   }
 
   async radar(wallet?: string, custom: string[] = []) {
     let requested = custom;
+    const walletSymbols = new Map<string, string>();
     if (!custom.length && wallet) {
       const res = await this.market.get('wallets/' + wallet + '/balances', { networks: 'solana' }).catch(() => null);
-      const balances: { value_usd?: number; token_type?: string; address?: string }[] =
+      const balances: { value_usd?: number; token_type?: string; address?: string; symbol?: string }[] =
         res?.data?.attributes?.balances ?? [];
-      requested = [...balances].sort((a,b) => (nonnegative(b.value_usd) ?? 0) - (nonnegative(a.value_usd) ?? 0))
+      for (const asset of balances) {
+        const mint = asset.token_type === 'native' ? defaultRadar[0] : asset.address ?? '';
+        if (mint && asset.symbol?.trim() && !walletSymbols.has(mint)) {
+          walletSymbols.set(mint, asset.symbol.trim());
+        }
+      }
+      requested = [...balances].sort((a, b) => (nonnegative(b.value_usd) ?? 0) - (nonnegative(a.value_usd) ?? 0))
         .map(asset => asset.token_type === 'native' ? defaultRadar[0] : asset.address ?? '');
     } else if (!custom.length) requested = defaultRadar;
-    const slots = [...new Set(requested.filter(m => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)))].slice(0,6);
+    const slots = [...new Set(requested.filter(m => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)))].slice(0, 6);
     // Canonical order shares cached market data without moving the user's channels.
     const response = slots.length ? await this.market.get('networks/solana/tokens/multi/' +
       [...slots].sort().join(',')).catch(() => null) : null;
-    const tokens = new Map<string, {symbol?: string; price_usd?: string; last_trade_timestamp?: string | number}>();
+    const tokens = new Map<string, { symbol?: string; price_usd?: string; last_trade_timestamp?: string | number }>();
     for (const item of response?.data ?? []) {
       const key = item.attributes?.address ?? item.id?.replace(/^solana_/, '');
       if (key && item.attributes) tokens.set(key, item.attributes);
     }
-    const now = Math.floor(Date.now()/1000);
-    const numbers: Record<string,number> = {};
-    const strings: Record<string,string> = {};
+    const tradeByMint = new Map<string, { timestamp: number | null; priceUsd: number | null }>();
+    await Promise.all(slots.map(async mint => {
+      if (tradeTimestamp(tokens.get(mint)?.last_trade_timestamp) !== null) return;
+      const res = await this.market.get('networks/solana/tokens/' + mint + '/trades').catch(() => null);
+      tradeByMint.set(mint, latestTrade(res, mint));
+    }));
+    const now = Math.floor(Date.now() / 1000);
+    const numbers: Record<string, number> = {};
+    const strings: Record<string, string> = {};
     for (let i = 0; i < 6; i++) {
       const mint = slots[i];
       const data = tokens.get(mint);
-      const prefix = 'slot' + (i+1);
-      const { ageText, beatState } = tradeAge(data?.last_trade_timestamp, now);
-      strings[prefix+'Symbol'] = data?.symbol?.trim().slice(0,12) ||
-        (mint ? mint.slice(0,4) + '…' + mint.slice(-4) : '—');
-      strings[prefix+'Price'] = tradePrice(data?.price_usd);
-      strings[prefix+'Age'] = ageText;
-      numbers[prefix+'State'] = beatState;
+      const fallbackTrade = mint ? tradeByMint.get(mint) : undefined;
+      const prefix = 'slot' + (i + 1);
+      const { ageText, beatState } = tradeAge(data?.last_trade_timestamp ?? fallbackTrade?.timestamp, now);
+      strings[prefix + 'Symbol'] = (data?.symbol?.trim() || (mint ? walletSymbols.get(mint) : undefined) || '').slice(0, 12) ||
+        (mint ? mint.slice(0, 4) + '…' + mint.slice(-4) : '—');
+      strings[prefix + 'Price'] = tradePrice(data?.price_usd ?? fallbackTrade?.priceUsd);
+      strings[prefix + 'Age'] = ageText;
+      numbers[prefix + 'State'] = beatState;
     }
     return { strings, numbers };
   }
@@ -178,13 +238,25 @@ export class TokenPulse {
       if (id?.startsWith('solana_')) address = id.slice(7);
     }
     if (!address && !pool) address = 'So11111111111111111111111111111111111111112';
-    // Same request key as priceComparison and tradeInsights. No trade-history request.
+    // Same request key as priceComparison and tradeInsights.
     const token: TokenResponse | null = address ? await this.market.get('networks/solana/tokens/' + address,
       { include: 'top_pools' }).catch(() => null) : null;
     const attrs = token?.data?.attributes;
-    const now = Math.floor(Date.now() / 1000);
-    const { beatState, ageText, age } = tradeAge(attrs?.last_trade_timestamp, now);
     const top = token && address ? rankedPools(token, address)[0] : null;
+    let lastTradeTs = tradeTimestamp(attrs?.last_trade_timestamp);
+    if (lastTradeTs === null && address) {
+      const tokenTrades = await this.market.get('networks/solana/tokens/' + address + '/trades').catch(() => null);
+      lastTradeTs = latestTrade(tokenTrades).timestamp;
+    }
+    if (lastTradeTs === null) {
+      const poolAddr = pool ?? top?.pool.attributes?.address;
+      if (poolAddr) {
+        const poolTrades = await this.market.get('networks/solana/pools/' + poolAddr + '/trades').catch(() => null);
+        lastTradeTs = latestTrade(poolTrades).timestamp;
+      }
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const { beatState, ageText, age } = tradeAge(lastTradeTs, now);
     const volume = nonnegative(top?.pool.attributes?.volume_usd?.h24);
     const trades = top?.pool.attributes?.transactions?.h24;
     const count = (value?: number) => nonnegative(value)?.toLocaleString('en-US') ?? '—';
@@ -205,18 +277,19 @@ export class TokenPulse {
 
   async tradeInsights(address: string) {
     const path = 'networks/solana/tokens/' + address;
-    const [token, meta, prices] = await Promise.all([
-      this.market.get(path, { include:'top_pools' }).catch(() => null) as Promise<TokenResponse | null>,
+    const [token, meta, prices, tradesRes] = await Promise.all([
+      this.market.get(path, { include: 'top_pools' }).catch(() => null) as Promise<TokenResponse | null>,
       this.market.get(path + '/info').catch(() => null),
       this.market.simplePrice('usd-coin', 'usd').catch(() => null),
+      this.market.get(path + '/trades').catch(() => null),
     ]);
     const info = meta?.data?.attributes;
-    const top = token && rankedPools(token,address).find(({pool,isBase}) =>
+    const top = token && rankedPools(token, address).find(({ pool, isBase }) =>
       (nonnegative(isBase ? pool.attributes?.base_token_price_usd : pool.attributes?.quote_token_price_usd) ?? 0) > 0);
     const pool = top?.pool.attributes;
     const trades = pool?.transactions?.h24;
     const usdc = prices?.['usd-coin'];
-    const age = Date.now()/1000 - Number(usdc?.last_updated_at);
+    const age = Date.now() / 1000 - Number(usdc?.last_updated_at);
     const score = nonnegative(info?.gt_score);
     return {
       usdcUsd: age >= -60 && age <= 300 ? nonnegative(usdc?.usd) : null,
@@ -225,7 +298,7 @@ export class TokenPulse {
       volume24hUsd: nonnegative(pool?.volume_usd?.h24),
       buys24h: nonnegative(top?.isBase ? trades?.buys : trades?.sells),
       sells24h: nonnegative(top?.isBase ? trades?.sells : trades?.buys),
-      lastTrade: nonnegative(token?.data?.attributes?.last_trade_timestamp),
+      lastTrade: tradeTimestamp(token?.data?.attributes?.last_trade_timestamp) ?? latestTrade(tradesRes).timestamp,
       gtScore: score !== null && score <= 100 ? score : null,
       top10Pct: topTen(info?.holders),
       mintActive: authority(info?.mint_authority),
@@ -233,6 +306,19 @@ export class TokenPulse {
       honeypot: typeof info?.is_honeypot === 'boolean' ? info.is_honeypot :
         info?.is_honeypot === 'yes' ? true : info?.is_honeypot === 'no' ? false : null,
     };
+  }
+
+  async cartPrices(mints: string[]) {
+    const ids = [...new Set(mints)].slice(0, 6);
+    if (!ids.length)
+      return { items: [] };
+    const result = await this.market.get('networks/solana/tokens/multi/' + ids.join(','));
+    const rows = Array.isArray(result?.data) ? result.data : [];
+    return { items: ids.map(mint => {
+        const attrs = rows.find((row: any) => row?.attributes?.address === mint)?.attributes;
+        const price = nonnegative(attrs?.price_usd);
+        return { mint, symbol: attrs?.symbol ?? null, priceUsd: price && price > 0 ? price : null };
+      }) };
   }
 
   async priceComparison(address: string) {
@@ -246,7 +332,17 @@ export class TokenPulse {
     });
     const spot = selected?.isBase ? selected.pool.attributes?.base_token_price_usd
       : selected?.pool.attributes?.quote_token_price_usd;
-    const change = token.data?.attributes?.price_change_percentage?.h24;
+    let change = token.data?.attributes?.price_change_percentage?.h24;
+    if (change == null || String(change).trim() === '') {
+      const simple = typeof this.market.getV3 === 'function'
+        ? await this.market.getV3('simple/token_price/solana', {
+          contract_addresses: address,
+          vs_currencies: 'usd',
+          include_24hr_change: 'true',
+        }).catch(() => null)
+        : null;
+      change = simple?.[address]?.usd_24h_change ?? null;
+    }
     const changePct = change == null || String(change).trim() === '' ? NaN : Number(change);
     return {
       change24hPct: Number.isFinite(changePct) && changePct >= -100 ? changePct : null,
@@ -256,7 +352,7 @@ export class TokenPulse {
     };
   }
 
-  async forToken(address: string, timeframe: PulseTimeframe) {
+  async forToken(address: string, timeframe: PulseTimeframe, pet = false) {
     const path = 'networks/solana/tokens/' + address;
     const [token, info, trendingRanks] = await Promise.all([
       this.market.get(path, { include: 'top_pools' }) as Promise<TokenResponse>,
@@ -264,10 +360,12 @@ export class TokenPulse {
         if (error instanceof HttpException && [403, 404].includes(error.getStatus())) return null;
         throw error;
       }),
-      this.getTrendingBySymbol(),
+      this.getTrendingByCoinId(),
     ]);
     const attributes = token.data?.attributes;
-    if (!attributes) throw new NotFoundException('Solana token not found');
+    if (!attributes || (token.data?.id && token.data.id !== 'solana_' + address)) {
+      throw new NotFoundException('Solana token not found');
+    }
 
     const selected = rankedPools(token, address)[0];
     const reserve = selected?.reserve ?? null;
@@ -301,14 +399,31 @@ export class TokenPulse {
       ? selected?.pool.attributes?.base_token_price_usd
       : selected?.pool.attributes?.quote_token_price_usd;
     const spotPrice = nonnegative(rawSpot);
-    const spreadBps = spotPrice !== null && refPrice !== null && refPrice > 0
+    const spreadBps = spotPrice !== null && spotPrice > 0 && refPrice !== null && refPrice > 0
       ? Math.round(((spotPrice - refPrice) / refPrice) * 10_000)
-      : 0;
-    const absBps = Math.abs(spreadBps);
-    const priceFairnessState = absBps <= 75 ? 0 : absBps <= 250 ? 1 : 2;
-
-    const rawH24 = Number(selected?.pool.attributes?.price_change_percentage?.h24);
-    const h24ChangePct = Number.isFinite(rawH24) ? rawH24 : null;
+      : null;
+    const absBps = spreadBps === null ? null : Math.abs(spreadBps);
+    const priceFairnessState = absBps === null ? null : absBps <= 75 ? 0 : absBps <= 250 ? 1 : 2;
+    function change(raw: unknown) {
+      if (typeof raw !== 'number' && (typeof raw !== 'string' || !raw.trim()))
+        return null;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= -100 ? n : null;
+    }
+    let h24ChangePct = change(attributes.price_change_percentage?.h24)
+      ?? (selected?.isBase ? change(selected.pool.attributes?.price_change_percentage?.h24) : null);
+    const coinId = attributes.coingecko_coin_id ?? infoAttrs?.coingecko_coin_id;
+    let weeklyChangePct: number | null = null;
+    let athChangePct: number | null = null;
+    if (pet && typeof coinId === 'string' && /^[a-z0-9_-]+$/i.test(coinId)) {
+      const rows = await this.market.getV3('coins/markets', {
+        ids: coinId, vs_currency: 'usd', price_change_percentage: '7d',
+      }).catch(() => null);
+      const market = Array.isArray(rows) ? rows.find(row => row?.id === coinId) : null;
+      weeklyChangePct = change(market?.price_change_percentage_7d_in_currency);
+      athChangePct = change(market?.ath_change_percentage);
+      h24ChangePct = h24ChangePct ?? change(market?.price_change_percentage_24h);
+    }
     const marketMood = h24ChangePct === null || Math.abs(h24ChangePct) < 3 ? 0 : h24ChangePct >= 3 ? 1 : 2;
 
     const tokenSymbol = attributes.symbol?.trim() || address.slice(0, 6);
@@ -321,20 +436,27 @@ export class TokenPulse {
     const vol24hUsd = nonnegative(attributes.volume_usd?.h24) ?? nonnegative(selected?.pool.attributes?.volume_usd?.h24);
     const h24Txns = selected?.pool.attributes?.transactions?.h24;
     const totalTxns24h = (h24Txns?.buys ?? 0) + (h24Txns?.sells ?? 0);
-    const trendingRank = trendingRanks.get(tokenSymbol.toUpperCase()) ?? null;
-
+    const trendingRank = trendingRanks.get(coinId) ?? null;
     return {
       tokenSymbol,
+      mint: address,
+      priceUsd: refPrice ?? spotPrice,
+      transactions24h: h24Txns && selected
+        ? (selected.isBase ? h24Txns : { buys: h24Txns.sells, sells: h24Txns.buys }) : null,
+      noData: refPrice === null && spotPrice === null && !selected && !infoAttrs && h24ChangePct === null,
       gtScoreText: roundedGt === null ? 'GT —' : `GT ${roundedGt}`,
       gtScore: roundedGt,
+      mintActive: mint,
+      freezeActive: freeze,
+      ...(pet ? { weeklyChangePct, athChangePct } : {}),
       timeframeText: timeframe,
       clockText: clock.format(new Date()),
       liquidityText: reserve === null ? '— LIQ' : `${usd.format(reserve)} LIQ`,
       mcapRatioText: liquidityRatio === null ? '— MCAP' : `${percentage.format(liquidityRatio)}% MCAP`,
       buysText: roundedBuys === null ? '— BUYS' : `${roundedBuys}% BUYS`,
       sellsText: roundedBuys === null ? '— SELLS' : `${100 - roundedBuys}% SELLS`,
-      liquidityRatioPct: Math.min(100, liquidityRatio ?? 0),
-      buyPressurePct: buyPressure ?? 0,
+      liquidityRatioPct: liquidityRatio === null ? null : Math.min(100, liquidityRatio),
+      buyPressurePct: buyPressure,
       reserveUsd: reserve !== null ? Math.round(reserve) : null,
       vol24hUsd: vol24hUsd !== null ? Math.round(vol24hUsd) : null,
       isLowLiquidity: (reserve !== null && reserve < 15_000) || (liquidityRatio !== null && liquidityRatio < 1),
@@ -361,8 +483,8 @@ export class TokenPulse {
       crowdState,
       isBullish,
       isBearish,
-      sentimentText: `${sentimentPct}% ${isBullish ? 'BULLISH' : isBearish ? 'BEARISH' : 'NEUTRAL'}`,
-      watchlistText: vol24hUsd !== null ? `${usd.format(vol24hUsd)} 24H VOL` : `${totalTxns24h.toLocaleString('en-US')} TXNS`,
+      sentimentText: buyPressure === null ? "—" : `${sentimentPct}% ${isBullish ? 'BULLISH' : isBearish ? 'BEARISH' : 'NEUTRAL'}`,
+      watchlistText: vol24hUsd !== null ? `${usd.format(vol24hUsd)} 24H VOL` : !h24Txns ? "— TXNS" : `${totalTxns24h.toLocaleString('en-US')} TXNS`,
       trendingText: trendingRank !== null
         ? `TRENDING #${trendingRank}`
         : h24ChangePct !== null

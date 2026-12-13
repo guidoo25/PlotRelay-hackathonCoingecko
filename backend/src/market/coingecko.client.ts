@@ -3,6 +3,7 @@ import { BadGatewayException, HttpException, Injectable, ServiceUnavailableExcep
 type CacheEntry = { expiresAt: number; payload: unknown };
 
 function ttlForPath(path: string): number {
+  if (path.endsWith('/ohlcv/day')) return 15 * 60_000;
   if (path.startsWith('coins/list')) return 60 * 60 * 1000;
   if (path.includes('/info')) return 3 * 60 * 1000;
   if (path.startsWith('search/trending') || path.startsWith('rwas/markets') || path === 'news') {

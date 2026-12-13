@@ -245,56 +245,25 @@ class PanelRepository(private val context: Context) {
             }
             val candles = mutableMapOf<String, List<DoubleArray>>()
             val comparisons = mutableMapOf<String, JSONObject>()
-            val priceCharts = charts.filterNot { it.optString("visualization").isDynamicRive() }
+            val priceCharts = charts.filter { it.optString("visualization") in setOf("", "classic", "balance-v1") }
             val tokenMints = priceCharts.mapNotNull { it.optString("tokenMint").takeIf(String::isNotEmpty) }.toSet()
-            val pools = priceCharts.filter { it.optString("tokenMint").isEmpty() }
-                .map { it.optString("pool") }.distinct()
-            for (mint in tokenMints) {
-                try {
-                    candles[mint] = walletData.tokenCandles(mint)
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // Leave the chart empty when the price history is unavailable.
+            for ((pool, group) in priceCharts.groupBy { it.optString("pool") }) {
+                if (pool.isBlank()) continue
+                if (group.any { it.optString("visualization") != "balance-v1" }) {
+                    runCatching {
+                        candles[pool] = if (pool in tokenMints) walletData.tokenCandles(pool)
+                            else marketCandles("market/pools/$pool/ohlcv?timeframe=hour")
+                    }
+                }
+                if (pool in tokenMints) {
+                    if (group.any { it.optString("visualization") == "balance-v1" }) {
+                        runCatching { comparisons[pool] = json("market/tokens/$pool/balance") }
+                    }
+                } else runCatching {
+                    val entries = json("market/compare?addresses=$pool").getJSONArray("data")
+                    comparisons[pool] = entries.getJSONObject(0).getJSONObject("attributes")
                 }
             }
-            if (!preview)
-                for (pool in pools) {
-                    runCatching {
-                        candles[pool] =
-                            marketCandles("market/pools/$pool/ohlcv?timeframe=hour")
-                    }
-                    runCatching {
-                        val entries = json("market/compare?addresses=$pool").getJSONArray("data")
-                        comparisons[pool] = entries.getJSONObject(0).getJSONObject("attributes")
-                    }
-                }
-            if (preview)
-                for (pool in pools) {
-                    val now = System.currentTimeMillis() / 1000.0 - 3600
-                    candles[pool] =
-                        (0..47).map { i ->
-                            val close = 180.0 + i * 0.2 + kotlin.math.sin(i.toDouble()) * 2
-                            doubleArrayOf(
-                                now - (47 - i) * 3600,
-                                close - 0.5,
-                                close + 1,
-                                close - 1,
-                                close,
-                                10000.0 + (i % 5) * 2000,
-                            )
-                        }
-                }
-            if (preview)
-                for (pool in pools) comparisons[pool] =
-                    JSONObject()
-                        .put("reserve_in_usd", "48920410")
-                        .put(
-                            "transactions",
-                            JSONObject()
-                                .put("h24", JSONObject().put("buys", 1240).put("sells", 760)),
-                        )
-                        .put("volume_usd", JSONObject().put("h24", "192450800"))
             val stickerCatalog =
                 context.assets.open("stickers-catalog.json").bufferedReader().use {
                     JSONArray(it.readText()).objects()
@@ -411,6 +380,29 @@ class PanelRepository(private val context: Context) {
             JSONObject(
                 """{"charts":[{"pool":"58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2","metric":"base_token_price_usd","preset":"lava-v1","chartType":"area"},{"pool":"HVNwzt7Pxfu76KHCMQPTLuTCLTm6WnQ1esLv4eizseSv","metric":"volume_interval_usd","preset":"static-v1","chartType":"bars"}]}"""
             )
+
+        // Choose once per blank panel. Each group covers a different market signal.
+        internal fun discoveryStarter(
+            access: CatalogAccess,
+            random: kotlin.random.Random = kotlin.random.Random.Default,
+        ): JSONObject {
+            val groups = listOf(
+                listOf(HOT_POOLS_GRILL, HOT_POOLS_POKER, "hot-pools-toaster-v1", "hot-pools-marquee-v1"),
+                listOf(LAUNCHYARD, DEPARTURE_BOARD),
+                listOf(BUY_RADAR_SONAR),
+                listOf(SECTOR_RACE),
+                listOf(RWA_SPREAD),
+            ).map { group -> group.filterNot(access::locked) }.filter { it.isNotEmpty() }
+            val choices = groups.shuffled(random).map { it.random(random) }.take(2)
+            // If only one signal is unlocked, prefer two different designs over a duplicate.
+            val ids = if (choices.size == 1) groups.single().shuffled(random).take(2) else choices
+            val spec = starter()
+            val charts = spec.getJSONArray("charts")
+            ids.forEachIndexed { index, id ->
+                charts.getJSONObject(index).selectVisualization(id, null)
+            }
+            return spec
+        }
 
         fun draft(raw: String): JSONObject {
             val text = raw.trim()

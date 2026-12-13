@@ -3,7 +3,7 @@ import { dynamicFrame } from '../visualizations/dynamic-rives';
 import { forWalletRive } from './rive-empty-wallet';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Body, Controller, Get, Header, Headers, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadGatewayException, HttpException, Body, Controller, Get, Header, Headers, Module, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { IsIn, IsObject, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { AuthModule } from '../auth/auth.module';
 import { MarketAuthGuard } from '../auth/wallet';
@@ -26,7 +26,9 @@ class Pool { @Matches(new RegExp('^' + poolPattern + '$')) address!: string; }
 class Compare { @Matches(new RegExp('^' + poolPattern + '(,' + poolPattern + '){0,11}$')) addresses!: string; }
 class Search { @IsString() @Length(1, 100) q!: string; }
 class Period { @IsOptional() @IsIn(['minute', 'hour', 'day']) timeframe?: string; }
-class TokenPulseQuery { @IsOptional() @IsIn(['5M', '1H', '24H']) timeframe?: PulseTimeframe; }
+class TokenPulseQuery {
+  @IsOptional() @IsIn(['pet']) details?: string;
+  @IsOptional() @IsIn(['5M', '1H', '24H']) timeframe?: PulseTimeframe; }
 class MoodQuery {
   @IsOptional() @IsIn(['bullish', 'bearish', 'neutral']) mood?: 'bullish' | 'bearish' | 'neutral';
   @IsOptional() @IsString() @Length(1, 128) seed?: string;
@@ -115,12 +117,24 @@ class MarketController {
   @Get('tokens/:address/holders') holders(@Param() token: Pool) {
     return this.sources.holders(token.address);
   }
-  @Get('tokens/:address/pulse') pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
-    return this.tokenPulse.forPoolOrToken(token.address, query.timeframe ?? '1H');
+  @Get('tokens/:address/pulse') async pulse(@Param() token: Pool, @Query() query: TokenPulseQuery) {
+    try {
+      return await this.tokenPulse.forPoolOrToken(token.address, query.timeframe ?? '1H', query.details === 'pet');
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 404) return { mint: token.address, noData: true };
+      throw error;
+    }
   }
-  @Get('tokens/rich') richTokens(@Query() query: MintsQuery) {
+  private selection(snapshot: Awaited<ReturnType<WalletSources['richInsights']>>) {
+    if (!snapshot.items.length) return snapshot;
+    const items = snapshot.items.map(item => item.hasPosition ? item
+      : { ...item, valueUsd: null, weightPct: null });
+    return { ...snapshot, items, totalUsd: items.every(item => item.hasPosition)
+      ? snapshot.totalUsd : null };
+  }
+  @Get('tokens/rich') async richTokens(@Query() query: MintsQuery) {
     const mints = query.mints ? query.mints.split(',') : [];
-    return this.sources.richInsights(undefined, mints);
+    return this.selection(await this.sources.richInsights(undefined, mints));
   }
   @Get('pools') async pools() {
     return this.attachPoolImages(await this.client.get('networks/solana/pools', { include: 'base_token' }));
@@ -132,7 +146,38 @@ class MarketController {
     return this.hotPools.marquee();
   }
   @Get('search') async search(@Query() query: Search) {
-    return this.attachPoolImages(await this.client.get('search/pools', { network: 'solana', query: query.q, include: 'base_token' }));
+    const q = query.q.trim();
+    const exact = new RegExp('^' + poolPattern + '$').test(q);
+    const response = await this.client.get('search/pools', {
+      network: 'solana', query: q, include: 'base_token,quote_token',
+    }).catch(error => {
+      if (!exact) throw error;
+      return null;
+    });
+    if (!exact) return this.attachPoolImages(response);
+    const matches = (response?.data ?? []).filter((row: any) =>
+      row.attributes?.address === q || row.relationships?.base_token?.data?.id === 'solana_' + q);
+    if (matches.length) return this.attachPoolImages({ ...response, data: matches });
+    // An exact mint may only be a quote token or have no searchable pool.
+    const token = await this.client.get('networks/solana/tokens/' + q, { include: 'top_pools' }).catch(() => null);
+    const attrs = token?.data?.attributes;
+    if (attrs?.address !== q && token?.data?.id !== 'solana_' + q) return { data: [] };
+    return { data: [{
+      id: 'solana_' + q, type: 'token',
+      attributes: { address: q, name: attrs?.symbol || attrs?.name || q.slice(0, 8),
+        image_url: attrs?.image_url, base_token_price_usd: attrs?.price_usd },
+      relationships: { base_token: { data: { id: 'solana_' + q } } },
+    }] };
+  }
+  @Get('tokens/:address/balance')
+  async balance(@Param() token: Pool) {
+    try {
+      const pulse = await this.tokenPulse.forToken(token.address, '24H');
+      return { transactions: { h24: pulse.transactions24h } };
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 404) return { noData: true };
+      throw error;
+    }
   }
   private attachPoolImages(res: any) {
     const images = new Map<string, string>();
@@ -156,6 +201,7 @@ class MarketController {
   @Get('wallets/:address')
   async wallet(@Param() wallet: Pool) {
     const result = await this.client.get('wallets/' + canonicalWallet(wallet.address) + '/balances', { networks: 'solana' });
+    if (!Array.isArray(result?.data?.attributes?.balances)) throw new BadGatewayException('Wallet balances unavailable');
     const balances: { address: string; token_type?: string; image_url?: string }[] =
       result?.data?.attributes?.balances ?? [];
     const mintOf = (asset: typeof balances[number]) => asset.token_type === 'native'
@@ -185,6 +231,12 @@ class MarketController {
   @Get('wallets/:address/xray') xray(@Param() wallet: Pool) {
     return this.sources.xray(wallet.address);
   }
+  @Get('tokens/cart') cart(@Query() query: MintsQuery) {
+    return this.tokenPulse.cartPrices(query.mints?.split(',') ?? []);
+  }
+  @Get('tokens/order-flow') selectedFlow(@Query() query: MintsQuery) {
+    return this.orderFlow.forMints(query.mints?.split(',') ?? []);
+  }
   @Get('wallets/:address/order-flow') flow(@Param() wallet: Pool) {
     return this.orderFlow.forWallet(wallet.address);
   }
@@ -203,7 +255,8 @@ class MarketController {
     const mints = query.mints ? query.mints.split(',') : undefined;
     const snapshot = await this.sources.richInsights(wallet.address, mints, query.period);
     // Weekly P&L already supports empty arrays. Never add a custom token.
-    return mints || query.period ? snapshot : forWalletRive(snapshot);
+    if (mints) return this.selection(snapshot);
+    return query.period ? snapshot : forWalletRive(snapshot);
   }
   @Get('wallets/:address/pnl-days') pnlDays(@Param() wallet: Pool) {
     return this.sources.pnlDays(wallet.address);
@@ -233,13 +286,11 @@ class MarketController {
 
   @Get('rwas')
   async rwas(@Query() query: RwasQuery) {
-    let targets: { ticker: string; address: string; fallbackPrice: number | null; fallbackH24: number; fallbackImage: string | null }[] = [];
+    let targets: { ticker: string; address: string; fallbackImage: string | null }[] = [];
     if (query.addresses) {
       targets = query.addresses.split(',').map((address) => ({
         ticker: address.slice(0, 6),
         address,
-        fallbackPrice: null,
-        fallbackH24: 0,
         fallbackImage: null,
       }));
     } else {
@@ -262,8 +313,6 @@ class MarketController {
             return {
               ticker: String(coin.symbol || coin.id).toUpperCase(),
               address,
-              fallbackPrice: typeof coin.current_price === 'number' ? coin.current_price : null,
-              fallbackH24: typeof coin.price_change_percentage_24h === 'number' ? coin.price_change_percentage_24h : 0,
               fallbackImage: typeof coin.image === 'string' ? coin.image : null,
             };
           })
@@ -304,29 +353,20 @@ class MarketController {
       const ticker = typeof attrs?.symbol === 'string' && attrs.symbol.trim()
         ? attrs.symbol.trim()
         : stock.ticker;
-      const solanaPrice = Number(attrs?.price_usd ?? stock.fallbackPrice);
-      const h24Raw = Number(attrs?.price_change_percentage?.h24);
-      const h24 = Number.isFinite(h24Raw) && h24Raw !== 0 ? h24Raw : stock.fallbackH24;
+      const price = Number(attrs?.price_usd);
+      const solanaPrice = Number.isFinite(price) && price > 0 ? price : null;
       const baseSym = ticker.replace(/x$/i, '').toUpperCase();
-      const candidateRef = rwaBySymbol.get(baseSym) ?? rwaBySymbol.get(ticker.toUpperCase()) ?? null;
-      const externalRef =
-        candidateRef && Number.isFinite(solanaPrice) && Math.abs(candidateRef - solanaPrice) / solanaPrice > 0.0001
-          ? candidateRef
-          : null;
-      const refPrice = externalRef ?? (Number.isFinite(solanaPrice) && solanaPrice > 0 && 100 + h24 > 0
-        ? solanaPrice / (1 + h24 / 100)
-        : null);
-      const spreadPct =
-        Number.isFinite(solanaPrice) && refPrice && refPrice > 0
-          ? ((solanaPrice - refPrice) / refPrice) * 100
-          : 0;
+      const refPrice = rwaBySymbol.get(baseSym) ?? null;
+      const spreadPct = solanaPrice !== null && refPrice !== null
+        ? Number((((solanaPrice - refPrice) / refPrice) * 100).toFixed(2)) : null;
       return {
         ticker,
         address: stock.address,
-        priceUsd: Number.isFinite(solanaPrice) ? solanaPrice : null,
+        priceUsd: solanaPrice,
         referencePriceUsd: refPrice,
-        spreadPct: Number(spreadPct.toFixed(2)),
-        isPremium: spreadPct >= 0,
+        spreadPct,
+        referenceSource: refPrice === null ? null : "CoinGecko RWA",
+        isPremium: spreadPct === null ? null : spreadPct > 0,
         imageUrl: typeof attrs?.image_url === 'string' ? attrs.image_url : stock.fallbackImage,
       };
     });
@@ -364,7 +404,7 @@ class MarketController {
   async getDynamicFrame(@Param('id') id: string, @Query() query: DynamicQuery, @Headers('x-plotrelay-build') build?: string,
     @Headers('authorization') header?: string) {
     await this.pass.assertFrame(header,id);
-    return dynamicFrame(id, { mints: query.mints?.split(','), wallet: query.wallet, mint: query.mint, pool: query.pool, tokenPulse: this.tokenPulse, newsFlash: this.newsFlash, sources: this.sources }, Number(build ?? 0));
+    return dynamicFrame(id, { client: this.client, mints: query.mints?.split(','), wallet: query.wallet, mint: query.mint, pool: query.pool, tokenPulse: this.tokenPulse, newsFlash: this.newsFlash, sources: this.sources }, Number(build ?? 0));
   }
   @Get('news-flash')
   getNewsFlash(@Query() query: NewsFlashQuery) {
@@ -381,6 +421,9 @@ class MarketController {
   @Get('departure-board')
   getDepartureBoard() {
     return this.shedGecko.getDepartureBoard();
+  }
+  @Get('rwa-assets') supportedStocks() {
+    return this.rwaVault.supportedAssets();
   }
   @Get('rwa-vault')
   getRwaVault(@Query() query: RwaVaultQuery) {

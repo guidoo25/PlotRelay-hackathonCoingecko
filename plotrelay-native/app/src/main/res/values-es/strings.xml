@@ -365,4 +365,33 @@
     <string name="trade_ref_only">Solo referencia</string>
     <string name="trade_no_quote">Sin cotización de Jupiter</string>
     <string name="trade_review_change">La cotización cambió. Revisa el nuevo importe y el mínimo antes de comprar.</string>
+    <string name="token_no_data">Sin datos para este token</string>
+    <string name="wallet_position_missing">Sin saldo verificable para esta selección</string>
+    <string name="search_any_token">Buscar cualquier token</string>
+    <string name="token_query_hint">Símbolo o mint de Solana</string>
+    <string name="token_suggestions">Pools populares</string>
+    <string name="token_select">Elegir</string>
+    <string name="target_prices">Inicio %1$s · Meta %2$s</string>
+    <string name="target_missing_price">Precio no disponible. Elige un token con cotización para iniciar el seguimiento.</string>
+    <string name="select_stock">Elegir acción tokenizada</string>
+    <string name="select_positions">Filtrar posiciones de la wallet</string>
+    <string name="holdings_help">Elige activos con saldo valorado en USD. Sin selección se usa la lista automática.</string>
+    <string name="discover_spreads">Compara automáticamente las acciones tokenizadas con sus precios de referencia.</string>
+    <string name="discover_launches">Sigue los nuevos pools y su evolución desde el lanzamiento.</string>
+    <string name="discover_sectors">Compara automáticamente el rendimiento de los sectores.</string>
+    <string name="discover_pressure">Busca pools con actividad compradora y liquidez disponible.</string>
+    <string name="discover_hot">Destaca pools activos de Solana según su volumen y movimiento de precio.</string>
+    <string name="cart_cash">Importe USDC</string>
+    <string name="cart_goal">Meta USD (opcional)</string>
+    <string name="cart_empty">Añade un token y un importe en USDC al carrito.</string>
+    <string name="cart_edit">Editar carrito (%1$d/6)</string>
+    <string name="cart_help" formatted="false">Verde si alcanza o baja de la meta, amarillo hasta un 5% por encima, rojo si la supera por más. Gris sin meta o precio. Toca para revisar la compra. Al publicar compartes importes y metas.</string>
+    <string name="ai_scenarios">Escenarios</string>
+    <string name="ai_history_hint">Simulaciones históricas, sin pronósticos de precio.</string>
+    <string name="ai_choose">Elige la IA</string>
+    <string name="dip_hint" formatted="false">Sin lista se buscan pools activos de Solana con GT ≥ 70, liquidez ≥ $25 mil y al menos 55% de compras. Caída desde el máximo de los últimos 7 días UTC completos.</string>
+    <string name="dip_auto">Explorar automáticamente</string>
+    <string name="what_if_hint">Simula 100 USD al inicio del día UTC hace 1, 7 y 30 días, sin comisiones. Por defecto usa SOL.</string>
+    <string name="harbor_hint">Compras desde 10.000 USD. Primero la última hora y después hasta 24 horas. Cada entrada es una compra distinta. Tiempo al actualizar.</string>
+    <string name="bakery_hint">Aumento del volumen entre las dos últimas horas completas. El importe corresponde a la última hora cerrada.</string>
 </resources>

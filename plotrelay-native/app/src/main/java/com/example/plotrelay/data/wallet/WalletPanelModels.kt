@@ -6,11 +6,8 @@ import java.util.Locale
 import org.json.JSONObject
 
 internal fun PanelState.walletSourceAddress(): String? =
-        (publicWallet?.optString("wallet_address")
-                ?: previewWallet
-                ?: profile?.optString("wallet"))?.takeIf {
-            it.matches(Regex("[1-9A-HJ-NP-Za-km-z]{32,44}"))
-        }
+        listOfNotNull(publicWallet?.optString("wallet_address"), previewWallet, profile?.optString("wallet"))
+            .firstOrNull(::isValidSolanaAddress)
 
 internal const val PNL_TIDE = "pnl-two-layer-tide-v1"
 internal const val PNL_HIVE = "pnl-honeycomb-v1"
@@ -45,10 +42,14 @@ internal fun String.acceptsWalletSource() =
 
 internal data class WalletPanelSource(val path: String) {
     companion object {
-        private const val WSOL_MINT = "So11111111111111111111111111111111111111112"
 
         fun from(chart: JSONObject): WalletPanelSource? {
             val visualization = chart.optString("visualization")
+            if (visualization == CART) {
+                val mints = chart.cartItems().mapNotNull { it.walletAssetMint() }.distinct()
+                if (mints.isEmpty()) return null
+                return WalletPanelSource("market/tokens/cart?mints=" + PanelRepository.encode(mints.joinToString(",")))
+            }
             if (visualization.isDynamicRive()) return dynamicSource(visualization, chart)
             if (visualization == SEEKER_REACTOR) {
                 return chart.optString("portfolioWallet").takeIf { it.isNotBlank() }?.let {
@@ -74,17 +75,18 @@ internal data class WalletPanelSource(val path: String) {
                     }
                 return WalletPanelSource("market/news-flash$query")
             }
-            if (visualization.usesWhaleLayout()) {
+            if (visualization.usesWhaleLayout() || visualization == ORDER_FLOW_GRID) {
+                val route = if (visualization == ORDER_FLOW_GRID) "order-flow" else "whale-lake"
                 val mints = chart.optJSONArray("customTokens")?.objects().orEmpty()
                     .map { it.optString("mint") }.filter(String::isNotBlank).distinct().take(6)
                     .ifEmpty { listOf(chart.optString("tokenMint")).filter(String::isNotBlank) }
                 val address = chart.optString("portfolioWallet")
                 return when {
                     mints.isNotEmpty() -> WalletPanelSource(
-                        "market/tokens/whale-lake?mints=${PanelRepository.encode(mints.joinToString(","))}"
+                        "market/tokens/$route?mints=${PanelRepository.encode(mints.joinToString(","))}"
                     )
                     address.isNotBlank() -> WalletPanelSource(
-                        "market/wallets/${PanelRepository.encode(address)}/whale-lake"
+                        "market/wallets/${PanelRepository.encode(address)}/$route"
                     )
                     else -> null
                 }
@@ -102,8 +104,12 @@ internal data class WalletPanelSource(val path: String) {
                             customMint
                                 ?: chart.optString("tokenMint").takeIf { it.isNotBlank() }
                                 ?: chart.optString("pool").takeIf { it.isNotBlank() }
-                                ?: WSOL_MINT
-                        val route = if (visualization == HOLDERS_STADIUM) "holders" else "pulse"
+                                ?: return null
+                        val route = when (visualization) {
+                            HOLDERS_STADIUM -> "holders"
+                            TOKEN_PET -> "pulse?details=pet"
+                            else -> "pulse"
+                        }
                         WalletPanelSource("market/tokens/${PanelRepository.encode(target)}/$route")
                     }
                     ExtendedRiveKind.WALLET_RICH -> {
@@ -113,17 +119,21 @@ internal data class WalletPanelSource(val path: String) {
                                 ?.take(15)
                                 .orEmpty()
                         val address = chart.optString("portfolioWallet")
+                        if (visualization in positionScenes && address.isBlank()) return null
                         when {
                             visualization == PORTFOLIO_GAP_BUILDER ->
                                 address.takeIf(String::isNotBlank)?.let {
                                     WalletPanelSource("market/opportunities?wallet=${PanelRepository.encode(it)}")
                                 }
+                            customMints.isNotEmpty() -> {
+                                val base = if (visualization !in positionScenes) "market/tokens" else "market/wallets/${PanelRepository.encode(address)}"
+                                val period = if (visualization == PNL_SMOKE_TABLE_WEEKLY) "&period=7d" else ""
+                                WalletPanelSource("$base/rich?mints=${PanelRepository.encode(customMints.joinToString(","))}$period")
+                            }
                             visualization == PNL_SMOKE_TABLE_WEEKLY ->
                                 address.takeIf(String::isNotBlank)?.let {
                                     WalletPanelSource("market/wallets/${PanelRepository.encode(it)}/rich?period=7d")
                                 }
-                            customMints.isNotEmpty() ->
-                                WalletPanelSource("market/tokens/rich?mints=${PanelRepository.encode(customMints.joinToString(","))}")
                             address.isNotEmpty() ->
                                 WalletPanelSource("market/wallets/${PanelRepository.encode(address)}/rich")
                             else -> null
@@ -163,7 +173,6 @@ internal data class WalletPanelSource(val path: String) {
             val base = "market/wallets/${PanelRepository.encode(address)}"
             return WalletPanelSource(
                     when (visualization) {
-                        ORDER_FLOW_GRID -> "$base/order-flow"
                         WALLET_PROTECTION -> "$base/protection"
                         XRAY_WALLET -> "$base/xray"
                         in pnlScenes -> "$base/pnl"
@@ -189,13 +198,16 @@ internal data class WalletPnl(
         val hasStreakBonus: Boolean = winCount >= 8,
         val pnlSummaryText: String? = null,
         val slots: List<WalletPnlSlot> = emptyList(),
+        val estimated: Boolean = false,
 ) {
     val net
         get() = realized + floating
 
     companion object {
         fun from(json: JSONObject): WalletPnl? {
-            val realized = json.optDouble("realizedUsd")
+            if (json.optBoolean("noData") || json.optBoolean("emptyWallet")) return null
+            val estimated = json.optBoolean("estimated") || json.optString("period") == "24h"
+            val realized = if (estimated) 0.0 else json.optDouble("realizedUsd")
             val floating = json.optDouble("unrealizedUsd")
             val period = json.optString("period")
             if ((period != "all_time" && period != "24h") ||
@@ -218,7 +230,7 @@ internal data class WalletPnl(
                         WalletPnlSlot(sym, obj.optString("imageUrl").ifBlank { null })
                     }
                 } else emptyList()
-            return WalletPnl(realized, floating, profitable, wins, losses, bonus, summary, slots)
+            return WalletPnl(realized, floating, profitable, wins, losses, bonus, summary, slots, estimated)
         }
     }
 }
@@ -263,7 +275,10 @@ internal data class RwaSpreadData(
                                 obj.optString("ticker", "").ifEmpty {
                                     return@mapNotNull null
                                 }
-                        val spreadPct = obj.optDouble("spreadPct", 0.0)
+                        val spreadPct = obj.optDouble("spreadPct")
+                        if (!spreadPct.isFinite() || obj.isNull("referenceSource")) {
+                            return@mapNotNull RwaSlot(ticker, "—", false, obj.optString("imageUrl").ifBlank { null })
+                        }
                         val isPremium = obj.optBoolean("isPremium", spreadPct >= 0.0)
                         val sign = if (spreadPct >= 0) "+" else ""
                         val spreadText =
@@ -272,8 +287,16 @@ internal data class RwaSpreadData(
                     }
             if (slots.isEmpty()) return null
             val (clock, status) = nyseStatus(locale)
-            val bullish = slots.count { it.isPremium } >= (slots.size + 1) / 2
-            return RwaSpreadData(clock, status, bullish, slots)
+            val measured = slots.filter { it.spreadText != "—" }
+            val bullish = measured.count { it.isPremium } > measured.size / 2
+            val caption = when {
+                measured.isEmpty() -> "NO REFERENCE"
+                measured.size < slots.size -> "PARTIAL DATA"
+                else -> status
+            }
+            // Clear unused rows so sample values from the artboard cannot leak through.
+            return RwaSpreadData(clock, caption, bullish,
+                slots + List(8 - slots.size) { RwaSlot("—", "—", false) })
         }
     }
 }
@@ -409,17 +432,17 @@ internal fun WalletPnl.labels(id: String, locale: Locale): Map<String, String> {
                     "mainMetricText" to walletUsd(net, locale),
                     "subLabel" to
                             "$filledCells/19 · " +
-                                    if (spanish) "ACTIVOS · REALIZADO +" else "ASSETS · REALIZED +",
+                                    if (estimated) "↑ · 24 h" else if (spanish) "ACTIVOS · REALIZADO +" else "ASSETS · REALIZED +",
             )
     else
             mapOf(
                     "netAmount" to walletUsd(net, locale),
-                    "realizedAmount" to walletUsd(realized, locale),
+                    "realizedAmount" to if (estimated) "—" else walletUsd(realized, locale),
                     "unrealizedAmount" to walletUsd(floating, locale),
-                    "periodLabel" to if (spanish) "Acumulado" else "All time",
-                    "netLabel" to if (spanish) "PnL neto" else "Net PnL",
+                    "periodLabel" to if (estimated) "24 h" else if (spanish) "Acumulado" else "All time",
+                    "netLabel" to if (estimated) "Δ 24 h" else if (spanish) "PnL neto" else "Net PnL",
                     "realizedLabel" to if (spanish) "Realizado" else "Realized",
-                    "unrealizedLabel" to if (spanish) "Flotante" else "Unrealized",
+                    "unrealizedLabel" to if (estimated) "Est." else if (spanish) "Flotante" else "Unrealized",
             )
 }
 
@@ -442,7 +465,13 @@ internal fun WalletStake.rewardCaption(locale: Locale): String? {
     return "+${number.format(amount)} SOL · $label $epoch"
 }
 
-internal fun portfolioAssets(snapshot: JSONObject, visualization: String): List<JSONObject> {
+internal fun portfolioAssets(snapshot: JSONObject, visualization: String, custom: List<JSONObject> = emptyList()): List<JSONObject> {
+    if (custom.isNotEmpty()) {
+        val holdings = snapshot.optJSONArray("balances")?.objects().orEmpty()
+            .filter { it.optDouble("value_usd").let { value -> value.isFinite() && value > 0 } }
+            .associateBy { it.walletAssetMint() }
+        return custom.mapNotNull { it.walletAssetMint()?.let(holdings::get) }
+    }
     val count =
             when (visualization) {
                 "orbit-assets-v1" -> 3
@@ -452,7 +481,43 @@ internal fun portfolioAssets(snapshot: JSONObject, visualization: String): List<
     return snapshot.optJSONArray("balances")
             ?.objects()
             .orEmpty()
-            .filter { it.optDouble("value_usd").let { value -> value.isFinite() && value >= 1.0 } }
+            .filter { it.optDouble("value_usd").let { value -> value.isFinite() && value > 0.0 } }
             .sortedByDescending { it.optDouble("value_usd") }
             .take(count)
+}
+
+internal val positionScenes = setOf(
+    "mirror-aquarium-v1", "wallet-clock-v1", "wallet-dna-v1", DEPTH_COCKPIT_PANEL,
+    PNL_BANQUET, PNL_RANCH, PNL_SUSHI_BELT, PNL_SMOKE_TABLE, PNL_SMOKE_TABLE_WEEKLY, PORTFOLIO_ARRIVALS,
+)
+
+internal fun JSONObject.selectionIssue(snapshot: JSONObject): Int? {
+    val id = optString("visualization")
+    if (id.isDynamicRive()) return null
+    if (id.isPriceTarget() && snapshot.targetQuote() == null) return R.string.token_no_data
+    val custom = optJSONArray("customTokens")?.objects().orEmpty()
+    if (snapshot.optBoolean("emptyWallet") || snapshot.optJSONArray("balances")?.length() == 0) {
+        if (custom.isNotEmpty() && id.holdingsFilter()) return R.string.wallet_position_missing
+        return R.string.wallet_empty
+    }
+    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
+    if (id in portfolioRiveScenes && custom.isEmpty() && portfolioAssets(snapshot, id, custom).isEmpty())
+        return R.string.wallet_unavailable
+    if (id in positionScenes && custom.isNotEmpty()) {
+        if (optString("portfolioWallet").isBlank()) return R.string.wallet_source_required
+        if (custom.any { wanted -> items.none { it.optString("mint") == wanted.walletAssetMint() && it.optBoolean("hasPosition") } })
+            return R.string.wallet_position_missing
+    }
+    if (snapshot.optBoolean("noData")) return R.string.token_no_data
+    if (items.isNotEmpty()) {
+        val metric = when (id) {
+            "lantern-pulse-v1", PNL_RANCH, PNL_BANQUET, PNL_SUSHI_BELT, PNL_SMOKE_TABLE -> "h24"
+            PNL_SMOKE_TABLE_WEEKLY -> "d7"
+            "whale-share-v1" -> "top10Pct"
+            "liquidity-garden-v1" -> "liquidityHealth"
+            else -> null
+        }
+        if (metric != null && items.none { it.optDouble(metric).isFinite() }) return R.string.token_no_data
+    }
+    return null
 }

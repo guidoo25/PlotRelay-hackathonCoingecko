@@ -17,7 +17,8 @@ test('empty connected wallet excludes holdings widgets from AI and grid fillers'
   const result = await service.generateMosaic({ wallet: 'So11111111111111111111111111111111111111112' });
   assert.equal(result.walletType, 'empty_wallet');
   assert.ok(offered.every(item => item.scope !== 'wallet'));
-  assert.ok(result.spec.charts.some(chart => chart.visualization === 'token-pet-v1'));
+  assert.ok([2,3].includes(result.spec.charts.length));
+  assert.ok(offered.every(item => item.scope === 'market_discovery'));
   for (const chart of result.spec.charts) {
     assert.notEqual(VISUALIZATIONS_SEED.find(item => item.id === chart.visualization).scope, 'wallet');
   }
@@ -80,17 +81,16 @@ test('published Rive routes render zero without polluting balances, security or 
   assert.equal(await api.richWallet(wallet, {}), funded);
 });
 
-test('automatic discovery fills all 16 cells, stays on SOL and rotates the market strip', async () => {
+test('automatic discovery fills the grid with two or three market views', async () => {
   const service = new AiMosaicService({}, {}, { listContext: async () => VISUALIZATIONS_SEED });
   service.askDeepSeek = async () => null;
   const first = await service.generateMosaic({ language: 'en' });
   const second = await service.generateMosaic({ language: 'en' });
   for (const { spec } of [first, second]) {
     const cells = spec.blocks[0].cells;
-    assert.equal(cells.length, 4);
-    assert.equal(cells[0].chart.visualization, 'buy-radar-sonar-v1');
-    assert.equal(cells[1].chart.visualization, 'sector-race-v1');
-    assert.equal(cells[2].chart.tokenMint, 'So11111111111111111111111111111111111111112');
+    assert.ok([2,3].includes(cells.length));
+    assert.equal(new Set(cells.map(c=>c.chart.visualization)).size,cells.length);
+    assert.ok(cells.every(c=>!c.chart.tokenMint));
     const occupied = new Set();
     for (const { chart, placement: { x,y,width,height } } of cells) {
       assert.ok(!chart.portfolioWallet);
@@ -101,7 +101,7 @@ test('automatic discovery fills all 16 cells, stays on SOL and rotates the marke
     }
     assert.equal(occupied.size, 16);
   }
-  assert.notEqual(first.spec.charts[3].visualization, second.spec.charts[3].visualization);
+  assert.ok(second.spec.charts.some(c=>!first.spec.charts.some(p=>p.visualization===c.visualization)));
 });
 
 test('SKR ownership never unlocks Seeker scenes in AI drafts or split cells', async () => {
@@ -121,4 +121,41 @@ test('SKR ownership never unlocks Seeker scenes in AI drafts or split cells', as
   assert.ok(offered.every(item => !item.id.startsWith('seeker-')));
   assert.ok(spec.charts.some(item => item.visualization === 'buy-radar-sonar-v1'));
   assert.doesNotMatch(JSON.stringify(spec), /seeker-/);
+});
+
+test('only confirmed empty balances produce zero cards across wallet endpoints', async () => {
+  const { WalletSources } = require('../dist/market/wallet-sources.service');
+  const { WalletOrderFlow } = require('../dist/market/wallet-order-flow.service');
+  const { WhaleLake } = require('../dist/market/whale-lake.service');
+  const { forWalletRive } = require('../dist/market/rive-empty-wallet');
+  const address = 'So11111111111111111111111111111111111111112';
+  for (const balances of [[], [{address, symbol:'SOL', value_usd:null}], null]) {
+    const client = { get: async () => ({data:{attributes:{balances}}}) };
+    const wallet = new WalletSources(client, {});
+    for (const read of [
+      () => wallet.pnl(address), () => wallet.protection(address), () => wallet.xray(address),
+      () => wallet.pnlDays(address), () => wallet.richInsights(address, undefined, '7d'),
+      async () => forWalletRive(await wallet.richInsights(address)),
+      async () => forWalletRive(await new WhaleLake(client).forWallet(address)),
+      () => new WalletOrderFlow(client).forWallet(address),
+    ]) {
+      if (balances === null) await assert.rejects(read, /balances unavailable/);
+      else assert.equal((await read()).emptyWallet, balances.length === 0);
+    }
+  }
+});
+
+test('empty AI respects two or three distinct signals and ignores locked and repeated suggestions', async () => {
+  const locked = new Set(['buy-radar-sonar-v1']);
+  for (const count of [2, 3]) {
+    const service = new AiMosaicService({}, {}, { listContext: async () => VISUALIZATIONS_SEED });
+    const ids = ['buy-radar-sonar-v1', 'hot-pools-grill-v1', 'hot-pools-poker-v1', 'sector-race-v1'];
+    if (count === 3) ids.push('launchyard-v1');
+    service.askDeepSeek = async () => ({ blocks: [{cells: ids.map(visualization => ({chart:{visualization}}))}] });
+    const {spec} = await service.generateMosaic({locked});
+    assert.equal(spec.charts.length, count);
+    assert.ok(spec.charts.every(c=>!locked.has(c.visualization) && !c.portfolioWallet && !c.tokenMint));
+    assert.equal(spec.charts.filter(c=>c.visualization.startsWith('hot-pools')).length, 1);
+    assert.equal(spec.blocks[0].cells.reduce((n,c)=>n+c.placement.height,0),4);
+  }
 });

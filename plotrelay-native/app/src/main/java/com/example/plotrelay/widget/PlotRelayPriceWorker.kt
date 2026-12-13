@@ -166,7 +166,12 @@ class PlotRelayPriceWorker(context: Context, params: WorkerParameters) : Worker(
 
         val compareByPool = mutableMapOf<String, JSONObject>()
         if (!cachedOnly) {
-            for (batch in comparePools.sorted().chunked(12)) {
+            for (mint in comparePools.intersect(tokenMints)) {
+                val data = fetchJson("$apiBase/market/tokens/$mint/balance") ?: continue
+                compareByPool[mint] = data
+                anyNetworkSuccess = true
+            }
+            for (batch in (comparePools - tokenMints).sorted().chunked(12)) {
                 val addresses = batch.joinToString(",")
                 val data =
                     fetchJson("$apiBase/market/compare?addresses=$addresses")?.optJSONArray("data")

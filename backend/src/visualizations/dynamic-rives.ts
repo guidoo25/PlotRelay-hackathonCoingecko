@@ -1,3 +1,4 @@
+import { discovery } from '../market/discovery';
 import definitions from './dynamic-rives.json';
 import type { VisualizationSeed, WidgetSize } from './visualizations.seed';
 
@@ -7,7 +8,11 @@ import type { NewsFlashService } from '../market/news-flash.service';
 
 import type { TokenPulse } from '../market/token-pulse.service';
 
+import type { CoinGeckoClient } from '../market/coingecko.client';
+import { buyTheDip, whatIf } from '../market/scenarios';
+
 type Context = {
+  client: CoinGeckoClient;
   tokenPulse: TokenPulse;
   wallet?: string;
   mint?: string;
@@ -27,6 +32,8 @@ type Bindings = {
 };
 
 const providers: Record<string, (context: Context) => Promise<Bindings>> = {
+  'whale-harbor': ({client}) => discovery(client,true),
+  'market-bakery': ({client}) => discovery(client,false),
   async 'trade-radar'({ tokenPulse, wallet, mints, mint }) {
     return tokenPulse.radar(wallet, mints ?? (!wallet && mint ? [mint] : []));
   },
@@ -65,12 +72,14 @@ const providers: Record<string, (context: Context) => Promise<Bindings>> = {
       const item = items[i];
       strings[slot + 'Symbol'] = item?.symbol ?? '';
       strings[slot + 'ValueText'] = item ? '$' + item.valueUsd.toFixed(2) : '';
-      numbers[slot + 'State'] = !item || item.h24 >= 0 ? 0 : item.h24 <= -5 ? 2 : 1;
+      numbers[slot + 'State'] = item?.h24 == null ? 1 : item.h24 >= 0 ? 0 : item.h24 <= -5 ? 2 : 1;
       numbers[slot + 'ChangePct'] = item?.h24 ?? 0;
       images[slot + 'Logo'] = item?.imageUrl ?? '';
     }
     return { strings, numbers, images };
   },
+  'what-if': ({client,mint,mints}) => whatIf(client,mints?.[0] ?? mint),
+  'buy-the-dip': ({client,mints,mint}) => buyTheDip(client,mints ?? (mint ? [mint] : [])),
   async static() { return {}; },
 };
 
@@ -150,7 +159,7 @@ export function dynamicCatalog(build = 3) {
 export function dynamicAiCatalog(build: number): VisualizationSeed[] {
   return dynamicCatalog(build).filter(v => v.aiSelectable).map(v => ({
     ...v, engine: 'rive', bestForWalletTypes: ['all'], supportedTokenTypes: [],
-    maxSlots: 1, purpose: v.purpose || v.labelEn, usageExample: v.labelEn, assetUrl: v.asset,
+    maxSlots: ['buy-the-dip','market-bakery','whale-harbor'].includes(v.dataSource) ? 6 : 1, purpose: v.purpose || v.labelEn, usageExample: v.labelEn, assetUrl: v.asset,
   }));
 }
 
@@ -160,7 +169,9 @@ export async function dynamicFrame(id: string, context: Context, build = 3) {
   if (!scene.enabled || !(build >= scene.minVersionCode)) return { id, disabled: true };
   const { machine, sha256, background, motion, refreshSeconds, asset, revision, minVersionCode,
     supportedSizes, recommendedSize, thumbnailUrl, previous } = scene;
-  const bindings = await providers[scene.dataSource](context);
+  const { products, ...bindings } = await providers[scene.dataSource](context) as Bindings & {
+    products?: {mint:string;symbol:string}[];
+  };
   for (const group of ['strings','numbers','booleans','colors','enums','images'] as const) {
     if (scene.defaults?.[group]) Object.assign(bindings, {
       [group]: { ...scene.defaults[group], ...bindings[group] },
@@ -168,5 +179,5 @@ export async function dynamicFrame(id: string, context: Context, build = 3) {
   }
   validateBindings(bindings);
   return { id, version: 1, machine, sha256, background, motion, refreshSeconds, asset,
-    revision, minVersionCode, supportedSizes, recommendedSize, thumbnailUrl, previous, bindings };
+    revision, minVersionCode, supportedSizes, recommendedSize, thumbnailUrl, previous, bindings, ...(products ? {products} : {}) };
 }

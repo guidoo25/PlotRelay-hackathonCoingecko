@@ -119,7 +119,7 @@ fun LanguageProvider(bloc: LanguageBloc, content: @Composable () -> Unit) {
 
 @Composable
 fun tr(id: Int, vararg args: Any): String {
-    val resources = LocalLanguageResources.current ?: return stringResource(id, *args)
+    val resources = LocalLanguageResources.current ?: return if (args.isEmpty()) stringResource(id) else stringResource(id, *args)
     return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
 }
 

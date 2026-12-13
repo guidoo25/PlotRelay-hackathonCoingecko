@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ internal fun ExtendedRivePanel(
     modifier: Modifier = Modifier,
     playing: Boolean,
     placement: MosaicPlacement? = null,
+    allowProductTap: Boolean = false,
 ) {
     if (!id.availableOnDevice()) {
         SeekerLockedPreview(id, modifier, repository)
@@ -43,10 +45,12 @@ internal fun ExtendedRivePanel(
     val locale = LanguageSettings.current(context).locale
     val dynamic = id.isDynamicRive()
     val source = WalletPanelSource.from(chart)
-    val customKey = chart.optJSONArray("customTokens")?.toString().orEmpty()
+    val customKey = chart.optJSONArray("customTokens")?.toString().orEmpty() + chart.targetKey()
     var bytesFailure by remember(id) { mutableStateOf(false) }
+    var issue by remember(id, source, customKey) { mutableStateOf<Int?>(null) }
     var payloadFailure by remember(id, source, customKey) { mutableStateOf(false) }
 
+    var products by remember(id, source) { mutableStateOf(emptyList<JSONObject>()) }
     var remote by remember(id, source) { mutableStateOf<DynamicScene?>(null) }
     var verifiedBytes by remember(id, source) { mutableStateOf<ByteArray?>(null) }
     var rejected by remember(id, source) { mutableStateOf<String?>(null) }
@@ -63,7 +67,7 @@ internal fun ExtendedRivePanel(
             bytesFailure = value == null
         }
 
-    val refresh = (dynamic || id.usesWhaleLayout()) && playing
+    val refresh = (dynamic || id == CART || id.usesWhaleLayout() || id.isPriceTarget()) && playing
     val payload by
         produceState<RiveBindPayload?>(null, id, source, customKey, repository, locale, refresh, rejected) {
             if (!dynamic) value = null
@@ -101,19 +105,23 @@ internal fun ExtendedRivePanel(
                         verifiedBytes = selected.second
                         bytesFailure = false
                         remote = scene.copy(asset = selected.first)
+                        products = frame.discoveryProducts()
                         value = data
                     } else {
                         val snapshot = repository.walletData.panelSource(source)
-                        val next = buildExtendedRivePayload(id, snapshot, repository.walletData, locale, chart = chart)
-                        if (next != null) value = next
+                        issue = chart.selectionIssue(snapshot)
+                        value = if (issue == null) buildExtendedRivePayload(id, snapshot, repository.walletData, locale, chart = chart) else null
+                        if (value == null && issue == null) issue = R.string.token_no_data
                     }
                     payloadFailure = value == null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
+                    if (issue == R.string.wallet_empty) issue = null
                     payloadFailure = value == null
                 }
-                if (payloadFailure && attempts < 2) {
+                if (issue != null && !refresh) return@produceState
+                if (issue == null && payloadFailure && attempts < 2) {
                     attempts += 1
                     delay(1500L * attempts)
                     continue
@@ -133,8 +141,11 @@ internal fun ExtendedRivePanel(
         val adaptiveFit = if (whaleLayout != null) whaleLayout.fit(id, maxWidth.value, maxHeight.value) else riveFitFor(id, maxWidth.value, maxHeight.value)
         val loaded = if (dynamic) verifiedBytes else bytes
         val spec = extendedRiveScenes[id]
-        val ready = payload
+        val ready = payload?.forPoolLayout(id, whaleLayout)
         when {
+            issue == R.string.wallet_empty -> EmptyWalletTile(id)
+            issue != null -> Text(tr(issue!!), color = if (id == PRICE_TARGET_ASCENT) Color(0xFF352A25) else Color.White, textAlign = TextAlign.Center)
+            id == CART && source == null -> Text(tr(R.string.cart_empty), color = Color.White, textAlign = TextAlign.Center)
             source == null ->
                 Text(
                     tr(R.string.wallet_source_required),
@@ -143,6 +154,12 @@ internal fun ExtendedRivePanel(
                 )
             dynamic && (bytesFailure || payloadFailure) ->
                 DynamicThumbnail(id, repository, Modifier.fillMaxSize(), thumbnail, remote?.asset?.name.orEmpty(), remote?.asset?.sha.orEmpty())
+            id == CART && (bytesFailure || payloadFailure) && whaleLayout != null -> {
+                val fallback = remember(chart, ready, whaleLayout) {
+                    cartFallback(whaleLayout,ready ?: cartPayload(chart, JSONObject())).asImageBitmap()
+                }
+                androidx.compose.foundation.Image(fallback,null,Modifier.fillMaxSize())
+            }
             bytesFailure || payloadFailure ->
                 Text(
                     tr(if (bytesFailure) R.string.balance_load_error else R.string.panel_data_error),
@@ -223,5 +240,7 @@ internal fun ExtendedRivePanel(
                     )
                 }
         }
+        if (allowProductTap && id.autoMarket() && ready != null && !payloadFailure && loaded != null)
+            DiscoveryTouches(products, placement, repository)
     }
 }

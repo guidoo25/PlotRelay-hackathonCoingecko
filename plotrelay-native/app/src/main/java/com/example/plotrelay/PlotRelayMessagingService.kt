@@ -74,10 +74,12 @@ class PlotRelayMessagingService : FirebaseMessagingService() {
         val body = message.notification?.body ?: message.data["body"] ?: return
         val panelId = message.data["panelId"]
         val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (!panelId.isNullOrBlank()) {
                 action = Intent.ACTION_VIEW
                 data = Uri.parse("plotrelay://panel/$panelId")
+            } else if (message.data["type"] == "info") {
+                Announcement.attach(this@PlotRelayMessagingService, this, title, body)
             }
         }
         val pending = PendingIntent.getActivity(
@@ -99,6 +101,7 @@ class PlotRelayMessagingService : FirebaseMessagingService() {
             .setSmallIcon(R.drawable.plotrelay_logo)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()

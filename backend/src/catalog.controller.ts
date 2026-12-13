@@ -11,7 +11,8 @@ export class CatalogController {
 
   @Get('visualizations')
   async visualizations(@Query('rive') version?: string, @Headers('x-plotrelay-build') build?: string) {
-    const catalog = await this.visualizationsService.listCatalog();
+    const catalog = (await this.visualizationsService.listCatalog()).filter(v =>
+      v.id !== 'shopping-cart-v1' || Number(build) >= 6);
     if (version !== '1') return catalog;
     return [...catalog, ...dynamicCatalog(Number(build ?? 0))].sort((a,b) => a.sortOrder - b.sortOrder);
   }

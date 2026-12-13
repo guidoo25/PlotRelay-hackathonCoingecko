@@ -5,7 +5,7 @@ const { Client } = require('pg');
 const { DataSource } = require('typeorm');
 const bs58 = require('bs58').default;
 const { database } = require('../dist/database');
-const { CatalogPass, catalogPolicy } = require('../dist/premium/pass');
+const { CatalogPass, catalogPolicy, catalogSettings } = require('../dist/premium/pass');
 const { getTransactionDecoder } = require('@solana/kit');
 const key = () => bs58.encode(randomBytes(32));
 const secret = randomBytes(32).toString('hex');
@@ -21,6 +21,28 @@ test('pass defaults off, refuses malformed pricing and ambiguous shared files', 
   assert.throws(()=>catalogPolicy(config,''));
   const policy = catalogPolicy({...config,premiumIds:['dyn-news-demo-v1','news-flash-v1']},secret);
   assert.ok(policy.files.has('news-flash-v1.riv'));
+});
+
+test('switch hides prepared offers and protects both R2 copies when enabled', async () => {
+  const pass = new CatalogPass(undefined, {optionalOwner: async () => null});
+  const premiumIds = ['dyn-market-heartbeat-v1','dyn-trade-radar-v1','dyn-duck-desk-v1'];
+  for (const flag of ['false','true','false']) {
+    const offer = {...config, premiumIds, enabled:catalogSettings(flag).enabled};
+    Object.assign(pass, {config:offer, secret, policy:catalogPolicy(offer,secret)});
+    const status = await pass.status();
+    if (!offer.enabled) {
+      assert.deepEqual(status,{enabled:false,premiumIds:[]});
+      await assert.rejects(pass.order('guest',true));
+    } else {
+      assert.deepEqual(status.premiumIds,premiumIds);
+      assert.equal(status.owned,false);
+    }
+    for (const id of premiumIds) for (const suffix of ['.riv','-mosaic-v2.riv']) {
+      assert.equal(pass.allowFile(id.slice(4)+suffix),!offer.enabled);
+    }
+    assert.equal(pass.allowFile('whale-lake-v1.riv'),true);
+  }
+  assert.throws(()=>catalogSettings('yes'));
 });
 
 test('a finalized SOL payment covers all current and future premium Rives for one wallet', async () => {

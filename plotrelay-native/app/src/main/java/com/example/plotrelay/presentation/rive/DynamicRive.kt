@@ -18,11 +18,18 @@ private val property = Regex("[A-Za-z_][A-Za-z0-9_]{0,63}")
 
 internal fun dynamicSource(id: String, chart: JSONObject): WalletPanelSource? {
     if (!id.availableOnDevice() || id.length > 64 || !dynamicId.matches(id)) return null
+    if (id.autoMarket()) return WalletPanelSource("market/rive-v1/$id")
     val mints = chart.optJSONArray("customTokens")?.objects().orEmpty()
         .map { it.optString("mint") }.filter(address::matches).distinct().take(6)
     val mint = mints.firstOrNull() ?: chart.optString("tokenMint")
+    if (id == DIP || id == WHAT_IF) {
+        val selected = mints.ifEmpty { listOf(mint).filter(address::matches) }.take(if (id == DIP) 6 else 1)
+        val query = if (selected.isEmpty()) "" else "?mints=" + PanelRepository.encode(selected.joinToString(","))
+        return WalletPanelSource("market/rive-v1/$id$query")
+    }
+    val pool = chart.optString("pool").takeUnless { id == "dyn-market-heartbeat-v1" && it == mint }.orEmpty()
     val params = listOf("wallet" to chart.optString("portfolioWallet"), "mint" to mint,
-        "pool" to chart.optString("pool")).filter { address.matches(it.second) }
+        "pool" to pool).filter { address.matches(it.second) }
         .map { (k, v) -> "$k=$v" }
         .plus(if (mints.isNotEmpty()) listOf("mints=" + PanelRepository.encode(mints.joinToString(","))) else emptyList())
         .joinToString("&")

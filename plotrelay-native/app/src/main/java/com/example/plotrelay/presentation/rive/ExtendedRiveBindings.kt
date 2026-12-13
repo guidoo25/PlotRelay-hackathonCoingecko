@@ -383,6 +383,7 @@ internal val extendedRiveScenes =
                         ),
                 PORTFOLIO_GAP_BUILDER to ExtendedRiveSpec("Card_4x2", "Gap Builder", ExtendedRiveKind.WALLET_RICH, 900, 490),
                 HOLDERS_STADIUM to ExtendedRiveSpec("Card_4x2", "Holders Stadium", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
+                CART to ExtendedRiveSpec("Card_4x2", "Shopping Cart", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
                 PRICE_TARGET_ASCENT to ExtendedRiveSpec("Card_4x2", "Price Target", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
                 PRICE_TARGET_DARKROOM to ExtendedRiveSpec("Card_4x2", "Price Target", ExtendedRiveKind.TOKEN_PULSE, 900, 480),
                 TOKEN_PET to
@@ -423,6 +424,7 @@ internal suspend fun buildExtendedRivePayload(
         allowIconNetwork: Boolean = true,
         chart: JSONObject = JSONObject(),
 ): RiveBindPayload? {
+    if (id == CART) return cartPayload(chart, snapshot)
     val spec = extendedRiveScenes[id] ?: return null
     val nowClock = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
     if (id == SEEKER_REACTOR || id == SEEKER_OBSERVATORY || id == SEEKER_LIGHTHOUSE || id == SEEKER_CONCH) return seekerPayload(id, snapshot, nowClock)
@@ -558,6 +560,19 @@ private suspend fun buildBuyRadarPayload(
     return RiveBindPayload(strings = strings, numbers = numbers, logos = logos)
 }
 
+internal fun RiveBindPayload.forPoolLayout(id: String, layout: WhalePanelLayout?): RiveBindPayload {
+    if (id != HOT_POOLS_GRILL && id != HOT_POOLS_POKER) return this
+    val limit = when (layout) {
+        WhalePanelLayout.Small -> 1
+        WhalePanelLayout.Wide -> 2
+        else -> 4
+    }
+    val visible = (1..limit).filter { numbers["slot${it}Visible"] == 1f }
+    val hot = visible.count { numbers["slot${it}State"] == 0f }
+    val noun = if (visible.size == 1) "POOL" else "POOLS"
+    return copy(strings = strings + ("summaryText" to "$hot HOT · ${visible.size} $noun"))
+}
+
 private suspend fun buildHotPoolsPayload(
         id: String,
         snapshot: JSONObject,
@@ -571,13 +586,12 @@ private suspend fun buildHotPoolsPayload(
     val numbers = linkedMapOf<String, Float>()
     val booleans = linkedMapOf<String, Boolean>()
     val logos = linkedMapOf<String, ByteArray>()
-    val poppingCount = slots.count { it.optBoolean("isPopping", false) }
-    val clock = snapshot.optString("clockText", nowClock).ifBlank { nowClock }
-    strings["clockText"] = clock
+    fun state(slot: JSONObject) = slot.optInt("poolState", if (slot.optBoolean("isPopping")) 0 else 1)
+    val poppingCount = slots.take(6).count { state(it) == 0 }
+    strings["clockText"] = nowClock
     if (id == HOT_POOLS_GRILL || id == HOT_POOLS_POKER) {
         strings["headerTitle"] =
                 if (id == HOT_POOLS_GRILL) "HOT POOLS GRILL" else "HOT POOLS POKER"
-        strings["summaryText"] = "$poppingCount HOT · ${slots.size} POOLS"
         strings["sourceText"] = "GeckoTerminal"
         for (n in 1..4) {
             val slot = slots.getOrNull(n - 1)
@@ -590,7 +604,7 @@ private suspend fun buildHotPoolsPayload(
             strings["slot${n}VolText"] = slot.optString("volText", "—")
             strings["slot${n}LiqText"] = slot.optString("liqText", "—")
             strings["slot${n}ChangeText"] = slot.optString("changeText", "—")
-            numbers["slot${n}State"] = slot.optInt("poolState", 0).toFloat()
+            numbers["slot${n}State"] = state(slot).toFloat()
             numbers["slot${n}Visible"] = 1f
             logos["slot${n}Logo"] =
                     loadSlotLogo(id, icons, slot.optString("imageUrl"), sym, allowNetwork)
@@ -599,7 +613,7 @@ private suspend fun buildHotPoolsPayload(
     }
     if (id == "hot-pools-marquee-v1") {
         strings["marqueeTitle"] = snapshot.optString("marqueeTitle", "HOT POOLS · NOW SHOWING")
-        strings["hotCountText"] = snapshot.optString("hotCountText", "$poppingCount POPPING")
+        strings["hotCountText"] = "$poppingCount POPPING"
     } else {
         strings["headerTitle"] = "HOT POOLS · $poppingCount POPPED"
     }
@@ -610,7 +624,7 @@ private suspend fun buildHotPoolsPayload(
             continue
         }
         val sym = slot.optString("symbol", "SOL").take(10)
-        val popping = slot.optBoolean("isPopping", false)
+        val popping = state(slot) == 0
         strings["slot${n}Symbol"] = sym
         strings["slot${n}Metric"] = slot.optString("metric", "—")
         booleans["slot${n}HasPool"] = true
@@ -622,12 +636,13 @@ private suspend fun buildHotPoolsPayload(
     return RiveBindPayload(strings = strings, booleans = booleans, logos = logos)
 }
 
-private fun formatPriceCompact(value: Double): String =
+internal fun formatPriceCompact(value: Double): String =
     when {
         value <= 0.0 -> "$0.00"
         value >= 100.0 -> String.format(Locale.US, "$%,.2f", value)
         value >= 1.0 -> String.format(Locale.US, "$%.2f", value)
         value >= 0.01 -> String.format(Locale.US, "$%.4f", value)
+        value < 0.00001 -> String.format(Locale.US, "$%.3g", value)
         else -> String.format(Locale.US, "$%.6f", value)
     }
 
@@ -638,17 +653,14 @@ private suspend fun buildPriceTargetPayload(
         icons: WalletSessionData,
         nowClock: String,
         allowNetwork: Boolean,
-): RiveBindPayload {
+): RiveBindPayload? {
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
 
-    val symbol = snapshot.optString("tokenSymbol").ifBlank { chart.optString("tokenSymbol", "SOL") }.take(10)
+    val symbol = snapshot.optString("tokenSymbol").ifBlank { chart.optString("tokenSymbol", "—") }.take(10)
     val logoUrl = snapshot.optString("imageUrl").ifBlank { snapshot.optString("tokenLogoUrl") }
-    val currentPrice = snapshot.optDouble("priceUsd", 0.0)
-        .takeIf { it.isFinite() && it > 0.0 }
-        ?: snapshot.optDouble("price_usd", 0.0).takeIf { it.isFinite() && it > 0.0 }
-        ?: 0.0
+    val currentPrice = snapshot.targetQuote() ?: return null
     val entryPrice = chart.optDouble("entryPriceUsd", 0.0)
         .takeIf { it.isFinite() && it > 0.0 }
         ?: currentPrice
@@ -663,11 +675,11 @@ private suspend fun buildPriceTargetPayload(
     val changePct = if (entryPrice > 0.0 && currentPrice > 0.0) {
         ((currentPrice - entryPrice) / entryPrice) * 100.0
     } else 0.0
-    val progressPct = ((changePct / targetPct) * 100.0).toFloat()
+    val progressPct = targetProgress(id, changePct, targetPct)
     val targetPrice = if (entryPrice > 0.0) entryPrice * (1.0 + targetPct / 100.0) else 0.0
 
-    val hit = if (targetPct > 0.0) changePct >= targetPct else changePct <= targetPct
-    val expired = !hit && expiresAtMs > 0L && nowMs >= expiresAtMs
+    val expired = expiresAtMs > 0L && nowMs >= expiresAtMs
+    val hit = !expired && targetReached(currentPrice, entryPrice, targetPct)
     val targetState = when {
         hit -> 1f
         expired -> 2f
@@ -739,18 +751,34 @@ private suspend fun buildTokenPulsePayload(
     val logos = linkedMapOf<String, ByteArray>()
     val logoUrl = snapshot.optString("imageUrl")
 
+    val gt = snapshot.optInt("gtScore", -1).takeIf { it in 0..100 } ?: -1
+    val mint = snapshot.opt("mintActive") as? Boolean
+    val freeze = snapshot.opt("freezeActive") as? Boolean
+    val top10 = snapshot.optDouble("top10Pct")
+    val liqRatio = snapshot.optDouble("liquidityRatioPct")
+    val limited = gt < 0 || mint == null || freeze == null || top10 !in 0.0..100.0
+    val missingPool = snapshot.isNull("reserveUsd") || !snapshot.optBoolean("hasLiquidityRatio") || !liqRatio.isFinite()
+    val fairState = snapshot.optInt("priceFairnessState", -1).takeIf {
+        it in 0..2 && snapshot.optDouble("poolPriceUsd") > 0 &&
+            snapshot.optDouble("referencePriceUsd") > 0 && !snapshot.isNull("spreadBps")
+    }
+    val scoreText = if (gt >= 0) "GT $gt" else "GT —"
+    val mintText = when (mint) { true -> "ACTIVE"; false -> "REVOKED"; null -> "—" }
+    val freezeText = when (freeze) { true -> "ACTIVE"; false -> "REVOKED"; null -> "—" }
+    val topText = if (top10 in 0.0..100.0) String.format(Locale.US, "%.0f%%", top10) else "—"
+
     when (id) {
         "buy-fairness-v1", "price-fairness-v1" -> {
-            numbers["priceFairnessState"] = snapshot.optInt("priceFairnessState", 0).toFloat()
+            numbers["priceFairnessState"] = (fairState ?: return null).toFloat()
         }
         "trade-desk-v1" -> {
             numbers["marketMood"] = snapshot.optInt("marketMood", 0).toFloat()
         }
         "buy-hero-panel-v1" -> {
             val h24 = snapshot.optDouble("h24ChangePct", Double.NaN)
-            val fairState = snapshot.optInt("priceFairnessState", 0)
             val status =
                     when (fairState) {
+                        null -> "NO DATA"
                         2 -> "OVERPRICED"
                         1 -> "PRICEY"
                         else -> "FAIR"
@@ -760,37 +788,36 @@ private suspend fun buildTokenPulsePayload(
             val bps = snapshot.optInt("spreadBps", 0)
             strings["tokenSymbol"] = symbol
             strings["deltaText"] =
-                    if (h24.isFinite()) String.format(Locale.US, "%+.2f%%", h24) else "${bps} bps"
+                    if (h24.isFinite()) String.format(Locale.US, "%+.2f%%", h24) else "—"
             strings["statusText"] = status
             strings["compareText"] =
-                    if (spot.isFinite() && ref.isFinite()) "$bps bps vs ref"
+                    if (fairState != null && spot.isFinite() && ref.isFinite()) "$bps bps vs ref"
                     else snapshot.optString("liquidityText", "SOLANA DEX")
             strings["poolLabel"] = "POOL"
             strings["moveLabel"] = "24H"
-            strings["fairLabel"] = "FAIR"
+            strings["fairLabel"] = if (fairState == null) "—" else "FAIR"
             strings["priceyLabel"] = "PRICEY"
             strings["overpricedLabel"] = "HIGH"
             strings["footerText"] = "CoinGecko spot · ${snapshot.optString("buysText", "DEX")}"
             numbers["modeTab"] = 0f
-            numbers["priceFairnessState"] = fairState.toFloat()
+            numbers["priceFairnessState"] = fairState?.toFloat() ?: -1f
             numbers["demoEnabled"] = 0f
             numbers["pressedKey"] = 0f
             colors["deltaColor"] =
                     if (!h24.isFinite() || h24 >= 0) 0xFF40C8A2.toInt() else 0xFFF0788A.toInt()
         }
         "safety-shield-v1" -> {
-            val gt = snapshot.optInt("gtScore", 60).toFloat().coerceIn(0f, 100f)
-            numbers["gtScore"] = gt
+            numbers["gtScore"] = gt.coerceAtLeast(0).toFloat()
             booleans["hasMintRisk"] = snapshot.optBoolean("hasMintRisk", false)
             booleans["hasFreezeRisk"] = snapshot.optBoolean("hasFreezeRisk", false)
             booleans["hasConcentrationRisk"] = snapshot.optBoolean("hasConcentrationRisk", false)
             booleans["isHoneypot"] = snapshot.optBoolean("isHoneypot", false)
             strings["scoreHeaderText"] =
-                    snapshot.optString("scoreHeaderText", "$symbol · GT ${gt.toInt()}/100")
-            strings["statusBadgeText"] = snapshot.optString("statusBadgeText", "GT ${gt.toInt()}")
-            strings["mintStatusText"] = snapshot.optString("mintStatusText", "MINT · INACTIVE")
+                    snapshot.optString("scoreHeaderText", "$symbol · $scoreText")
+            strings["statusBadgeText"] = snapshot.optString("statusBadgeText", "LIMITED DATA")
+            strings["mintStatusText"] = snapshot.optString("mintStatusText", "MINT · —")
             strings["freezeStatusText"] =
-                    snapshot.optString("freezeStatusText", "FREEZE · INACTIVE")
+                    snapshot.optString("freezeStatusText", "FREEZE · —")
             strings["whalePctText"] = snapshot.optString("whalePctText", "-- TOP10")
             logos["tokenLogo"] = loadSlotLogo(id, icons, logoUrl, symbol, allowNetwork)
         }
@@ -834,37 +861,35 @@ private suspend fun buildTokenPulsePayload(
             val freezeRisk = snapshot.optBoolean("hasFreezeRisk", false)
             val concRisk = snapshot.optBoolean("hasConcentrationRisk", false)
             val lowLiq = snapshot.optBoolean("isLowLiquidity", false)
-            val gt = snapshot.optInt("gtScore", 70)
-            val top10 = snapshot.optDouble("top10Pct", 25.0)
-            val liqRatio = snapshot.optDouble("liquidityRatioPct", 10.0)
             val master =
                     when {
-                        snapshot.optBoolean("isHoneypot", false) || gt < 40 || (mintRisk && freezeRisk) -> 2
-                        mintRisk || freezeRisk || concRisk || lowLiq || gt < 70 -> 1
+                        snapshot.optBoolean("isHoneypot", false) || gt in 0..39 || (mintRisk && freezeRisk) -> 2
+                        mintRisk || freezeRisk || concRisk || lowLiq || limited || missingPool || gt < 70 -> 1
                         else -> 0
                     }
             strings["headerTitle"] = "CONTRACT BREAKER"
             strings["tokenSymbol"] = symbol.take(10)
-            strings["clockText"] = snapshot.optString("clockText", nowClock).ifBlank { nowClock }
+            strings["clockText"] = nowClock
             strings["sourceText"] = "GeckoTerminal"
-            strings["gtScoreText"] = snapshot.optString("gtScoreText", "GT $gt")
+            strings["gtScoreText"] = scoreText
             numbers["masterState"] = master.toFloat()
             strings["breaker1Label"] = "MINT"
-            strings["breaker1Value"] = if (mintRisk) "ACTIVE" else "REVOKED"
-            numbers["breaker1State"] = if (mintRisk) 2f else 0f
+            strings["breaker1Value"] = mintText
+            numbers["breaker1State"] = if (mintRisk) 2f else if (mint == null) 1f else 0f
             strings["breaker2Label"] = "FREEZE"
-            strings["breaker2Value"] = if (freezeRisk) "ACTIVE" else "REVOKED"
-            numbers["breaker2State"] = if (freezeRisk) 2f else 0f
+            strings["breaker2Value"] = freezeText
+            numbers["breaker2State"] = if (freezeRisk) 2f else if (freeze == null) 1f else 0f
             strings["breaker3Label"] = "TOP 10"
-            strings["breaker3Value"] = String.format(Locale.US, "%.0f%%", top10)
+            strings["breaker3Value"] = topText
             numbers["breaker3State"] = when {
+                topText == "—" -> 1f
                 top10 >= 50.0 -> 2f
                 top10 >= 30.0 -> 1f
                 else -> 0f
             }
             strings["breaker4Label"] = "LP RATIO"
-            strings["breaker4Value"] = String.format(Locale.US, "%.1f%%", liqRatio)
-            numbers["breaker4State"] = if (lowLiq) 2f else 0f
+            strings["breaker4Value"] = if (missingPool) "—" else String.format(Locale.US, "%.1f%%", liqRatio)
+            numbers["breaker4State"] = if (lowLiq) 2f else if (missingPool) 1f else 0f
             logos["tokenLogo"] = loadSlotLogo(id, icons, logoUrl, symbol, allowNetwork)
         }
         TOKEN_LIQUIDITY_DIVER -> {
@@ -885,7 +910,7 @@ private suspend fun buildTokenPulsePayload(
                         else -> 0
                     }
             strings["headerTitle"] = "LIQUIDITY DIVER"
-            strings["clockText"] = snapshot.optString("clockText", nowClock).ifBlank { nowClock }
+            strings["clockText"] = nowClock
             strings["tokenSymbol"] = symbol.take(10)
             strings["liqUsdText"] = snapshot.optString("liquidityText", "— LIQ")
             strings["volLiqText"] =
@@ -912,50 +937,48 @@ private suspend fun buildTokenPulsePayload(
             val freezeRisk = snapshot.optBoolean("hasFreezeRisk", false)
             val concRisk = snapshot.optBoolean("hasConcentrationRisk", false)
             val lowLiq = snapshot.optBoolean("isLowLiquidity", false)
-            val gt = snapshot.optInt("gtScore", 70)
-            val top10 = snapshot.optDouble("top10Pct", 25.0)
             val overall =
                     when {
-                        snapshot.optBoolean("isHoneypot", false) || gt < 40 -> 2
-                        mintRisk || freezeRisk || concRisk || lowLiq || gt < 70 -> 1
+                        snapshot.optBoolean("isHoneypot", false) || gt in 0..39 -> 2
+                        mintRisk || freezeRisk || concRisk || lowLiq || limited || missingPool || gt < 70 -> 1
                         else -> 0
                     }
             strings["headerTitle"] = "CONTRACT PRINTER"
             strings["tokenSymbol"] = symbol.take(10)
-            strings["gtScoreText"] = snapshot.optString("gtScoreText", "GT $gt")
+            strings["gtScoreText"] = scoreText
             strings["verdictText"] =
                     when (overall) {
                         2 -> "HIGH RISK"
-                        1 -> "CAUTION"
+                        1 -> if (limited || missingPool) "UNVERIFIED" else "CAUTION"
                         else -> "CLEAN"
                     }
             strings["sourceText"] = "GeckoTerminal"
             numbers["overallState"] = overall.toFloat()
-            numbers["top10Pct"] = top10.toFloat().coerceIn(0f, 100f)
-            strings["item1Value"] = if (mintRisk) "ACTIVE" else "REVOKED"
-            numbers["item1State"] = if (mintRisk) 2f else 0f
-            strings["item2Value"] = if (freezeRisk) "ACTIVE" else "REVOKED"
-            numbers["item2State"] = if (freezeRisk) 2f else 0f
-            strings["item3Value"] = String.format(Locale.US, "%.0f%%", top10)
+            numbers["top10Pct"] = if (topText == "—") 0f else top10.toFloat()
+            strings["item1Value"] = mintText
+            numbers["item1State"] = if (mintRisk) 2f else if (mint == null) 1f else 0f
+            strings["item2Value"] = freezeText
+            numbers["item2State"] = if (freezeRisk) 2f else if (freeze == null) 1f else 0f
+            strings["item3Value"] = topText
             numbers["item3State"] = when {
+                topText == "—" -> 1f
                 top10 >= 50.0 -> 2f
                 top10 >= 30.0 -> 1f
                 else -> 0f
             }
-            strings["item4Value"] = if (lowLiq) "THIN LP" else "LOCKED"
-            numbers["item4State"] = if (lowLiq) 2f else 0f
+            strings["item4Value"] = if (lowLiq) "THIN LP" else if (missingPool) "—" else "LP RATIO OK"
+            numbers["item4State"] = if (lowLiq) 2f else if (missingPool) 1f else 0f
             logos["tokenLogo"] = loadSlotLogo(id, icons, logoUrl, symbol, allowNetwork)
         }
         TOKEN_PET -> {
-            val price = snapshot.optDouble("poolPriceUsd", Double.NaN)
-            val h24 = snapshot.optDouble("h24ChangePct", 0.0)
-            val gt = snapshot.optInt("gtScore", 70)
+            val price = snapshot.optDouble("poolPriceUsd", snapshot.optDouble("priceUsd"))
+            val h24 = snapshot.optDouble("h24ChangePct")
             val lowLiq = snapshot.optBoolean("isLowLiquidity", false)
             val heavyDump = snapshot.optBoolean("isHeavyDump", false)
             val overall =
                     when {
-                        heavyDump || h24 <= -12.0 || gt < 40 -> 2
-                        lowLiq || h24 < -2.0 || gt < 65 -> 1
+                        heavyDump || h24 <= -12.0 || gt in 0..39 -> 2
+                        limited || missingPool || !h24.isFinite() || lowLiq || h24 < -2.0 || gt < 65 -> 1
                         else -> 0
                     }
             strings["tokenSymbol"] = symbol.take(10)
@@ -966,27 +989,54 @@ private suspend fun buildTokenPulsePayload(
                         price >= 0.01 -> String.format(Locale.US, "$%.4f", price)
                         else -> String.format(Locale.US, "$%.6f", price)
                     }
-            strings["change24hText"] = String.format(Locale.US, "%+.1f%%", h24)
+            strings["change24hText"] = moveLabel(h24)
             strings["verdictText"] =
                     when (overall) {
                         2 -> "SICK"
-                        1 -> "SLEEPY"
+                        1 -> if (limited || missingPool || !h24.isFinite()) "NO DATA" else "SLEEPY"
                         else -> "THRIVING"
                     }
-            strings["trend7dText"] = String.format(Locale.US, "%+.1f%%", h24)
+            val weekly = snapshot.optDouble("weeklyChangePct")
+            val fromAth = snapshot.optDouble("athChangePct")
+            strings["trend7dText"] = moveLabel(weekly)
             strings["poolLiqText"] = snapshot.optString("liquidityText", "LIQ —")
-            strings["athDistText"] = snapshot.optString("mcapRatioText", "FDV —")
-            strings["safetyText"] = snapshot.optString("gtScoreText", "GT $gt")
+            strings["athDistText"] = moveLabel(fromAth)
+            strings["safetyText"] = scoreText
             strings["sourceText"] = "GeckoTerminal"
             numbers["overallState"] = overall.toFloat()
-            numbers["metric1State"] = if (h24 >= 0) 0f else if (h24 > -8.0) 1f else 2f
-            numbers["metric2State"] = if (lowLiq) 2f else 0f
-            numbers["metric3State"] = if (heavyDump) 2f else 0f
-            numbers["metric4State"] = if (gt >= 70) 0f else if (gt >= 45) 1f else 2f
+            numbers["metric1State"] = if (!weekly.isFinite()) 1f else if (weekly >= 0) 0f else if (weekly > -8.0) 1f else 2f
+            numbers["metric2State"] = if (lowLiq) 2f else if (missingPool) 1f else 0f
+            numbers["metric3State"] = if (!fromAth.isFinite()) 1f else if (fromAth < -50) 2f else if (fromAth < -10) 1f else 0f
+            numbers["metric4State"] = if (gt in 0..44) 2f else if (limited || gt < 70) 1f else 0f
             logos["tokenLogo"] = loadSlotLogo(id, icons, logoUrl, symbol, allowNetwork)
         }
     }
     return RiveBindPayload(strings, numbers, booleans, colors, logos)
+}
+
+private fun JSONObject.dailyMove() = optDouble("h24").takeIf {
+    !optBoolean("placeholder") && it.isFinite() && it >= -100
+}
+
+private fun JSONObject.healthScore(): Int? {
+    if (optBoolean("placeholder") || (has("liquidityUsd") && isNull("liquidityUsd"))) return null
+    return optInt("liquidityHealth", -1).takeIf { it in 0..100 }
+}
+
+internal fun moveLabel(value: Double?, digits: Int = 1): String {
+    if (value == null || !value.isFinite()) return "—"
+    if (value == 0.0) return "0%"
+    val magnitude = abs(value)
+    val sign = if (value > 0) "+" else "−"
+    val label = when {
+        magnitude >= 1e9 -> String.format(Locale.US, "%.1fB", magnitude / 1e9)
+        magnitude >= 1e6 -> String.format(Locale.US, "%.1fM", magnitude / 1e6)
+        magnitude >= 1e3 -> String.format(Locale.US, "%.1fK", magnitude / 1e3)
+        magnitude < 0.05 -> "<0.1"
+        magnitude < 1 -> String.format(Locale.US, "%.1f", magnitude)
+        else -> String.format(Locale.US, "%.${digits}f", magnitude)
+    }
+    return "$sign$label%"
 }
 
 private suspend fun buildWalletRichPayload(
@@ -1018,9 +1068,9 @@ private suspend fun buildWalletRichPayload(
                 }
                 val sym = item.optString("symbol", "SOL")
                 val score = item.optInt("gtScore", -1)
-                val fill = if (score >= 0) score else item.optInt("liquidityHealth", 50)
-                numbers["slot${n}FillPct"] = fill.coerceIn(5, 100).toFloat()
-                strings["slot${n}Tag"] = if (score >= 0) "GT $score" else "LIQ $fill"
+                val fill = if (score >= 0) score else item.healthScore()
+                numbers["slot${n}FillPct"] = fill?.coerceIn(0, 100)?.toFloat() ?: 0f
+                strings["slot${n}Tag"] = if (score >= 0) "GT $score" else fill?.let { "LIQ $it" } ?: "—"
                 booleans["slot${n}IsBroken"] = item.optBoolean("isBroken", false)
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
@@ -1037,10 +1087,10 @@ private suspend fun buildWalletRichPayload(
                     continue
                 }
                 val sym = item.optString("symbol", "SOL")
-                val h24 = item.optDouble("h24", 0.0)
-                val up = h24 >= 0
+                val h24 = item.dailyMove()
+                val up = h24 != null && h24 > 0
                 strings["slot${n}Pct"] =
-                        String.format(Locale.US, "%s%.0f%%", if (up) "+" else "", h24)
+                        moveLabel(h24, 0)
                 booleans["slot${n}IsRising"] = up
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
@@ -1048,23 +1098,24 @@ private suspend fun buildWalletRichPayload(
         }
         "liquidity-garden-v1" -> {
             val top12 = items.take(12)
-            val lush = top12.count { it.optInt("liquidityHealth", 50) >= 40 }
-            val dry = top12.size - lush
+            val scores = top12.mapNotNull { it.healthScore() }
+            val lush = scores.count { it >= 40 }
+            val dry = scores.size - lush
             strings["headerTitle"] = "LIQUIDITY GARDEN · $lush LUSH / $dry DRY"
             strings["clockText"] = nowClock
             for (n in 1..12) {
                 val item = top12.getOrNull(n - 1)
                 if (item == null) {
-                    strings["slot${n}Value"] = "0"
+                    strings["slot${n}Value"] = "—"
                     numbers["slot${n}Health"] = 0f
-                    booleans["slot${n}IsWilted"] = true
+                    booleans["slot${n}IsWilted"] = false
                     continue
                 }
                 val sym = item.optString("symbol", "SOL")
-                val health = item.optInt("liquidityHealth", 50).coerceIn(0, 100)
-                strings["slot${n}Value"] = health.toString()
-                numbers["slot${n}Health"] = health.toFloat()
-                booleans["slot${n}IsWilted"] = health < 40
+                val health = item.healthScore()
+                strings["slot${n}Value"] = health?.toString() ?: "—"
+                numbers["slot${n}Health"] = health?.toFloat() ?: 0f
+                booleans["slot${n}IsWilted"] = health != null && health < 40
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
             }
@@ -1079,18 +1130,18 @@ private suspend fun buildWalletRichPayload(
                 if (item == null) {
                     numbers["slot${n}BackingPercent"] = 0f
                     strings["slot${n}Metric"] = "—"
-                    booleans["slot${n}IsPositive"] = true
+                    booleans["slot${n}IsPositive"] = false
                     booleans["slot${n}IsWhale"] = false
                     continue
                 }
                 val sym = item.optString("symbol", "SOL")
-                val weight = item.optDouble("weightPct", 0.0).coerceIn(5.0, 100.0)
-                val h24 = item.optDouble("h24", 0.0)
+                val weight = item.optDouble("weightPct", 0.0).coerceIn(0.0, 100.0)
+                val h24 = item.dailyMove()
                 val isWhale = weight >= 22.0
                 if (isWhale) big++ else if (weight >= 10.0) med++ else fish++
                 numbers["slot${n}BackingPercent"] = weight.toFloat()
-                strings["slot${n}Metric"] = String.format(Locale.US, "%+.1f%%", h24)
-                booleans["slot${n}IsPositive"] = h24 >= 0
+                strings["slot${n}Metric"] = moveLabel(h24)
+                booleans["slot${n}IsPositive"] = h24 != null && h24 > 0
                 booleans["slot${n}IsWhale"] = isWhale
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
@@ -1111,15 +1162,15 @@ private suspend fun buildWalletRichPayload(
                 if (item == null) {
                     strings["slot${n}Symbol"] = "—"
                     strings["slot${n}Change"] = "—"
-                    booleans["slot${n}IsUp"] = true
+                    booleans["slot${n}IsUp"] = false
                     continue
                 }
                 val sym = item.optString("symbol", "SOL").take(8)
-                val h24 = item.optDouble("h24", 0.0)
-                val up = h24 >= 0
+                val h24 = item.dailyMove()
+                val up = h24 != null && h24 > 0
                 strings["slot${n}Symbol"] = sym
                 strings["slot${n}Change"] =
-                        (if (up) "+" else "−") + String.format(Locale.US, "%.1f%%", abs(h24))
+                        moveLabel(h24)
                 booleans["slot${n}IsUp"] = up
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
@@ -1127,7 +1178,7 @@ private suspend fun buildWalletRichPayload(
         }
         "wallet-dna-v1" -> {
             val dna = snapshot.optJSONObject("dna") ?: return null
-            strings["headerTitle"] = dna.optString("headerTitle", "100% SOLANA")
+            strings["headerTitle"] = dna.optString("headerTitle", "—")
             strings["clockText"] = nowClock
             strings["gainerText"] = dna.optString("gainerText", "—")
             strings["loserText"] = dna.optString("loserText", "—")
@@ -1194,10 +1245,9 @@ private suspend fun buildWalletRichPayload(
                 }
                 val sym = item.optString("symbol", "SOL").take(8)
                 val pct =
-                        item.optInt("top10Pct", item.optDouble("weightPct", 0.0).roundToInt())
-                                .coerceIn(0, 100)
-                numbers["slot${n}WhalePct"] = pct.toFloat()
-                strings["slot${n}PctText"] = "$pct%"
+                        item.optInt("top10Pct", -1).takeIf { it in 0..100 } ?: -1
+                numbers["slot${n}WhalePct"] = pct.coerceAtLeast(0).toFloat()
+                strings["slot${n}PctText"] = if (pct < 0) "—" else "$pct%"
                 booleans["slot${n}IsDanger"] = pct >= 50
                 logos["slot${n}Logo"] =
                         loadSlotLogo(id, icons, item.optString("imageUrl"), sym, allowNetwork)
@@ -1280,9 +1330,10 @@ private suspend fun buildPegParityPayload(
                 else -> "Reserve & parity"
             }
     strings["clockText"] = nowClock
-    strings["stableTotalText"] = usd.format(stableTotal)
-    strings["pegLossText"] = if (pegLoss < -0.005) "−" + usd.format(abs(pegLoss)) else "$0.00"
-    numbers["pegState"] = worstState.toFloat()
+    val complete = stables.isNotEmpty() && stables.all { it.third[1].isFinite() }
+    strings["stableTotalText"] = if (complete) usd.format(stableTotal) else "—"
+    strings["pegLossText"] = if (!complete) "—" else if (pegLoss < -0.005) "−" + usd.format(abs(pegLoss)) else "$0.00"
+    numbers["pegState"] = if (!complete && worstState == 0) 1f else worstState.toFloat()
     numbers["pegDeviationBps"] = if (worstState == 0) 0f else worstBps
 
     val qtyFmt = NumberFormat.getNumberInstance(Locale.US)
@@ -1456,7 +1507,7 @@ private suspend fun buildDepthCockpitPayload(
                 val share = if (liq > 0.0) (100.0 * valueUsd / liq) else null
                 val state =
                         when {
-                            share == null -> 0
+                            share == null -> 1
                             share > 10.0 -> 2
                             share >= 2.0 -> 1
                             else -> 0
@@ -1480,7 +1531,7 @@ private suspend fun buildDepthCockpitPayload(
     val measured = mapped.filter { it.sharePct != null }
     val highRiskCount = measured.count { it.state == 2 }
     val cautionCount = measured.count { it.state == 1 }
-    val masterState = measured.maxOfOrNull { it.state } ?: 0
+    val masterState = maxOf(mapped.maxOfOrNull { it.state } ?: 1, if (measured.size < items.size) 1 else 0)
     val worstShare = measured.maxOfOrNull { it.sharePct ?: 0.0 } ?: 0.0
     val horizonRoll = ((worstShare / 15.0).coerceIn(0.0, 1.0) * 25.0).toFloat()
 
@@ -1497,6 +1548,7 @@ private suspend fun buildDepthCockpitPayload(
                 measured.isEmpty() -> "POOL LIQUIDITY UNAVAILABLE"
                 highRiskCount > 0 -> "$highRiskCount HIGH-RISK POSITION${if (highRiskCount > 1) "S" else ""}"
                 cautionCount > 0 -> "$cautionCount CAUTION POSITION${if (cautionCount > 1) "S" else ""}"
+                measured.size < items.size -> "PARTIAL COVERAGE"
                 else -> "ALL POSITIONS CLEAR"
             }
     numbers["horizonRollAngle"] = horizonRoll
@@ -1615,7 +1667,7 @@ private suspend fun buildContractPassportPayload(
         allowNetwork: Boolean,
 ): RiveBindPayload? {
     val raw = snapshot.optJSONArray("slots") ?: return null
-    val slots = raw.objects()
+    val slots = raw.objects().take(4)
     if (raw.length() > 0 && slots.isEmpty()) return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
@@ -1643,15 +1695,18 @@ private suspend fun buildContractPassportPayload(
             continue
         }
         val sym = slot.optString("ticker", "SOL").take(8)
-        val gt = slot.optInt("gtScore", 70)
+        val gt = slot.optInt("gtScore", -1)
         val broken = slot.optBoolean("isBroken", false)
         val mintAuth = slot.optBoolean("hasMintAuth", false)
         val freezeAuth = slot.optBoolean("hasFreezeAuth", false)
-        val top10 = slot.optDouble("top10Pct", 20.0)
+        val top10 = slot.optDouble("top10Pct")
+        val verified = slot.optBoolean("verified") && gt in 0..100 && top10 in 0.0..100.0
+        val mintKnown = slot.has("verified") && !slot.isNull("hasMintAuth")
+        val freezeKnown = slot.has("verified") && !slot.isNull("hasFreezeAuth")
         val rowState =
                 when {
-                    broken || gt < 40 || (mintAuth && freezeAuth) -> 2
-                    mintAuth || freezeAuth || top10 >= 40.0 || gt < 70 -> 1
+                    broken || gt in 0..39 || (mintAuth && freezeAuth) -> 2
+                    !verified || mintAuth || freezeAuth || top10 >= 40.0 || gt < 70 -> 1
                     else -> 0
                 }
         strings["row${n}Symbol"] = sym
@@ -1659,21 +1714,22 @@ private suspend fun buildContractPassportPayload(
         strings["row${n}VerdictText"] =
                 when (rowState) {
                     2 -> "RISK"
-                    1 -> "WARN"
+                    1 -> if (!verified) "N/A" else "WARN"
                     else -> "PASS"
                 }
-        strings["row${n}MintText"] = if (mintAuth) "MINT ON" else "MINT OFF"
-        numbers["row${n}MintState"] = if (mintAuth) 2f else 0f
-        strings["row${n}FreezeText"] = if (freezeAuth) "FRZ ON" else "FRZ OFF"
-        numbers["row${n}FreezeState"] = if (freezeAuth) 2f else 0f
-        strings["row${n}Top10Text"] = String.format(Locale.US, "T10 %.0f%%", top10)
+        strings["row${n}MintText"] = if (!mintKnown) "MINT —" else if (mintAuth) "MINT ON" else "MINT OFF"
+        numbers["row${n}MintState"] = if (!mintKnown) 1f else if (mintAuth) 2f else 0f
+        strings["row${n}FreezeText"] = if (!freezeKnown) "FRZ —" else if (freezeAuth) "FRZ ON" else "FRZ OFF"
+        numbers["row${n}FreezeState"] = if (!freezeKnown) 1f else if (freezeAuth) 2f else 0f
+        strings["row${n}Top10Text"] = if (!top10.isFinite()) "T10 —" else String.format(Locale.US, "T10 %.0f%%", top10)
         numbers["row${n}Top10State"] = when {
+            !top10.isFinite() -> 1f
             top10 >= 50.0 -> 2f
             top10 >= 30.0 -> 1f
             else -> 0f
         }
-        strings["row${n}LpText"] = slot.optString("scoreText", "GT $gt")
-        numbers["row${n}LpState"] = if (broken || gt < 50) 2f else 0f
+        strings["row${n}LpText"] = if (gt < 0) "GT —" else "GT $gt"
+        numbers["row${n}LpState"] = if (gt < 0) 1f else if (broken || gt < 50) 2f else 0f
         logos["row${n}Logo"] =
                 loadSlotLogo(
                         CONTRACT_PASSPORT_BOARD,
@@ -1693,8 +1749,7 @@ private suspend fun buildPnlSmokeTablePayload(
         allowNetwork: Boolean,
         weekly: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty() && !weekly) return null
+    val items = snapshot.optJSONArray("items")?.objects()?.filterNot { it.optBoolean("placeholder") } ?: return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
@@ -1708,7 +1763,7 @@ private suspend fun buildPnlSmokeTablePayload(
     val catWeight = doubleArrayOf(0.0, 0.0, 0.0)
 
     var bestItem: JSONObject? = null
-    var bestAbsPnl = -1.0
+    var bestAbsPnl = 0.0
     var bestCatIdx = 0
     var moverPnl = 0.0
 
@@ -1723,7 +1778,7 @@ private suspend fun buildPnlSmokeTablePayload(
         catHoldings[catIdx]++
         catWeight[catIdx] += item.optDouble("weightPct", 0.0)
         val change = item.optDouble(if (weekly) "d7" else "h24")
-        if (!change.isFinite() || change <= -100.0) continue
+        if (!change.isFinite() || change <= -100.0 || valueUsd <= 0) continue
         covered++
         catCovered[catIdx]++
         val pnlUsd = valueUsd * change / (100.0 + change)
@@ -1754,15 +1809,19 @@ private suspend fun buildPnlSmokeTablePayload(
 
     strings["headerTitle"] = if (weekly) "7D PNL BY GROUP" else "24H PNL BY GROUP"
     strings["clockText"] = nowClock
-    strings["netPnlText"] = if (covered == 0) "NO DATA" else fmtSignedUsd(netUsd)
+    strings["netPnlText"] = when {
+        covered == 0 -> "NO DATA"
+        covered < items.size -> "PARTIAL"
+        else -> "≈" + fmtSignedUsd(netUsd)
+    }
     strings["moverSymbol"] = moverSym
     strings["moverPnlText"] = if (bestItem == null) "—" else fmtSignedUsd(moverPnl)
-    strings["sourceText"] = if (weekly && covered < items.size) "CoinGecko · $covered/${items.size}" else "CoinGecko"
-    numbers["netState"] = if (covered == 0) 1f else if (netUsd >= 0) 0f else if (netUsd > severeLoss) 1f else 2f
+    strings["sourceText"] = if (covered < items.size) "CoinGecko · $covered/${items.size}" else "CoinGecko"
+    numbers["netState"] = if (covered < items.size || covered == 0) 1f else if (netUsd >= 0) 0f else if (netUsd > severeLoss) 1f else 2f
     numbers["moverState"] = if (moverPnl >= 0) 0f else 2f
     numbers["moverCategoryIndex"] = (bestCatIdx + 1).toFloat()
     numbers["lossCount"] = catPnl.count { it < -flatThreshold }.toFloat()
-    logos["moverLogo"] =
+    logos["moverLogo"] = if (bestItem == null) blankTokenLogo else
             loadSlotLogo(
                     PNL_SMOKE_TABLE,
                     icons,
@@ -1771,15 +1830,16 @@ private suspend fun buildPnlSmokeTablePayload(
                     allowNetwork,
             )
 
-    val catNames = arrayOf("XSTOCKS", "MEMES", "STABLES")
+    val catNames = arrayOf("XSTOCKS", "MEMES", "OTHER")
     val maxCatAbs = catPnl.maxOf { abs(it) }.coerceAtLeast(1.0)
     for (i in 0..2) {
         val n = i + 1
         val pnl = catPnl[i]
         strings["cat${n}Name"] = catNames[i]
-        strings["cat${n}PnlText"] = if (catHoldings[i] > 0 && catCovered[i] == 0) "—" else fmtSignedUsd(pnl)
+        strings["cat${n}PnlText"] = if (catCovered[i] < catHoldings[i] || catCovered[i] == 0) "—" else fmtSignedUsd(pnl)
         strings["cat${n}PctText"] = when {
             !weekly -> String.format(Locale.US, "%.0f%%", catWeight[i])
+            catCovered[i] < catHoldings[i] -> "—"
             catStartValue[i] > 0.0 -> String.format(Locale.US, "%+.1f%%", 100.0 * pnl / catStartValue[i])
             else -> "—"
         }
@@ -1836,17 +1896,24 @@ private suspend fun buildPortfolioArrivalsPayload(
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
 
-    val totalUsd = snapshot.optDouble("totalUsd", 0.0)
+    val totalUsd = snapshot.optDouble("totalUsd")
     var netPnl = 0.0
+    var startUsd = 0.0
+    var covered = 0
     var majors = 0.0
     var stables = 0.0
     var xstocks = 0.0
     var memes = 0.0
     for (item in items) {
         val valUsd = item.optDouble("valueUsd", 0.0)
-        val h24 = item.optDouble("h24", 0.0)
+        val h24 = item.dailyMove()
         val w = item.optDouble("weightPct", 0.0)
-        netPnl += valUsd * (h24 / 100.0)
+        if (h24 != null && h24 > -100 && valUsd > 0) {
+            val start = valUsd / (1 + h24 / 100.0)
+            startUsd += start
+            netPnl += valUsd - start
+            covered++
+        }
         when (item.optString("category").lowercase(Locale.US)) {
             "stables", "stable" -> stables += w
             "xstocks", "rwa" -> xstocks += w
@@ -1854,16 +1921,17 @@ private suspend fun buildPortfolioArrivalsPayload(
             else -> majors += w
         }
     }
-    val netPct = if (totalUsd > 0) (netPnl / totalUsd) * 100.0 else 0.0
+    val netPct = if (startUsd > 0 && covered == items.size) netPnl / startUsd * 100 else null
     strings["headerTitle"] = "PORTFOLIO ARRIVALS"
     strings["clockText"] = nowClock
     strings["totalBalanceText"] =
             when {
+                !totalUsd.isFinite() -> "—"
                 totalUsd >= 1_000_000.0 -> String.format(Locale.US, "$%.2fM", totalUsd / 1_000_000.0)
                 totalUsd >= 1_000.0 -> String.format(Locale.US, "$%.1fK", totalUsd / 1_000.0)
                 else -> String.format(Locale.US, "$%.0f", totalUsd)
             }
-    strings["netChangeText"] = String.format(Locale.US, "%+.1f%% 24H", netPct)
+    strings["netChangeText"] = moveLabel(netPct) + " 24H EST."
     strings["sourceText"] = "CoinGecko"
     numbers["majorsPct"] = majors.toFloat().coerceIn(0f, 100f)
     numbers["stablesPct"] = stables.toFloat().coerceIn(0f, 100f)
@@ -1879,7 +1947,7 @@ private suspend fun buildPortfolioArrivalsPayload(
         val sym = item.optString("symbol", "SOL").take(8)
         val w = item.optDouble("weightPct", 0.0)
         val valUsd = item.optDouble("valueUsd", 0.0)
-        val h24 = item.optDouble("h24", 0.0)
+        val h24 = item.dailyMove()
         strings["slot${n}Symbol"] = sym
         strings["slot${n}WeightText"] = String.format(Locale.US, "%.0f%%", w)
         strings["slot${n}UsdText"] =
@@ -1888,9 +1956,9 @@ private suspend fun buildPortfolioArrivalsPayload(
                     valUsd >= 1_000.0 -> String.format(Locale.US, "$%.1fK", valUsd / 1_000.0)
                     else -> String.format(Locale.US, "$%.0f", valUsd)
                 }
-        strings["slot${n}ChangeText"] = String.format(Locale.US, "%+.1f%%", h24)
+        strings["slot${n}ChangeText"] = moveLabel(h24)
         numbers["slot${n}WeightPct"] = w.toFloat().coerceIn(0f, 100f)
-        numbers["slot${n}State"] = if (h24 >= 0) 0f else if (h24 > -8.0) 1f else 2f
+        numbers["slot${n}State"] = if (h24 == null) 1f else if (h24 >= 0) 0f else if (h24 > -8.0) 1f else 2f
         numbers["slot${n}Visible"] = 1f
         logos["slot${n}Logo"] =
                 loadSlotLogo(
@@ -1943,8 +2011,7 @@ private suspend fun buildPnlRanchPayload(
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty()) return null
+    val items = snapshot.optJSONArray("items")?.objects()?.filterNot { it.optBoolean("placeholder") } ?: return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
@@ -1953,12 +2020,14 @@ private suspend fun buildPnlRanchPayload(
     var wins = 0
     var losses = 0
     val catPnl = doubleArrayOf(0.0, 0.0, 0.0)
+    val covered = IntArray(3)
+    val holdings = IntArray(3)
     val catWeight = doubleArrayOf(0.0, 0.0, 0.0)
     val catTopItem = arrayOfNulls<JSONObject>(3)
     val catTopUsd = doubleArrayOf(-1.0, -1.0, -1.0)
 
     var bestItem: JSONObject? = null
-    var bestAbsPnl = -1.0
+    var bestAbsPnl = 0.0
     var bestCatIdx = 0
     var moverPnl = 0.0
 
@@ -1970,17 +2039,19 @@ private suspend fun buildPnlRanchPayload(
                     "memes", "meme" -> 1
                     else -> 2
                 }
+        holdings[catIdx]++
         catWeight[catIdx] += item.optDouble("weightPct", 0.0)
         if (valueUsd > catTopUsd[catIdx]) {
             catTopUsd[catIdx] = valueUsd
             catTopItem[catIdx] = item
         }
         val h24 = item.optDouble("h24")
-        if (!h24.isFinite() || h24 <= -100.0) continue
+        if (!h24.isFinite() || h24 <= -100.0 || valueUsd <= 0.0) continue
+        covered[catIdx]++
         val pnlUsd = valueUsd * h24 / (100.0 + h24)
         netUsd += pnlUsd
         catPnl[catIdx] += pnlUsd
-        if (pnlUsd >= 0.0) wins++ else losses++
+        if (pnlUsd > 0.0) wins++ else if (pnlUsd < 0) losses++
         if (abs(pnlUsd) > bestAbsPnl) {
             bestAbsPnl = abs(pnlUsd)
             bestItem = item
@@ -1989,19 +2060,23 @@ private suspend fun buildPnlRanchPayload(
         }
     }
 
-    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "SOL"
+    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "—"
     strings["headerTitle"] = "24H PNL RANCH"
     strings["clockText"] = nowClock
-    strings["netPnlText"] = formatCompactSignedUsd(netUsd)
+    strings["netPnlText"] = when (covered.sum()) {
+        0 -> "NO DATA"
+        items.size -> "≈" + formatCompactSignedUsd(netUsd)
+        else -> "PARTIAL"
+    }
     strings["moverSymbol"] = moverSym
     strings["moverPnlText"] = if (bestItem == null) "—" else formatCompactSignedUsd(moverPnl)
     strings["previewText"] = ""
-    strings["winLossText"] = "${wins}W · ${losses}L"
-    numbers["netState"] = if (netUsd >= 1.0) 0f else if (netUsd > -100.0) 1f else 2f
+    strings["winLossText"] = if (covered.sum() == 0) "—" else "${wins}W · ${losses}L"
+    numbers["netState"] = if (covered.sum() == 0 || covered.sum() < items.size) 1f else if (netUsd >= 1.0) 0f else if (netUsd > -100.0) 1f else 2f
     numbers["moverCategoryIndex"] = (bestCatIdx + 1).toFloat()
     numbers["moverState"] = if (moverPnl >= 0.0) 0f else 2f
 
-    val moverLogoBytes =
+    val moverLogoBytes = if (bestItem == null) blankTokenLogo else
             loadSlotLogo(
                     PNL_RANCH,
                     icons,
@@ -2011,13 +2086,13 @@ private suspend fun buildPnlRanchPayload(
             )
     logos["moverLogo"] = moverLogoBytes
 
-    val catNames = arrayOf("XSTOCKS", "MEMES", "STABLES")
+    val catNames = arrayOf("XSTOCKS", "MEMES", "OTHER")
     val maxCatAbs = catPnl.maxOf { abs(it) }.coerceAtLeast(1.0)
     for (i in 0..2) {
         val n = i + 1
         val pnl = catPnl[i]
         strings["cat${n}Name"] = catNames[i]
-        strings["cat${n}PnlText"] = formatCompactSignedUsd(pnl)
+        strings["cat${n}PnlText"] = if (covered[i] == 0 || covered[i] < holdings[i]) "—" else formatCompactSignedUsd(pnl)
         strings["cat${n}PctText"] = String.format(Locale.US, "%.0f%%", catWeight[i])
         numbers["cat${n}Value"] = ((pnl / maxCatAbs) * 100.0).toFloat().coerceIn(-100f, 100f)
         numbers["cat${n}State"] =
@@ -2055,9 +2130,11 @@ private suspend fun buildPnlSushiBeltPayload(
 
     var netUsd = 0.0
     val catPnl = doubleArrayOf(0.0, 0.0, 0.0)
+    val covered = IntArray(3)
+    val holdings = IntArray(3)
     val catWeight = doubleArrayOf(0.0, 0.0, 0.0)
     var bestItem: JSONObject? = null
-    var bestAbsPnl = -1.0
+    var bestAbsPnl = 0.0
     var bestCatIdx = 0
     var moverPnl = 0.0
 
@@ -2069,9 +2146,11 @@ private suspend fun buildPnlSushiBeltPayload(
                     "memes", "meme" -> 1
                     else -> 2
                 }
+        holdings[catIdx]++
         catWeight[catIdx] += item.optDouble("weightPct", 0.0)
         val h24 = item.optDouble("h24")
-        if (!h24.isFinite() || h24 <= -100.0) continue
+        if (!h24.isFinite() || h24 <= -100.0 || valueUsd <= 0.0) continue
+        covered[catIdx]++
         val pnlUsd = valueUsd * h24 / (100.0 + h24)
         netUsd += pnlUsd
         catPnl[catIdx] += pnlUsd
@@ -2086,11 +2165,15 @@ private suspend fun buildPnlSushiBeltPayload(
     val moverSym = bestItem?.optString("symbol")?.take(8) ?: "—"
     strings["headerTitle"] = "24H SUSHI BELT"
     strings["clockText"] = nowClock
-    strings["netPnlText"] = formatCompactSignedUsd(netUsd)
+    strings["netPnlText"] = when (covered.sum()) {
+        0 -> "NO DATA"
+        items.size -> "≈" + formatCompactSignedUsd(netUsd)
+        else -> "PARTIAL"
+    }
     strings["moverSymbol"] = moverSym
     strings["moverPnlText"] = if (bestItem == null) "—" else formatCompactSignedUsd(moverPnl)
     strings["sourceText"] = "CoinGecko"
-    numbers["netState"] = if (netUsd >= 1.0) 0f else if (netUsd > -100.0) 1f else 2f
+    numbers["netState"] = if (covered.sum() == 0 || covered.sum() < items.size) 1f else if (netUsd >= 1.0) 0f else if (netUsd > -100.0) 1f else 2f
     numbers["moverCategoryIndex"] = (bestCatIdx + 1).toFloat()
     logos["moverLogo"] = if (bestItem == null) blankTokenLogo else
             loadSlotLogo(
@@ -2101,13 +2184,13 @@ private suspend fun buildPnlSushiBeltPayload(
                     allowNetwork,
             )
 
-    val catNames = arrayOf("XSTOCKS", "MEMES", "STABLES")
+    val catNames = arrayOf("XSTOCKS", "MEMES", "OTHER")
     val maxCatAbs = catPnl.maxOf { abs(it) }.coerceAtLeast(1.0)
     for (i in 0..2) {
         val n = i + 1
         val pnl = catPnl[i]
         strings["cat${n}Name"] = catNames[i]
-        strings["cat${n}PnlText"] = formatCompactSignedUsd(pnl)
+        strings["cat${n}PnlText"] = if (covered[i] == 0 || covered[i] < holdings[i]) "—" else formatCompactSignedUsd(pnl)
         strings["cat${n}PctText"] = String.format(Locale.US, "%.0f%%", catWeight[i])
         numbers["cat${n}Value"] = ((pnl / maxCatAbs) * 100.0).toFloat().coerceIn(-100f, 100f)
         numbers["cat${n}State"] = if (pnl > 1.0) 0f else if (pnl < -1.0) 2f else 1f
@@ -2130,25 +2213,32 @@ private suspend fun buildPnlDaysPayload(
     val enums = linkedMapOf<String, String>()
     val logos = linkedMapOf<String, ByteArray>()
 
-    val netPnlUsd = snapshot.optDouble("netPnlUsd", 0.0)
+    val netPnlUsd = snapshot.optDouble("netPnlUsd")
+    val coveredDays = snapshot.optInt("coveredDays", 0)
+    val complete = snapshot.optBoolean("complete")
+    val hasMover = coveredDays > 0 && !snapshot.isNull("moverSymbol")
     val winCount = snapshot.optInt("winCount", 0)
     val lossCount = snapshot.optInt("lossCount", 0)
     val streak = snapshot.optInt("streak", 0)
-    val bestDay = snapshot.optInt("bestDayIndex", 1).coerceIn(1, 15)
-    val worstDay = snapshot.optInt("worstDayIndex", 1).coerceIn(1, 15)
-    val moverDay = snapshot.optInt("moverDayIndex", 15).coerceIn(1, 15)
-    val moverSym = snapshot.optString("moverSymbol", "SOL").take(8)
+    val bestDay = snapshot.optInt("bestDayIndex", 0).coerceIn(0, 15)
+    val worstDay = snapshot.optInt("worstDayIndex", 0).coerceIn(0, 15)
+    val moverDay = snapshot.optInt("moverDayIndex", 0).coerceIn(0, 15)
+    val moverSym = if (hasMover) snapshot.optString("moverSymbol").take(8) else "—"
     val moverPnlUsd = snapshot.optDouble("moverPnlUsd", 0.0)
 
     strings["headerTitle"] = if (isMarina) "MARINA PNL · 15D" else "NEIGHBORHOOD PNL · 15D"
     strings["clockText"] = nowClock
     strings["periodText"] = "15D"
-    strings["netPnlText"] = formatCompactSignedUsd(netPnlUsd)
-    strings["winLossText"] = "${winCount}W · ${lossCount}L"
+    strings["netPnlText"] = when {
+        !netPnlUsd.isFinite() || coveredDays == 0 -> "NO DATA"
+        !complete -> "PARTIAL"
+        else -> "≈" + formatCompactSignedUsd(netPnlUsd)
+    }
+    strings["winLossText"] = if (!complete) "$coveredDays/15 DAYS" else "${winCount}W · ${lossCount}L"
     val streakPrefix = if (isMarina) "STREAK" else "RACHA"
-    strings["streakText"] = "$streakPrefix ${if (streak >= 0) "+$streak" else "$streak"}"
+    strings["streakText"] = if (!complete) "—" else "$streakPrefix ${if (streak >= 0) "+$streak" else "$streak"}"
     strings["moverSymbol"] = moverSym
-    strings["moverPnlText"] = formatCompactSignedUsd(moverPnlUsd)
+    strings["moverPnlText"] = if (hasMover) formatCompactSignedUsd(moverPnlUsd) else "—"
     strings["previewText"] = ""
 
     numbers["periodDays"] = days.size.coerceAtMost(15).toFloat()
@@ -2162,7 +2252,7 @@ private suspend fun buildPnlDaysPayload(
         else -> "flat"
     }
     enums["moverState"] = if (moverPnlUsd >= 0.0) "gain" else "loss"
-    logos["moverLogo"] =
+    logos["moverLogo"] = if (!hasMover) blankTokenLogo else
             loadSlotLogo(
                     id,
                     icons,
@@ -2173,10 +2263,10 @@ private suspend fun buildPnlDaysPayload(
 
     for (n in 1..15) {
         val day = days.getOrNull(n - 1)
-        val pnlUsd = day?.optDouble("pnlUsd", 0.0) ?: 0.0
+        val pnlUsd = day?.optDouble("pnlUsd") ?: Double.NaN
         val value = day?.optDouble("value", 0.0)?.toFloat()?.coerceIn(-100f, 100f) ?: 0f
         strings["day${n}Label"] = day?.optString("label", "D$n") ?: "D$n"
-        strings["day${n}PnlText"] = formatCompactSignedUsd(pnlUsd)
+        strings["day${n}PnlText"] = if (!pnlUsd.isFinite() || day?.optBoolean("partial") == true || coveredDays == 0) "—" else formatCompactSignedUsd(pnlUsd)
         numbers["day${n}Value"] = value
         enums["day${n}Tier"] =
                 if (isMarina) {
@@ -2206,19 +2296,20 @@ private suspend fun buildPnlBanquetPayload(
         nowClock: String,
         allowNetwork: Boolean,
 ): RiveBindPayload? {
-    val items = snapshot.optJSONArray("items")?.objects().orEmpty()
-    if (items.isEmpty()) return null
+    val items = snapshot.optJSONArray("items")?.objects()?.filterNot { it.optBoolean("placeholder") } ?: return null
     val strings = linkedMapOf<String, String>()
     val numbers = linkedMapOf<String, Float>()
     val logos = linkedMapOf<String, ByteArray>()
 
     var netUsd = 0.0
     val catPnl = doubleArrayOf(0.0, 0.0, 0.0)
+    val covered = IntArray(3)
+    val holdings = IntArray(3)
     val catWeight = doubleArrayOf(0.0, 0.0, 0.0)
     val catTopItem = arrayOfNulls<JSONObject>(3)
     val catTopUsd = doubleArrayOf(-1.0, -1.0, -1.0)
     var bestItem: JSONObject? = null
-    var bestAbsPnl = -1.0
+    var bestAbsPnl = 0.0
     var moverPnl = 0.0
 
     for (item in items) {
@@ -2229,13 +2320,15 @@ private suspend fun buildPnlBanquetPayload(
                     "memes", "meme" -> 1
                     else -> 2
                 }
+        holdings[catIdx]++
         catWeight[catIdx] += item.optDouble("weightPct", 0.0)
         if (valueUsd > catTopUsd[catIdx]) {
             catTopUsd[catIdx] = valueUsd
             catTopItem[catIdx] = item
         }
         val h24 = item.optDouble("h24")
-        if (!h24.isFinite() || h24 <= -100.0) continue
+        if (!h24.isFinite() || h24 <= -100.0 || valueUsd <= 0.0) continue
+        covered[catIdx]++
         val pnlUsd = valueUsd * h24 / (100.0 + h24)
         netUsd += pnlUsd
         catPnl[catIdx] += pnlUsd
@@ -2255,16 +2348,20 @@ private suspend fun buildPnlBanquetPayload(
                 else -> 4f
             }
 
-    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "SOL"
+    val moverSym = bestItem?.optString("symbol")?.take(8) ?: "—"
     strings["headerTitle"] = "24H PNL BANQUET"
     strings["clockText"] = nowClock
-    strings["netPnlText"] = formatCompactSignedUsd(netUsd)
+    strings["netPnlText"] = when (covered.sum()) {
+        0 -> "NO DATA"
+        items.size -> "≈" + formatCompactSignedUsd(netUsd)
+        else -> "PARTIAL"
+    }
     strings["sourceText"] = "CoinGecko"
     strings["topMoverSymbol"] = moverSym
     strings["topMoverDollarText"] = if (bestItem == null) "—" else formatCompactSignedUsd(moverPnl)
-    strings["topMoverTagText"] = if (moverPnl >= 0.0) "TOP GAINER" else "TOP LOSER"
-    numbers["masterState"] = banquetState(netUsd)
-    val moverLogoBytes =
+    strings["topMoverTagText"] = if (bestItem == null) "—" else if (moverPnl >= 0.0) "TOP GAINER" else "TOP LOSER"
+    numbers["masterState"] = if (covered.sum() == 0 || covered.sum() < items.size) 2f else banquetState(netUsd)
+    val moverLogoBytes = if (bestItem == null) blankTokenLogo else
             loadSlotLogo(
                     PNL_BANQUET,
                     icons,
@@ -2274,12 +2371,12 @@ private suspend fun buildPnlBanquetPayload(
             )
     logos["topMoverLogo"] = moverLogoBytes
 
-    val catNames = arrayOf("XSTOCKS", "MEMES", "STABLES")
+    val catNames = arrayOf("XSTOCKS", "MEMES", "OTHER")
     for (i in 0..2) {
         val n = i + 1
         val pnl = catPnl[i]
         strings["bucket${n}Label"] = catNames[i]
-        strings["bucket${n}DollarText"] = formatCompactSignedUsd(pnl)
+        strings["bucket${n}DollarText"] = if (covered[i] == 0 || covered[i] < holdings[i]) "—" else formatCompactSignedUsd(pnl)
         strings["bucket${n}PctText"] = String.format(Locale.US, "%.0f%%", catWeight[i])
         numbers["bucket${n}State"] = banquetState(pnl)
         val catItem = catTopItem[i]

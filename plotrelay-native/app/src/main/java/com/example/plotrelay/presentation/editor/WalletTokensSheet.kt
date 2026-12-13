@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.ensureActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,14 +27,21 @@ internal fun WalletTokensSheet(
     repository: PanelRepository,
     wallet: JSONObject? = null,
     walletAddress: String? = null,
+    onSearchResult: ((JSONObject) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (JSONArray?) -> Unit,
 ) {
-    val limit = if (chart.optString("visualization").isDynamicRive()) 6 else 12
+    val direct = onSearchResult != null
+    val id = chart.optString("visualization")
+    val cart = id == CART
+    val scenario = id == DIP || id == WHAT_IF
+    val positions = id.holdingsFilter()
+    val stocks = id.rwaSelector()
+    val limit = chart.optString("visualization").tokenLimit().coerceAtLeast(1)
     val initial = remember(chart) {
         chart.optJSONArray("customTokens")?.objects().orEmpty().take(limit)
     }
-    var customMode by remember { mutableStateOf(initial.isNotEmpty()) }
+    var customMode by remember { mutableStateOf(!positions) }
     var selected by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -42,8 +50,8 @@ internal fun WalletTokensSheet(
     var loadedWallet by remember(wallet, walletAddress) { mutableStateOf(wallet) }
     var loadingWallet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wallet, walletAddress) {
-        if (loadedWallet == null && !walletAddress.isNullOrBlank()) {
+    LaunchedEffect(wallet, walletAddress, customMode) {
+        if (!direct && !customMode && loadedWallet == null && !walletAddress.isNullOrBlank()) {
             loadingWallet = true
             runCatching { loadedWallet = repository.walletData.wallet(walletAddress) }
             loadingWallet = false
@@ -57,10 +65,10 @@ internal fun WalletTokensSheet(
     }
 
     LaunchedEffect(customMode) {
-        if (customMode && topPools.isEmpty()) {
+        if (!positions && customMode && topPools.isEmpty()) {
             runCatching {
                 topPools = repository
-                    .json("market/pools")
+                    .json(if (stocks) "market/rwa-assets" else "market/pools")
                     .getJSONArray("data")
                     .objects()
             }
@@ -68,15 +76,20 @@ internal fun WalletTokensSheet(
     }
 
     LaunchedEffect(query, customMode) {
+        if (positions || stocks) return@LaunchedEffect
+        results = emptyList()
+        searching = customMode && query.trim().length > 1
         if (customMode && query.trim().length > 1) {
             delay(300)
             searching = true
             runCatching {
-                results = repository
+                val response = repository
                     .json("market/search?q=${PanelRepository.encode(query.trim())}")
                     .getJSONArray("data")
                     .objects()
-            }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                results = response
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             searching = false
         } else {
             results = emptyList()
@@ -93,11 +106,12 @@ internal fun WalletTokensSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .navigationBarsPadding(),
+                .navigationBarsPadding().imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Tokens", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(when { stocks -> tr(R.string.select_stock); positions -> tr(R.string.select_positions); direct -> tr(R.string.search_any_token); else -> "Tokens" }, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (cart) Text(tr(R.string.cart_help), fontSize = 13.sp)
+            if (!cart && !direct && !positions && walletAddress != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = !customMode,
                     onClick = { customMode = false },
@@ -109,9 +123,14 @@ internal fun WalletTokensSheet(
                     label = { Text("Elegir tokens") },
                 )
             }
-            if (!customMode) {
+            if (!customMode || positions) {
                 Text(
-                    "Usa automáticamente los activos de la wallet seleccionada según las reglas del panel.",
+                    tr(when {
+                        id == DIP -> R.string.dip_hint
+                        id == WHAT_IF -> R.string.what_if_hint
+                        positions -> R.string.holdings_help
+                        else -> R.string.wallet_use_portfolio
+                    }),
                     fontSize = 13.sp,
                     color = Color.Gray,
                 )
@@ -129,23 +148,26 @@ internal fun WalletTokensSheet(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    walletAssets.take(15).forEach { asset ->
+                    walletAssets.forEach { asset ->
                         val sym = asset.optString("symbol").ifBlank { "?" }
                         val mint = asset.walletAssetMint().orEmpty()
                         val valueUsd = asset.optDouble("value_usd", 0.0)
                         val alreadyAdded = selected.any { it.optString("mint") == mint }
+                        if (positions && (!valueUsd.isFinite() || valueUsd <= 0)) return@forEach
                         Surface(
                             onClick = {
-                                if (!alreadyAdded && selected.size < limit && mint.isNotBlank()) {
-                                    selected = selected + JSONObject()
-                                        .put("symbol", sym)
+                                if (positions && alreadyAdded) {
+                                    selected = selected.filterNot { it.optString("mint") == mint }
+                                } else if (!alreadyAdded && (limit == 1 || selected.size < limit) && mint.isNotBlank()) {
+                                    selected = (if (limit == 1) emptyList() else selected) + JSONObject()
+                                        .put("symbol", sym.take(24))
                                         .put("mint", mint)
                                         .put("name", asset.optString("name").ifBlank { sym })
                                         .apply {
                                             val img = asset.optString("image_url")
-                                            if (img.isNotBlank()) put("image_url", img)
+                                            if (img.startsWith("https://")) put("image_url", img)
                                         }
-                                    customMode = true
+                                    if (!positions) customMode = true
                                 }
                             },
                             tonalElevation = 1.dp,
@@ -159,7 +181,7 @@ internal fun WalletTokensSheet(
                                 WalletTokenIcon(repository.walletData, asset)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(sym, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(sym + " · " + mint.shortMint(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     val subtitle = if (valueUsd > 0.0) String.format(java.util.Locale.US, "$%,.2f", valueUsd)
                                     else asset.optString("name")
                                     if (subtitle.isNotBlank()) {
@@ -167,7 +189,7 @@ internal fun WalletTokensSheet(
                                     }
                                 }
                                 Text(
-                                    if (alreadyAdded) "Agregado" else if (selected.size >= limit) "Máx. $limit" else "+ Seleccionar",
+                                    if (positions && alreadyAdded) "✓" else if (alreadyAdded) "Agregado" else if (limit == 1 && selected.isNotEmpty()) "Cambiar" else if (selected.size >= limit) "Máx. $limit" else "+ Seleccionar",
                                     fontSize = 12.sp,
                                     color = if (alreadyAdded) Color.Gray else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium,
@@ -177,42 +199,43 @@ internal fun WalletTokensSheet(
                     }
                 }
             } else {
-                OutlinedTextField(
+                if (!stocks) OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Buscar por símbolo o dirección") },
+                    placeholder = { Text(tr(R.string.token_query_hint)) },
                 )
                 if (searching) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 val showingSuggestions = query.trim().length <= 1
                 val displayList = if (showingSuggestions) topPools.take(6) else results.take(5)
-                if (showingSuggestions && displayList.isNotEmpty()) {
-                    Text("Sugerencias top", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
+                if (!stocks && showingSuggestions && displayList.isNotEmpty()) {
+                    Text(tr(R.string.token_suggestions), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray)
                 }
+                if ((stocks || !showingSuggestions) && !searching && displayList.isEmpty()) Text(tr(R.string.token_no_data))
                 displayList.forEach { pool ->
                     val attrs = pool.optJSONObject("attributes") ?: JSONObject()
                     val name = attrs.optString("name").ifBlank { pool.optString("id") }
                     val symbol = name.substringBefore("/").trim().ifBlank { name }
-                    val address = pool.optJSONObject("relationships")?.optJSONObject("base_token")
-                        ?.optJSONObject("data")?.optString("id")?.removePrefix("solana_").orEmpty()
+                    val address = pool.baseMint().orEmpty()
                     if (!isValidSolanaAddress(address)) return@forEach
+                    if (cart && address == USDC_MINT) return@forEach
                     val imageUrl = attrs.optString("image_url")
                         .ifBlank { attrs.optString("base_token_image_url") }
                     val alreadyAdded = selected.any {
-                        it.optString("symbol").equals(symbol, ignoreCase = true) ||
-                            (address.isNotBlank() && it.optString("mint") == address)
+                        it.optString("mint") == address
                     }
                     Surface(
                         onClick = {
-                            if (!alreadyAdded && selected.size < limit) {
-                                selected = selected + JSONObject()
-                                    .put("symbol", symbol)
+                            if (onSearchResult != null) onSearchResult(pool)
+                            else if (!alreadyAdded && (limit == 1 || selected.size < limit)) {
+                                selected = (if (limit == 1) emptyList() else selected) + JSONObject()
+                                    .put("symbol", symbol.take(24))
                                     .put("mint", address)
-                                    .put("name", name)
-                                    .apply { if (imageUrl.isNotBlank()) put("image_url", imageUrl) }
+                                    .put("name", name.take(200))
+                                    .apply { if (imageUrl.startsWith("https://")) put("image_url", imageUrl) }
                             }
                         },
                         tonalElevation = 1.dp,
@@ -225,10 +248,10 @@ internal fun WalletTokensSheet(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(symbol, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(name, fontSize = 12.sp, color = Color.Gray)
+                                Text(name + " · " + address.shortMint(), fontSize = 12.sp, color = Color.Gray)
                             }
                             Text(
-                                if (alreadyAdded) "Agregado" else if (selected.size >= limit) "Máx. $limit" else "+ Agregar",
+                                if (direct) tr(R.string.token_select) else if (alreadyAdded) "Agregado" else if (limit == 1 && selected.isNotEmpty()) "Cambiar" else if (selected.size >= limit) "Máx. $limit" else "+ Agregar",
                                 fontSize = 12.sp,
                                 color = if (alreadyAdded) Color.Gray else MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium,
@@ -236,54 +259,57 @@ internal fun WalletTokensSheet(
                         }
                     }
                 }
-                if (selected.isNotEmpty()) {
-                    Text("Seleccionados (${selected.size}/$limit)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    selected.forEachIndexed { index, item ->
-                        val sym = item.optString("symbol")
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+            }
+            if (!direct && (positions || customMode) && selected.isNotEmpty()) {
+                Text("Seleccionados (${selected.size}/$limit)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                selected.forEachIndexed { index, item ->
+                    val sym = item.optString("symbol")
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${index + 1}. $sym · " + item.optString("mint").shortMint(),
+                            modifier = Modifier.weight(1f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        IconButton(
+                            onClick = {
+                                if (index > 0) {
+                                    val mutable = selected.toMutableList()
+                                    val tmp = mutable[index - 1]
+                                    mutable[index - 1] = mutable[index]
+                                    mutable[index] = tmp
+                                    selected = mutable
+                                }
+                            },
+                            enabled = index > 0,
                         ) {
-                            Text(
-                                "${index + 1}. $sym",
-                                modifier = Modifier.weight(1f),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            IconButton(
-                                onClick = {
-                                    if (index > 0) {
-                                        val mutable = selected.toMutableList()
-                                        val tmp = mutable[index - 1]
-                                        mutable[index - 1] = mutable[index]
-                                        mutable[index] = tmp
-                                        selected = mutable
-                                    }
-                                },
-                                enabled = index > 0,
-                            ) {
-                                Icon(Icons.Outlined.ArrowUpward, contentDescription = "Subir")
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (index < selected.lastIndex) {
-                                        val mutable = selected.toMutableList()
-                                        val tmp = mutable[index + 1]
-                                        mutable[index + 1] = mutable[index]
-                                        mutable[index] = tmp
-                                        selected = mutable
-                                    }
-                                },
-                                enabled = index < selected.lastIndex,
-                            ) {
-                                Icon(Icons.Outlined.ArrowDownward, contentDescription = "Bajar")
-                            }
-                            IconButton(onClick = {
-                                selected = selected.filterIndexed { i, _ -> i != index }
-                            }) {
-                                Icon(Icons.Outlined.Close, contentDescription = "Quitar")
-                            }
+                            Icon(Icons.Outlined.ArrowUpward, contentDescription = "Subir")
                         }
+                        IconButton(
+                            onClick = {
+                                if (index < selected.lastIndex) {
+                                    val mutable = selected.toMutableList()
+                                    val tmp = mutable[index + 1]
+                                    mutable[index + 1] = mutable[index]
+                                    mutable[index] = tmp
+                                    selected = mutable
+                                }
+                            },
+                            enabled = index < selected.lastIndex,
+                        ) {
+                            Icon(Icons.Outlined.ArrowDownward, contentDescription = "Bajar")
+                        }
+                        IconButton(onClick = {
+                            selected = selected.filterIndexed { i, _ -> i != index }
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Quitar")
+                        }
+                    }
+                    if (cart) CartFields(item) { edited ->
+                        selected = selected.toMutableList().also { it[index] = edited }
                     }
                 }
             }
@@ -293,8 +319,8 @@ internal fun WalletTokensSheet(
             ) {
                 TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = {
-                    val out = if (customMode && selected.isNotEmpty()) {
+                if (!direct) Button(enabled = if (cart) selected.isNotEmpty() && selected.all { it.cartValid() } else if (scenario) customMode && selected.isNotEmpty() else positions || !customMode || selected.isNotEmpty(), onClick = {
+                    val out = if ((positions || customMode) && selected.isNotEmpty()) {
                         JSONArray().apply { selected.forEach { put(it) } }
                     } else null
                     onSave(out)

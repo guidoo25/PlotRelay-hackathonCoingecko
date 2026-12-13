@@ -11,6 +11,7 @@ type NewsArticle = {
 };
 
 export type NewsFlashResponse = {
+  noData?: boolean;
   paperTitle: string;
   tokenSymbol: string;
   priceDeltaText: string;
@@ -45,16 +46,17 @@ export class NewsFlashService {
 
   async getFlash(params: { coinId?: string; wallet?: string; mint?: string }): Promise<NewsFlashResponse> {
     const asset = await this.resolveTargetAsset(params);
-    const articles = await this.fetchNews(asset.coinId);
+    const articles = asset.coinId ? await this.fetchNews(asset.coinId) : [];
     const article = this.pickArticle(articles, asset.coinId, asset.symbol);
 
     const deltaText = formatDelta(asset.delta24h);
     if (!article?.title) {
       return {
+        noData: !asset.coinId,
         paperTitle: 'SOLANA DAILY',
         tokenSymbol: asset.symbol,
         priceDeltaText: deltaText,
-        headlineText: `NO FRESH ${asset.symbol} HEADLINES`.slice(0, 42),
+        headlineText: !asset.coinId ? 'NO DATA' : `NO FRESH ${asset.symbol} HEADLINES`.slice(0, 42),
         sentimentState: 0,
         sourceText: 'COINGECKO NEWS',
         tokenLogoUrl: asset.logoUrl,
@@ -80,7 +82,7 @@ export class NewsFlashService {
   }
 
   private async resolveTargetAsset(params: { coinId?: string; wallet?: string; mint?: string }) {
-    if (params.wallet) {
+    if (params.wallet && !params.mint) {
       const balRes = await this.client
         .get('wallets/' + canonicalWallet(params.wallet) + '/balances', { networks: 'solana' })
         .catch(() => null);
@@ -89,10 +91,10 @@ export class NewsFlashService {
         .filter((a) => typeof a?.symbol === 'string')
         .sort((a, b) => Math.abs(Number(b?.h24_price_change_percentage ?? 0)) - Math.abs(Number(a?.h24_price_change_percentage ?? 0)) || Number(b?.value_usd ?? 0) - Number(a?.value_usd ?? 0))[0];
       if (top) {
-        const mint = String(top.address || top.token_address || '');
-        const sym = String(top.symbol || 'SOL').toUpperCase();
-        const mappedId = MINT_TO_COIN_ID[mint] ?? (await this.resolveCoinIdByMint(mint)) ?? (sym === 'SOL' ? 'solana' : sym.toLowerCase());
-        const delta = Number(top.h24_price_change_percentage);
+        const mint = top.token_type === 'native' ? 'So11111111111111111111111111111111111111112' : String(top.address || top.token_address || '');
+        const sym = String(top.symbol || mint.slice(0, 6) || '—').toUpperCase();
+        const mappedId = MINT_TO_COIN_ID[mint] ?? (await this.resolveCoinIdByMint(mint)) ?? '';
+        const delta = Number(top.h24_price_change_percentage ?? NaN);
         return {
           coinId: params.coinId || mappedId,
           symbol: sym,
@@ -102,14 +104,23 @@ export class NewsFlashService {
       }
     }
 
-    const coinId =
-      params.coinId ||
-      (params.mint && (MINT_TO_COIN_ID[params.mint] ?? (await this.resolveCoinIdByMint(params.mint)))) ||
-      'solana';
+    let coinId = params.coinId || 'solana';
+    if (params.mint) {
+      const mint = params.mint;
+      const attrs = MINT_TO_COIN_ID[mint] ? null : (await this.client
+        .get('networks/solana/tokens/' + mint, { include: 'top_pools' }).catch(() => null))?.data?.attributes;
+      coinId = MINT_TO_COIN_ID[mint] || attrs?.coingecko_coin_id || (await this.resolveCoinIdByMint(mint)) || '';
+      if (!coinId) return {
+        coinId, symbol: String(attrs?.symbol || mint.slice(0, 6)).slice(0, 12),
+        delta24h: null, logoUrl: attrs?.image_url ?? null,
+      };
+    } else if (params.wallet) {
+      return { coinId: '', symbol: '—', delta24h: null, logoUrl: null };
+    }
     const marketRes = await this.client
       .getV3('coins/markets', { vs_currency: 'usd', ids: coinId, per_page: '1' })
       .catch(() => null);
-    const coin = Array.isArray(marketRes) ? marketRes[0] : null;
+    const coin = Array.isArray(marketRes) ? marketRes.find(c => c?.id === coinId) : null;
     if (coin) {
       return {
         coinId,
@@ -137,13 +148,8 @@ export class NewsFlashService {
 
     const query: Record<string, string> = { per_page: '20', type: 'news' };
     if (coinId) query.coin_id = coinId;
-    let res = await this.client.getV3('news', query).catch(() => null);
-    let articles: NewsArticle[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-
-    if (articles.length === 0 && coinId) {
-      res = await this.client.getV3('news', { per_page: '25', type: 'news' }).catch(() => null);
-      articles = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-    }
+    const res = await this.client.getV3('news', query).catch(() => null);
+    const articles: NewsArticle[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
 
     this.newsCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, articles });
     return articles;
@@ -151,12 +157,7 @@ export class NewsFlashService {
 
   private pickArticle(articles: NewsArticle[], coinId: string, symbol: string): NewsArticle | undefined {
     const lowerId = coinId.toLowerCase();
-    const lowerSym = symbol.toLowerCase();
-    return (
-      articles.find((a) => a.related_coin_ids?.some((id) => id.toLowerCase() === lowerId)) ??
-      articles.find((a) => a.title?.toLowerCase().includes(lowerSym)) ??
-      articles[0]
-    );
+    return articles.find(a => a.related_coin_ids?.some(id => id.toLowerCase() === lowerId));
   }
 
   private async summarizeHeadline(

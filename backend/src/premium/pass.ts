@@ -29,6 +29,12 @@ export function transferMessage(order: Order) {
     key(order.reference), Buffer.alloc(32), key(order.blockhash), Buffer.from([1, 3, 3, 0, 1, 2, 12]), data]);
 }
 
+export function catalogSettings(enabled = process.env.CATALOG_PASS_ENABLED): Settings {
+  if (!enabled) return settings;
+  if (enabled !== 'true' && enabled !== 'false') throw new Error('Invalid CATALOG_PASS_ENABLED');
+  return { ...settings, enabled: enabled === 'true' };
+}
+
 export function catalogPolicy(config: Settings, secret: string) {
   const ids = new Set<string>();
   const files = new Set<string>();
@@ -45,7 +51,14 @@ export function catalogPolicy(config: Settings, secret: string) {
     const id = 'seeker-' + name + '-v1';
     assets.set(id, [id + '.riv', id + '-mosaic-v2.riv']);
   }
-  for (const v of dynamicRives) assets.set(v.id, [v.asset, ...(v.previous ? [v.previous.asset] : [])]);
+  // sync-rives-r2.sh publishes both names for each revision.
+  for (const v of dynamicRives) {
+    const revisions = v.previous ? [v.asset, v.previous.asset] : [v.asset];
+    assets.set(v.id, revisions.flatMap(file => {
+      const base = file.replace(/(?:-mosaic-v2)?\.riv$/, '');
+      return [base + '.riv', base + '-mosaic-v2.riv'];
+    }));
+  }
   for (const id of config.premiumIds) {
     if (!assets.has(id)) throw new Error('Unknown premium Rive ' + id);
     ids.add(id);
@@ -59,7 +72,7 @@ export function catalogPolicy(config: Settings, secret: string) {
 
 @Injectable()
 export class CatalogPass {
-  readonly config: Settings = settings;
+  readonly config: Settings = catalogSettings();
   private readonly secret = process.env.CATALOG_PASS_SECRET ?? '';
   readonly policy = catalogPolicy(this.config, this.secret);
   constructor(private readonly db: DataSource, private readonly auth: WalletAuth, private readonly rpc: SolanaRpcClient) {}

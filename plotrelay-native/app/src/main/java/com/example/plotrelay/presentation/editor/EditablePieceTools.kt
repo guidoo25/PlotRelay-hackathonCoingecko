@@ -33,18 +33,35 @@ internal fun BoxScope.EditablePieceTools(
     onRemove: (() -> Unit)?,
 ) {
     PieceTapAreas(cell, onSelect)
+    if (selectedField != null) {
+        Box(Modifier.matchParentSize().border(2.dp, Violet, RoundedCornerShape(10.dp)))
+    }
+    val horizontalSplit = cell.optString("split") == "horizontal" && cell.has("miniChart")
+    if (cell.has("miniChart")) {
+        val primaryAlign = if (horizontalSplit) Alignment.CenterStart else Alignment.TopCenter
+        val secondaryAlign = if (horizontalSplit) Alignment.CenterEnd else Alignment.BottomCenter
+        PieceTool(
+            Icons.Outlined.Tune,
+            R.string.mosaic_quick_actions,
+            Modifier.align(primaryAlign),
+            if (selectedField == "chart") Violet else Ink.copy(alpha = 0.82f),
+        ) { anchor -> onSelect("chart"); onTools("chart", anchor) }
+        PieceTool(
+            Icons.Outlined.Tune,
+            R.string.mosaic_quick_actions,
+            Modifier.align(secondaryAlign),
+            if (selectedField == "miniChart") Violet else Ink.copy(alpha = 0.82f),
+        ) { anchor -> onSelect("miniChart"); onTools("miniChart", anchor) }
+    } else {
+        PieceTool(
+            Icons.Outlined.Tune,
+            R.string.mosaic_quick_actions,
+            Modifier.align(Alignment.Center),
+            if (selectedField == "chart") Violet else Ink.copy(alpha = 0.82f),
+        ) { anchor -> onSelect("chart"); onTools("chart", anchor) }
+    }
     if (selectedField == null) return
 
-    Box(Modifier.matchParentSize().border(2.dp, Violet, RoundedCornerShape(10.dp)))
-    val toolAlignment = when {
-        cell.optString("split") == "horizontal" && cell.has("miniChart") ->
-            if (selectedField == "miniChart") Alignment.CenterEnd else Alignment.CenterStart
-        cell.has("miniChart") ->
-            if (selectedField == "miniChart") Alignment.BottomCenter else Alignment.TopCenter
-        else -> Alignment.Center
-    }
-    PieceTool(Icons.Outlined.Tune, R.string.mosaic_quick_actions,
-        Modifier.align(toolAlignment), Violet) { anchor -> onTools(selectedField, anchor) }
     onRemove?.let { remove ->
         PieceTool(Icons.Outlined.DeleteOutline, R.string.mosaic_remove_piece,
             Modifier.align(Alignment.TopEnd), Ink) { remove() }

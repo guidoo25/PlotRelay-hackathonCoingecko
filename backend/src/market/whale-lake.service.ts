@@ -54,6 +54,9 @@ export class WhaleLake {
       if (mintPattern.test(mint) && (decimal(entry.value_usd) ?? 0) > 0 && !assets.has(mint)) assets.set(mint, entry);
       if (assets.size === 6) break;
     }
+    if (!assets.size) return {
+      emptyWallet: positions.length === 0, noData: positions.length !== 0, items: [],
+    };
     return this.forMints([...assets.keys()], assets);
   }
 

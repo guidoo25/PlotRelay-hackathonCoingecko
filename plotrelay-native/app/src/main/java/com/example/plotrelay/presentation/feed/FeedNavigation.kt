@@ -194,8 +194,7 @@ internal fun FloatingNavigation(
                         tint = Color.White,
                         onClick = {
                             createExpanded = false
-                            bloc.dispatch(PanelEvent.Draft(PanelRepository.starter(), ""))
-                            bloc.dispatch(PanelEvent.Navigate("editor"))
+                            bloc.createDiscoveryPanel()
                         },
                     )
                 }

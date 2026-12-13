@@ -28,7 +28,8 @@ internal object WidgetVisualizations {
         val layout = if (id.usesMosaicRiveLayout()) {
             WhalePanelLayout.forVisualization(id, WhalePanelLayout.from(placement, bounds.width(), bounds.height()))
         } else null
-        val walletFrame = layout?.let { images["$walletKey:${it.artboard}"] } ?: images[walletKey]
+        val emptyFrame = images["$walletKey:empty"]
+        val walletFrame = emptyFrame ?: layout?.let { images["$walletKey:${it.artboard}"] } ?: images[walletKey]
         if (id == "balance-v1" && walletFrame == null) return false
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.color =
@@ -103,6 +104,7 @@ internal object WidgetVisualizations {
                 "order-flow-grid-v1", "mirror-aquarium-v1" -> 0xFFFFFFFF.toInt()
                 else -> 0xFF151124.toInt()
             }
+        if (emptyFrame != null) paint.color = emptyWalletBackground
         if (id.isDynamicRive() && walletFrame != null) paint.color = walletFrame.getPixel(0, 0)
         if (id.usesMosaicRiveLayout()) canvas.drawRect(bounds, paint)
         else canvas.drawRoundRect(bounds, 18f, 18f, paint)
@@ -114,7 +116,7 @@ internal object WidgetVisualizations {
             val scale = min(sx, sy)
             val width = walletFrame.width * scale / 2
             val height = walletFrame.height * scale / 2
-            val fittedBounds = if (layout?.canFill(id, bounds.width(), bounds.height()) == true &&
+            val fittedBounds = if (emptyFrame == null && layout?.canFill(id, bounds.width(), bounds.height()) == true &&
                 (!id.isDynamicRive() || sx / sy in 0.94f..1.06f)) bounds else
                 RectF(bounds.centerX() - width, bounds.centerY() - height,
                     bounds.centerX() + width, bounds.centerY() + height)

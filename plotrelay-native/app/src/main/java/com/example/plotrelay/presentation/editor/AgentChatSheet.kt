@@ -190,35 +190,63 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(autoLabel)
             }
-            var selectedPnlDays by remember { mutableIntStateOf(7) }
-            Text(tr(R.string.ai_preset_pnl), fontSize = 14.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(7, 15, 30, 365).forEach { days ->
-                    FilterChip(
-                        selected = selectedPnlDays == days,
-                        onClick = { selectedPnlDays = days },
-                        label = { Text(if (days == 365) tr(R.string.ai_preset_year) else tr(R.string.ai_preset_days, days)) },
-                        enabled = !state.busy && activeWallet != null,
-                    )
-                }
-            }
+            var expanded by remember { mutableStateOf<MosaicPreset?>(null) }
             val presets = listOf(
+                MosaicPreset.PNL to tr(R.string.ai_preset_pnl),
+                MosaicPreset.SCENARIOS to tr(R.string.ai_scenarios),
                 MosaicPreset.STAKING to tr(R.string.ai_preset_staking),
                 MosaicPreset.NEWS to tr(R.string.ai_preset_news),
             )
-            presets.forEach { (preset, label) ->
-                OutlinedButton(
-                    onClick = { chat.generate(preset, activeWallet, language.tag, label) },
-                    enabled = !state.busy && (!preset.needsWallet || activeWallet != null),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(label) }
+            presets.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (preset, label) ->
+                        val menu = preset == MosaicPreset.PNL || preset == MosaicPreset.SCENARIOS
+                        OutlinedButton(
+                            onClick = {
+                                if (menu) expanded = if (expanded == preset) null else preset
+                                else {
+                                    expanded = null
+                                    chat.generate(preset, activeWallet, language.tag, label)
+                                }
+                            },
+                            enabled = !state.busy && (!preset.needsWallet || activeWallet != null),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                        ) {
+                            Text(label, fontSize = 13.sp)
+                            if (menu) Icon(if (expanded == preset) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                        }
+                    }
+                }
             }
-            val pnlLabel = tr(R.string.ai_preset_pnl)
-            OutlinedButton(
-                onClick = { chat.generate(MosaicPreset.PNL, activeWallet, language.tag, pnlLabel, selectedPnlDays) },
-                enabled = !state.busy && activeWallet != null,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(tr(R.string.ai_generate_pnl)) }
+            AnimatedVisibility(expanded != null) {
+                Column {
+                    if (expanded == MosaicPreset.PNL) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(7, 15).forEach { days ->
+                                val label = tr(R.string.ai_preset_days, days)
+                                OutlinedButton(onClick = {
+                                    expanded = null
+                                    chat.generate(MosaicPreset.PNL, activeWallet, language.tag, "P&L · $label", days)
+                                }, modifier = Modifier.weight(1f)) { Text(label) }
+                            }
+                        }
+                    } else if (expanded == MosaicPreset.SCENARIOS) {
+                        Text(tr(R.string.ai_history_hint), fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(MosaicPreset.WHAT_IF to "What If", MosaicPreset.DIP to "Buy the Dip",
+                                MosaicPreset.SCENARIOS to tr(R.string.ai_choose)).forEach { (preset, label) ->
+                                TextButton(onClick = {
+                                    expanded = null
+                                    chat.generate(preset, activeWallet, language.tag, label)
+                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                                    Text(label, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (activeWallet == null) {
                 Text(tr(R.string.ai_preset_wallet_needed), fontSize = 11.sp, color = Color.Gray)
             }

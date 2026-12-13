@@ -6,11 +6,15 @@ const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const id = 'dyn-market-heartbeat-v1';
 
-test('Heartbeat frame uses token timestamp, missing/future is not stale', async t => {
+test('Heartbeat frame uses token timestamp or trades block_timestamp, missing/future is not stale', async t => {
   const now = 1800000000;
   t.mock.method(Date,'now',()=>now*1000);
   const attributes = {symbol:'XYZ', price_usd:'0.000000017'};
+  let latestBlockTs = null;
   const tokenPulse = new TokenPulse({get: async (path, args) => {
+    if (path === 'networks/solana/tokens/abc/trades') {
+      return latestBlockTs ? {data:[{attributes:{block_timestamp:latestBlockTs}}]} : {data:[]};
+    }
     assert.equal(path,'networks/solana/tokens/abc');
     assert.deepEqual(args,{include:'top_pools'});
     return {data:{attributes}};
@@ -23,6 +27,11 @@ test('Heartbeat frame uses token timestamp, missing/future is not stale', async 
     assert.equal(bindings.strings.ageText === '—',state===5);
     assert.equal(bindings.strings.buysText,'—');
   }
+  attributes.last_trade_timestamp = undefined;
+  latestBlockTs = new Date((now - 45) * 1000).toISOString();
+  const fromTrades = await dynamicFrame(id,{mint:'abc',tokenPulse});
+  assert.equal(fromTrades.bindings.numbers.beatState,0);
+  assert.equal(fromTrades.bindings.strings.ageText,'45s');
 });
 
 test('pool base resolves mint, highest reserve reverses quote-side counts',async () => {

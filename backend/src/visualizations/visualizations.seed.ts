@@ -1468,4 +1468,15 @@ export const VISUALIZATIONS_SEED: VisualizationSeed[] = [
     inAppEditor: true,
     sortOrder: 68,
   },
+  {
+    id: 'shopping-cart-v1', label: 'Mi carrito', labelEn: 'My Shopping Cart',
+    engine: 'rive', scope: 'market_discovery', category: 'market',
+    dataSource: 'market/tokens/cart', bestForWalletTypes: ['all', 'empty_wallet'],
+    supportedTokenTypes: ['majors','memecoins','xstocks','rwa','stables'],
+    supportedSizes: ALL_FIVE, recommendedSize: '4x2', maxSlots: 6, aiSelectable: false,
+    purpose: 'Vigila hasta seis precios de entrada y prepara compras individuales en USDC.',
+    usageExample: 'Elige un token, indica tu presupuesto y toca el producto para revisar la compra.',
+    assetUrl: riv('shopping-cart-v1'), thumbnailUrl: 'visualization-assets/shopping-cart-v1.png',
+    inAppEditor: true, sortOrder: 69,
+  },
 ];

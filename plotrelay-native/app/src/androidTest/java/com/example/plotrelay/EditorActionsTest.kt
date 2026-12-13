@@ -35,17 +35,17 @@ class EditorActionsTest {
                 }
             }
 
-            assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
             tap(R.string.mosaic_quick_actions)
             assertNotNull(awaitLabel(R.string.mosaic_adjust_size))
-            input("input keyevent KEYCODE_BACK")
-            tap(R.string.mosaic_select_piece)
+            tap(R.string.edit_chart)
             assertNotNull(awaitLabel(R.string.texture_plain))
             tap(R.string.mosaic_type_bars)
             assertEquals("bars", bloc.state.value.draft.getJSONArray("charts")
                 .getJSONObject(0).getString("chartType"))
             input("input keyevent KEYCODE_BACK")
             tap(R.string.mosaic_add_piece)
+            tap(R.string.mosaic_quick_actions)
+            tap(R.string.mosaic_adjust_size)
             assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
             assertNotNull(awaitLabel(R.string.publish))
             val grid = PanelRepository.layout(bloc.state.value.draft).getJSONObject(0)
@@ -54,9 +54,10 @@ class EditorActionsTest {
             assertEquals(MosaicPlacement(0, 1, 1, 1),
                 MosaicGrid.placement(grid.getJSONArray("cells").getJSONObject(2)))
             capture(File(context.cacheDir, "editor-size-with-shell.png"))
+            tap(R.string.apply)
+            tap(R.string.mosaic_select_piece)
             tap(R.string.mosaic_remove_piece)
             tap(R.string.mosaic_remove_action)
-            assertNotNull(awaitLabel(R.string.mosaic_resize_handle))
             assertEquals(2, bloc.state.value.draft.getJSONArray("charts").length())
         }
     }
