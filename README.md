@@ -21,6 +21,23 @@ You can explore PlotRelay without a funded wallet. Install the APK, open **Test 
 3. **Pin it.** Save the panel and pin it to the Android home screen. Compare the animated in-app panel with the widget's most recent snapshot.
 4. **Inspect a quote.** In **My wallet**, search for SOL and open the buy preview. Compare the Jupiter quote for your amount with CoinGecko's reference, then inspect **24 h**, **Safety** and **Liquidity**. You can stop here without signing a transaction.
 
+## Widget categories
+
+PlotRelay includes 72 modular data widgets that combine into a personalized mosaic on your Android home screen across 12 categories:
+
+- **Portfolio** — wallet balances, holdings breakdown, and sector allocation.
+- **PnL** — daily profit & loss streaks, winners, and losers.
+- **Order Flow** — live buy/sell pressure, market heartbeat, and recent trade activity.
+- **Token Pulse** — single-token price action, targets, and 24h momentum.
+- **Market** — broad Solana market snapshots and sector races.
+- **Discovery** — trending and hot pools across Solana DEXs.
+- **Liquidity** — pool depth, whale concentration, and LP health.
+- **Security** — mint/freeze authority and contract safety checks.
+- **RWA** — tokenized stocks (xStocks) and stablecoin parity spreads.
+- **News** — live token headlines and catalysts.
+- **Charts** — multi-timeframe price and volume visualizations.
+- **Clock** — market session clocks and portfolio pulse timers.
+
 ## Seeker exclusives
 
 Open **Visualizations → Seeker** on a Solana Seeker. On other Android phones the designs appear locked. These previews use sample data so judges can inspect all four designs on any device.
@@ -76,7 +93,7 @@ adb install -r releases/PlotRelay-0.1.3-release.apk
 
 ## Build and verify
 
-The signed APK uses the hosted API. The public source tree includes preview images and implementation code. Editable artwork, standalone Rive binaries, local credentials and signing material are excluded. Some animations and rendering tests require private assets. The APK includes the login and buy-preview animations.
+The signed APK uses the hosted API. The public source tree includes preview images and implementation code. Editable artwork, standalone widget animation binaries, local credentials and signing material are excluded. Some animations and rendering tests require private assets. The APK includes the login and buy-preview animations.
 
 ### Backend
 
