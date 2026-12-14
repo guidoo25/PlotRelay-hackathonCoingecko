@@ -2,7 +2,7 @@
 
 **Which token moved your wallet today? And when did it last trade?** PlotRelay turns Solana wallet balances, pool activity and market prices into a panel you can pin to your Android home screen.
 
-[**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
+[**Watch the demo on YouTube**](https://www.youtube.com/watch?v=c0qIGwCXL3A) · [**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
 
 **Superteam × CoinGecko Long Tail Hackathon** · Solana Mobile · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
@@ -12,7 +12,19 @@
   <img src="docs/screenshots/editor.png" width="30%" alt="Mosaic editor with resize controls around the selected tile">
 </p>
 
+## What was built from 1 Dec onwards
+
+The hackathon feature is a Solana home screen mosaic that answers two questions about long-tail tokens. **When did the token last trade? Are people still buying?** Trade Radar pairs a price with the time since the last swap. Buy Radar adds buying activity and pool liquidity. Users can pin both views to Android and refresh them without opening PlotRelay.
+
+The repository starts with its [first commit on 2 December 2026](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/8e31b1945a6f080b8de75ef7462bb1470441d1d1). The following milestones are visible in the source history.
+
+- **7 Dec** · [Token Pulse service](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/c93b4731176c49780635342e635577e48055604b) for market activity.
+- **8 Dec** · [Android trade preview](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/8d0500f24f8e8f8352bb1bd3ff432427f2ed311c) for inspecting a quote before signing.
+- **13 Dec** · [Trade Radar tests and Seeker widget integration](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/1705d92e119120718b6a3ac14f50815319cdbc56).
+
 ## Judge walkthrough
+
+[Watch the Android demo](https://www.youtube.com/watch?v=c0qIGwCXL3A) to see wallet sign-in, the community feed, home screen widgets, Seeker previews and a Jupiter quote. The demo stops before submitting a swap.
 
 You can explore PlotRelay without a funded wallet. Install the APK, open **Test mode** and choose a preset public wallet. The app needs internet access for market data and remote visualizations.
 
@@ -65,13 +77,20 @@ A flat price can hide very different trading histories. PlotRelay reports elapse
 | ![Radar with six numbered signals linked to token prices and last trades](backend/visualizations/dyn-trade-radar-v1.png) | ![Six duck traders with color-coded elapsed times and prices](backend/visualizations/dyn-duck-desk-v1.png) |
 | Match each numbered contact to its price and last trade. | Read the same data with a brief greeting that plays once. |
 
-## How CoinGecko and Solana Mobile fit together
+## How CoinGecko API is used
 
 | Question | Data and implementation |
 | --- | --- |
 | Which holdings matter most? | [Wallet sources](backend/src/market/wallet-sources.service.ts) use CoinGecko wallet balances and token data to rank positions and build portfolio views. |
 | Is the price current? | [Token Pulse](backend/src/market/token-pulse.service.ts) uses token timestamps, pool reserves, volume and transaction counts. The [CoinGecko client](backend/src/market/coingecko.client.ts) caches responses and shares identical requests in flight. |
 | What would I receive? | [Smart Swap](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/screens/TradePreviewSheet.kt) compares indicative quotes at 10, 50, 100 and 500 USDC. If Jupiter has no route, the app withholds the receive estimate. It requests an individual quote before opening the wallet. |
+
+## How Solana Mobile is used
+
+[Android widgets](plotrelay-native/app/src/main/java/com/example/plotrelay/widget/PlotRelayWidgetProvider.kt) let users check and refresh a saved mosaic directly on the home screen. Solana Seeker owners can also use [four exclusive designs](#seeker-exclusives).
+
+| Question | Implementation |
+| --- | --- |
 | What am I signing? | [Seeker Connect and Mobile Wallet Adapter](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/WalletAuthenticator.kt) request a sign-in message. The [backend](backend/src/auth/wallet.ts) verifies the challenge. A Solana Mainnet swap requires a separate wallet approval. |
 | How do new designs reach the phone? | The [registry](backend/src/visualizations/dynamic-rives.json) declares sizes, motion, minimum app version and asset hash. [Android](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/rive/DynamicRive.kt) binds the data and [verifies the downloaded animation](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/RiveAssets.kt). Compatible designs can ship through the backend and Cloudflare R2. |
 
@@ -93,7 +112,9 @@ adb install -r releases/PlotRelay-0.1.5-release.apk
 
 ## Build and verify
 
-The signed APK uses the hosted API. The public source tree includes preview images and implementation code. Editable artwork, standalone widget animation binaries, local credentials and signing material are excluded. Some animations and rendering tests require private assets. The APK includes the login and buy-preview animations.
+To evaluate the signed APK, install it and connect to the internet. It uses the hosted API and downloads widget assets directly. No local build or API key is required for the walkthrough.
+
+**For developers.** The public source tree includes preview images and implementation code. Editable artwork, standalone widget animation binaries, local credentials and signing material are excluded. Some animations and rendering tests require private assets. The APK includes the login and buy-preview animations.
 
 ### Backend
 
