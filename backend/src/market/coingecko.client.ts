@@ -92,13 +92,16 @@ export class CoinGeckoClient {
       return pending;
     }
 
-    const run = (async () => {
-      const key = process.env.COINGECKO_API_KEY;
-      if (!key) throw new ServiceUnavailableException('CoinGecko key is missing');
-      this.assertUpstreamBudget();
-      const demo = process.env.COINGECKO_PLAN === 'demo';
-      const url = new URL('/api/v3/' + path, demo ? 'https://api.coingecko.com' : 'https://pro-api.coingecko.com');
-      url.search = sortedParams;
+    const key = process.env.COINGECKO_API_KEY;
+    if (!key) throw new ServiceUnavailableException('CoinGecko key is missing');
+    this.assertUpstreamBudget();
+    const demo = process.env.COINGECKO_PLAN === 'demo';
+    const url = new URL('/api/v3/' + path, demo ? 'https://api.coingecko.com' : 'https://pro-api.coingecko.com');
+    url.search = sortedParams;
+
+    let run!: Promise<unknown>;
+    run = (async () => {
+      await Promise.resolve();
       try {
         const response = await fetch(url, {
           headers: { [demo ? 'x-cg-demo-api-key' : 'x-cg-pro-api-key']: key },
@@ -114,7 +117,9 @@ export class CoinGeckoClient {
         if (error instanceof HttpException) throw error;
         throw new BadGatewayException('CoinGecko unavailable');
       } finally {
-        this.inFlight.delete(cacheKey);
+        if (this.inFlight.get(cacheKey) === run) {
+          this.inFlight.delete(cacheKey);
+        }
       }
     })();
 
