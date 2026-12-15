@@ -2,9 +2,9 @@
 
 **Which token moved your wallet today? And when did it last trade?** PlotRelay turns Solana wallet balances, pool activity and market prices into a panel you can pin to your Android home screen.
 
-[**Watch the demo on YouTube**](https://www.youtube.com/watch?v=c0qIGwCXL3A) · [**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
+[**Watch the demo on YouTube**](https://www.youtube.com/watch?v=c0qIGwCXL3A) · **Available on the Solana Mobile dApp Store** · [**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
 
-**Superteam × CoinGecko Long Tail Hackathon** · Solana Mobile · Android 8+ · Kotlin & Jetpack Compose · NestJS
+**Superteam × CoinGecko Long Tail Hackathon** · **Solana Mobile dApp Store** · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
 <p align="center">
   <img src="docs/screenshots/community.png" width="30%" alt="Community feed with price targets and portfolio mosaics">
@@ -21,6 +21,7 @@ The repository starts with its [first commit on 2 December 2026](https://github.
 - **7 Dec** · [Token Pulse service](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/c93b4731176c49780635342e635577e48055604b) for market activity.
 - **8 Dec** · [Android trade preview](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/8d0500f24f8e8f8352bb1bd3ff432427f2ed311c) for inspecting a quote before signing.
 - **13 Dec** · [Trade Radar tests and Seeker widget integration](https://github.com/guidoo25/PlotRelay-hackathonCoingecko/commit/1705d92e119120718b6a3ac14f50815319cdbc56).
+- **15 Dec** · Published on the **Solana Mobile dApp Store**, plus first-launch AI mosaic onboarding, Alerts inbox with per-category notification toggles, and in-flight CoinGecko cache hardening.
 
 ## Judge walkthrough
 
@@ -79,11 +80,28 @@ A flat price can hide very different trading histories. PlotRelay reports elapse
 
 ## How CoinGecko API is used
 
+PlotRelay runs on CoinGecko Pro (`pro-api.coingecko.com`) through [CoinGeckoClient](backend/src/market/coingecko.client.ts), which provides in-memory TTL caching, in-flight request deduplication, and RPM/daily protection limits so home-screen widgets and mobile alerts stay responsive without redundant upstream calls.
+
+### Core data flows
+
 | Question | Data and implementation |
 | --- | --- |
-| Which holdings matter most? | [Wallet sources](backend/src/market/wallet-sources.service.ts) use CoinGecko wallet balances and token data to rank positions and build portfolio views. |
-| Is the price current? | [Token Pulse](backend/src/market/token-pulse.service.ts) uses token timestamps, pool reserves, volume and transaction counts. The [CoinGecko client](backend/src/market/coingecko.client.ts) caches responses and shares identical requests in flight. |
-| What would I receive? | [Smart Swap](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/screens/TradePreviewSheet.kt) compares indicative quotes at 10, 50, 100 and 500 USDC. If Jupiter has no route, the app withholds the receive estimate. It requests an individual quote before opening the wallet. |
+| Which holdings matter most? | [Wallet sources](backend/src/market/wallet-sources.service.ts) use CoinGecko wallet balances and batched token data to rank positions, classify portfolio DNA, and calculate multi-day PnL. |
+| Is the price current? | [Token Pulse](backend/src/market/token-pulse.service.ts) uses token timestamps, pool reserves, volume, transaction counts, and fallback trade feeds. |
+| Where is whale or flow risk? | [Whale Lake](backend/src/market/whale-lake.service.ts) and [Wallet Order Flow](backend/src/market/wallet-order-flow.service.ts) inspect top holders, holder charts, and multi-pool buy/sell pressure. |
+| What about long-tail & RWA discovery? | [Discovery](backend/src/market/discovery.ts), [Hot Pools](backend/src/market/hot-pools.service.ts), [Scenarios](backend/src/market/scenarios.ts), [Sector Race](backend/src/market/sector-race.service.ts), [News Flash](backend/src/market/news-flash.service.ts), and [RWA Vault](backend/src/market/rwa-vault.service.ts) surface 1h volume spikes, whale buys, tokenized stock spreads, sector leaders, and <6h headlines. |
+| What would I receive? | [Smart Swap](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/screens/TradePreviewSheet.kt) compares indicative Jupiter quotes at 10, 50, 100 and 500 USDC against CoinGecko reference prices. If Jupiter has no route, the app withholds the receive estimate. |
+
+### CoinGecko API endpoints used
+
+| API Surface | Endpoints | Used for |
+| --- | --- | --- |
+| **On-Chain Wallets** | `onchain/wallets/{address}/balances` (`networks=solana`) | Wallet holdings, USD valuation, portfolio DNA, 15-day PnL, gap detection, and channel selection for Trade Radar / Duck Desk. |
+| **On-Chain Tokens** | `onchain/networks/solana/tokens/{address}` (`include=top_pools`), `.../tokens/multi/{addresses}`, `.../tokens/{address}/info` | Live price, 24h change, top pools, reserve liquidity, GT security score, mint/freeze authority status, and batched token cards. |
+| **On-Chain Trades & Holders** | `onchain/networks/solana/tokens/{address}/trades`, `.../top_holders`, `.../holders_chart` (`days=30`) | Last trade age (`<1m` to `1h+` / `NEW`), pool swap price, top-10 whale concentration, and 30-day holder trends. |
+| **On-Chain Pools & Search** | `onchain/networks/solana/pools`, `.../trending_pools`, `onchain/pools/megafilter`, `onchain/search/pools`, `onchain/networks/{net}/pools/{address}`, `.../pools/multi/{addresses}`, `.../pools/{address}/trades` | Pool discovery, Market Bakery & Whale Harbor feeds, Buy Radar filtering, RWA pool parity, and multi-pool order flow. |
+| **On-Chain OHLCV** | `onchain/networks/solana/tokens/{address}/ohlcv/hour`, `.../ohlcv/day`, `onchain/networks/solana/pools/{address}/ohlcv/{timeframe}` | Hourly volume-growth calculations, Buy-the-Dip / What-If 7d–30d historical simulations, and chart previews. |
+| **Pro Market, RWA & News** | `simple/price`, `simple/token_price/solana`, `coins/list` (`include_platform=true`), `coins/markets` (`7d`), `rwas/markets`, `coins/categories`, `search/trending`, `news` | USDC reference pricing, 7d price change & ATH delta, CoinGecko-to-Solana mint resolution, xStocks reference spreads, sector performance, and live token headlines. |
 
 ## How Solana Mobile is used
 
@@ -94,16 +112,17 @@ A flat price can hide very different trading histories. PlotRelay reports elapse
 | What am I signing? | [Seeker Connect and Mobile Wallet Adapter](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/WalletAuthenticator.kt) request a sign-in message. The [backend](backend/src/auth/wallet.ts) verifies the challenge. A Solana Mainnet swap requires a separate wallet approval. |
 | How do new designs reach the phone? | The [registry](backend/src/visualizations/dynamic-rives.json) declares sizes, motion, minimum app version and asset hash. [Android](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/rive/DynamicRive.kt) binds the data and [verifies the downloaded animation](plotrelay-native/app/src/main/java/com/example/plotrelay/data/repository/RiveAssets.kt). Compatible designs can ship through the backend and Cloudflare R2. |
 
-## Signed Android release
+## Signed Android release · Solana Mobile dApp Store
 
 | Field | Value |
 | --- | --- |
+| Distribution | **Available on Solana Mobile dApp Store** + direct signed APK |
 | Package | `com.plotrelay.guido` |
 | Release | **0.1.5** · version code **7** |
 | Minimum version | Android 8.0 · API 26 |
 | APK SHA-256 | `db47f8f9df40c081c1448cc9d10632c9ac136d07709b6ffa2b2c2750271fd659` |
 
-Download the [APK](releases/PlotRelay-0.1.5-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
+Install directly from the **Solana Mobile dApp Store** or download the [APK](releases/PlotRelay-0.1.5-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
 
 ```sh
 shasum -a 256 releases/PlotRelay-0.1.5-release.apk

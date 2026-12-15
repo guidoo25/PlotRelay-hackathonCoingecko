@@ -27,7 +27,7 @@ function digest(token: string) { return createHash('sha256').update(token).diges
 
 @Injectable()
 export class WalletAuth implements OnModuleInit {
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource) { }
   async onModuleInit() {
     await this.db.query(
       'CREATE TABLE IF NOT EXISTS guest_session (digest text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), expires timestamptz NOT NULL)',
@@ -137,6 +137,13 @@ export class WalletAuth implements OnModuleInit {
     await tx.query('UPDATE token_perk SET creator_id = $1 WHERE creator_id = $2', [targetId, guestId]);
     await tx.query('UPDATE payment_order SET creator_id = $1 WHERE creator_id = $2', [targetId, guestId]);
     await tx.query('UPDATE payment_swap SET actor_id = $1 WHERE actor_id = $2', [targetId, guestId]);
+    await tx.query(
+      `INSERT INTO notification_preferences(profile_id, general, price_targets, news_flash, token_moves)
+       SELECT $1, general, price_targets, news_flash, token_moves
+       FROM notification_preferences WHERE profile_id = $2
+       ON CONFLICT (profile_id) DO NOTHING`,
+      [targetId, guestId],
+    );
     await tx.query('DELETE FROM wallet_session WHERE profile_id = $1', [guestId]);
     await tx.query('DELETE FROM profile WHERE id = $1', [guestId]);
   }
@@ -144,16 +151,16 @@ export class WalletAuth implements OnModuleInit {
     wallet = canonicalWallet(wallet);
     const id = randomUUID();
     const expires = new Date(Date.now() + 300000);
-    const message = [process.env.AUTH_DOMAIN || 'localhost', 'Sign in to PlotRelay', wallet, 'Nonce: '+id, 'Expires: '+expires.toISOString()].join('\n');
-    await this.db.query('INSERT INTO wallet_challenge VALUES ($1,$2,$3,$4)', [id,wallet,message,expires]);
+    const message = [process.env.AUTH_DOMAIN || 'localhost', 'Sign in to PlotRelay', wallet, 'Nonce: ' + id, 'Expires: ' + expires.toISOString()].join('\n');
+    await this.db.query('INSERT INTO wallet_challenge VALUES ($1,$2,$3,$4)', [id, wallet, message, expires]);
     return { challengeId: id, message, expires };
   }
   async verify(input: Proof, authHeader?: string) {
     return this.db.transaction(async tx => {
-      const [challenge] = await tx.query('SELECT * FROM wallet_challenge WHERE id=$1 AND expires>now() FOR UPDATE',[input.challengeId]);
+      const [challenge] = await tx.query('SELECT * FROM wallet_challenge WHERE id=$1 AND expires>now() FOR UPDATE', [input.challengeId]);
       if (!challenge) throw new UnauthorizedException();
       if (!signedBy(challenge.wallet, challenge.message, input.signature)) throw new UnauthorizedException();
-      await tx.query('DELETE FROM wallet_challenge WHERE id=$1',[input.challengeId]);
+      await tx.query('DELETE FROM wallet_challenge WHERE id=$1', [input.challengeId]);
       const guestProfile = await this.findGuestProfileForVerify(tx, input.deviceSecret, authHeader);
       let [profile] = await tx.query(
         `SELECT ${PROFILE_COLUMNS} FROM profile WHERE wallet = $1 FOR UPDATE`,
@@ -185,7 +192,7 @@ export class WalletAuth implements OnModuleInit {
         }
       }
       const token = randomBytes(32).toString('hex');
-      await tx.query("INSERT INTO wallet_session VALUES ($1,$2,now()+interval '7 days')",[digest(token),profile.id]);
+      await tx.query("INSERT INTO wallet_session VALUES ($1,$2,now()+interval '7 days')", [digest(token), profile.id]);
       return { token, profile };
     });
   }
@@ -195,7 +202,7 @@ export class WalletAuth implements OnModuleInit {
     return digest(token);
   }
   async owner(header?: string): Promise<string> {
-    const [session] = await this.db.query('SELECT profile_id FROM wallet_session WHERE digest=$1 AND expires>now()',[this.credential(header)]);
+    const [session] = await this.db.query('SELECT profile_id FROM wallet_session WHERE digest=$1 AND expires>now()', [this.credential(header)]);
     if (!session) throw new UnauthorizedException();
     return session.profile_id;
   }
@@ -236,7 +243,7 @@ export class WalletAuth implements OnModuleInit {
 
 @Injectable()
 export class MarketAuthGuard implements CanActivate {
-  constructor(private readonly auth: WalletAuth) {}
+  constructor(private readonly auth: WalletAuth) { }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<{ headers?: { authorization?: string } }>();
@@ -247,7 +254,7 @@ export class MarketAuthGuard implements CanActivate {
 
 @Controller('auth')
 export class WalletController {
-  constructor(private readonly auth: WalletAuth) {}
+  constructor(private readonly auth: WalletAuth) { }
   @Post('challenge') challenge(@Body() input: ChallengeInput) { return this.auth.challenge(input.wallet); }
   @Post('verify') verify(@Body() input: Proof, @Headers('authorization') header?: string) { return this.auth.verify(input, header); }
   @Post('device') device(@Body() input: DeviceAuthInput) { return this.auth.deviceSession(input.deviceSecret); }

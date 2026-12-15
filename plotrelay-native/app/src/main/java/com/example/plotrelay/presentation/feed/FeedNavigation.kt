@@ -123,6 +123,15 @@ internal fun FloatingNavigation(
                             bloc.dispatch(PanelEvent.Navigate("wallet"))
                         },
                     )
+                    ProfileMenuRow(
+                        icon = Icons.Outlined.Notifications,
+                        label = tr(R.string.alerts_title),
+                        tint = Color.White,
+                        onClick = {
+                            profileExpanded = false
+                            bloc.dispatch(PanelEvent.Navigate("alerts"))
+                        },
+                    )
                     if (state.profile != null) {
                         ProfileMenuRow(
                             icon = Icons.Outlined.Edit,

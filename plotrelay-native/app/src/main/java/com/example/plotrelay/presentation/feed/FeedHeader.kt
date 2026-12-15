@@ -28,6 +28,7 @@ internal fun ShellHeader(
     onSearch: () -> Unit,
     onWallet: () -> Unit,
     onSettings: () -> Unit,
+    onAlertSettings: () -> Unit = {},
 ) {
     val section = if (state.route == "user") "profile" else state.route
     val darkHeader = state.route in listOf("profile", "user", "saved", "detail")
@@ -53,7 +54,7 @@ internal fun ShellHeader(
                 Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (route in listOf("editor", "detail", "comments", "user", "wallet")) {
+                if (route in listOf("editor", "detail", "comments", "user", "wallet", "alerts", "alert-settings")) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.back))
                     }
@@ -68,6 +69,8 @@ internal fun ShellHeader(
                         "explore" -> tr(R.string.community)
                         "profile" -> tr(R.string.my_profile)
                         "wallet" -> tr(R.string.my_wallet)
+                        "alerts" -> tr(R.string.alerts_title)
+                        "alert-settings" -> tr(R.string.my_alerts)
                         "user" -> state.viewedProfile?.optString("name").orEmpty().ifBlank { tr(R.string.my_profile) }
                         "editor" -> tr(if (state.selected != null) R.string.reuse_panel else R.string.create_panel)
                         "comments" -> tr(R.string.comments)
@@ -94,6 +97,10 @@ internal fun ShellHeader(
                         }
                         LanguagePicker(compact = true, contentColor = Color.White)
                     }
+                    "alerts" -> IconButton(onClick = onAlertSettings) {
+                        Icon(Icons.Outlined.Settings, tr(R.string.my_alerts))
+                    }
+                    "alert-settings" -> Unit
                     else -> IconButton(onClick = onSettings) {
                         Icon(Icons.Outlined.Settings, tr(R.string.settings))
                     }

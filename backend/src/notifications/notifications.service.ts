@@ -4,18 +4,47 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { DataSource } from 'typeorm';
+import { VISUALIZATIONS_SEED } from '../visualizations/visualizations.seed';
 
 const INVALID_TOKEN_CODES = new Set([
   'messaging/registration-token-not-registered',
   'messaging/invalid-registration-token',
 ]);
+const PRICE_TARGET_IDS = new Set([
+  'price-target-ascent-v1',
+  'price-target-darkroom-v1',
+  'shopping-cart-v1',
+]);
+const SINGLE_TOKEN_IDS = new Set(
+  VISUALIZATIONS_SEED.filter((item) => item.scope === 'single_token').map((item) => item.id),
+);
+
+export type NotificationPreferences = {
+  general: boolean;
+  priceTargets: boolean;
+  newsFlash: boolean;
+  tokenMoves: boolean;
+  counts: {
+    general: number;
+    priceTargets: number;
+    newsFlash: number;
+    tokenMoves: number;
+  };
+};
+
+export type NotificationPreferencePatch = {
+  general?: boolean;
+  priceTargets?: boolean;
+  newsFlash?: boolean;
+  tokenMoves?: boolean;
+};
 
 @Injectable()
 export class NotificationsService implements OnModuleInit {
   private readonly logger = new Logger(NotificationsService.name);
   private messaging: Messaging | null = null;
 
-  constructor(private readonly db: DataSource) {}
+  constructor(private readonly db: DataSource) { }
 
   get enabled(): boolean {
     return this.messaging !== null;
@@ -27,6 +56,16 @@ export class NotificationsService implements OnModuleInit {
         token text PRIMARY KEY,
         profile_id uuid REFERENCES profile(id) ON DELETE CASCADE,
         platform text NOT NULL DEFAULT 'android',
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS notification_preferences (
+        profile_id uuid PRIMARY KEY REFERENCES profile(id) ON DELETE CASCADE,
+        general boolean NOT NULL DEFAULT true,
+        price_targets boolean NOT NULL DEFAULT true,
+        news_flash boolean NOT NULL DEFAULT true,
+        token_moves boolean NOT NULL DEFAULT true,
         updated_at timestamptz NOT NULL DEFAULT now()
       );
     `);
@@ -49,8 +88,8 @@ export class NotificationsService implements OnModuleInit {
         getApps().length > 0
           ? getApps()[0]
           : initializeApp({
-              credential: cert(serviceAccount),
-            });
+            credential: cert(serviceAccount),
+          });
       this.messaging = getMessaging(app);
       this.logger.log(`Firebase Admin initialized from ${keyPath}`);
     } catch (error) {
@@ -76,11 +115,94 @@ export class NotificationsService implements OnModuleInit {
     return { ok: true };
   }
 
-  async allRegisteredTokens(): Promise<string[]> {
-    const rows: Array<{ token: string }> = await this.db.query(
-      'SELECT token FROM device_fcm_token ORDER BY updated_at DESC',
-    );
+  async allRegisteredTokens(respectGeneralPreference = false): Promise<string[]> {
+    const query = respectGeneralPreference
+      ? `SELECT t.token
+         FROM device_fcm_token t
+         LEFT JOIN notification_preferences np ON np.profile_id = t.profile_id
+         WHERE COALESCE(np.general, true) = true
+         ORDER BY t.updated_at DESC`
+      : 'SELECT token FROM device_fcm_token ORDER BY updated_at DESC';
+    const rows: Array<{ token: string }> = await this.db.query(query);
     return rows.map((r) => r.token);
+  }
+
+  private preferenceColumnForType(type?: string): 'general' | 'price_targets' | 'news_flash' | 'token_moves' {
+    if (type === 'widget_target') return 'price_targets';
+    if (type === 'widget_news') return 'news_flash';
+    if (type === 'widget_token') return 'token_moves';
+    return 'general';
+  }
+
+  async isTypeEnabledForProfile(profileId: string, type?: string): Promise<boolean> {
+    if (!this.db?.query) return true;
+    const col = this.preferenceColumnForType(type);
+    const [row]: Array<{ enabled: boolean }> = await this.db.query(
+      `SELECT ${col} AS enabled FROM notification_preferences WHERE profile_id = $1`,
+      [profileId],
+    );
+    return row ? Boolean(row.enabled) : true;
+  }
+
+  async getPreferences(profileId: string): Promise<NotificationPreferences> {
+    const [pref] = await this.db.query(
+      `SELECT general, price_targets AS "priceTargets", news_flash AS "newsFlash", token_moves AS "tokenMoves"
+       FROM notification_preferences
+       WHERE profile_id = $1`,
+      [profileId],
+    );
+    const dashboards: Array<{ spec?: { charts?: Array<{ visualization?: string }> } }> = await this.db.query(
+      'SELECT spec FROM dashboard WHERE "ownerHash" = $1',
+      [profileId],
+    );
+    let priceTargets = 0;
+    let newsFlash = 0;
+    let tokenMoves = 0;
+    for (const panel of dashboards) {
+      for (const chart of panel.spec?.charts ?? []) {
+        const viz = chart?.visualization ?? '';
+        if (PRICE_TARGET_IDS.has(viz)) priceTargets += 1;
+        else if (viz === 'news-flash-v1') newsFlash += 1;
+        else if (SINGLE_TOKEN_IDS.has(viz)) tokenMoves += 1;
+      }
+    }
+    return {
+      general: pref?.general ?? true,
+      priceTargets: pref?.priceTargets ?? true,
+      newsFlash: pref?.newsFlash ?? true,
+      tokenMoves: pref?.tokenMoves ?? true,
+      counts: {
+        general: dashboards.length,
+        priceTargets,
+        newsFlash,
+        tokenMoves,
+      },
+    };
+  }
+
+  async updatePreferences(profileId: string, patch: NotificationPreferencePatch): Promise<NotificationPreferences> {
+    const current = await this.getPreferences(profileId);
+    const next = {
+      general: patch.general ?? current.general,
+      priceTargets: patch.priceTargets ?? current.priceTargets,
+      newsFlash: patch.newsFlash ?? current.newsFlash,
+      tokenMoves: patch.tokenMoves ?? current.tokenMoves,
+    };
+    await this.db.query(
+      `INSERT INTO notification_preferences (profile_id, general, price_targets, news_flash, token_moves, updated_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       ON CONFLICT (profile_id) DO UPDATE
+         SET general = EXCLUDED.general,
+             price_targets = EXCLUDED.price_targets,
+             news_flash = EXCLUDED.news_flash,
+             token_moves = EXCLUDED.token_moves,
+             updated_at = now()`,
+      [profileId, next.general, next.priceTargets, next.newsFlash, next.tokenMoves],
+    );
+    return {
+      ...next,
+      counts: current.counts,
+    };
   }
 
   async sendToTokens(
@@ -131,7 +253,7 @@ export class NotificationsService implements OnModuleInit {
   }
 
   async sendToAll(title: string, body: string, data: Record<string, string> = {}) {
-    const tokens = await this.allRegisteredTokens();
+    const tokens = await this.allRegisteredTokens(true);
     return this.sendToTokens(tokens, title, body, data);
   }
 
@@ -141,6 +263,9 @@ export class NotificationsService implements OnModuleInit {
     body: string,
     data: Record<string, string> = {},
   ) {
+    if (!(await this.isTypeEnabledForProfile(profileId, data.type))) {
+      return { sent: 0, failed: 0, total: 0, skipped: true, enabled: Boolean(this.messaging) };
+    }
     const rows: Array<{ token: string }> = await this.db.query(
       'SELECT token FROM device_fcm_token WHERE profile_id = $1',
       [profileId],

@@ -14,6 +14,12 @@ const PRICE_TARGETS = new Set(['price-target-ascent-v1', 'price-target-darkroom-
 const SINGLE_TOKEN = new Set(VISUALIZATIONS_SEED.filter(item => item.scope === 'single_token').map(item => item.id));
 const ALERT_SCENES = [...new Set([...SINGLE_TOKEN, ...PRICE_TARGETS, 'shopping-cart-v1', 'news-flash-v1'])];
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+type AlertFlags = {
+  priceTargets: boolean;
+  newsFlash: boolean;
+  tokenMoves: boolean;
+};
+const ALL_ENABLED: AlertFlags = { priceTargets: true, newsFlash: true, tokenMoves: true };
 
 @Injectable()
 export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -75,11 +81,25 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
         .getMany();
       if (!panels.length) return;
       cursor = panels[panels.length - 1].id;
+      const ownerIds = [...new Set(panels.map(p => p.ownerHash))];
+      const prefRows: Array<{ profileId: string; priceTargets: boolean; newsFlash: boolean; tokenMoves: boolean }> =
+        ownerIds.length
+          ? await this.db.query(
+              `SELECT profile_id::text AS "profileId", price_targets AS "priceTargets",
+                      news_flash AS "newsFlash", token_moves AS "tokenMoves"
+               FROM notification_preferences
+               WHERE profile_id::text = ANY($1::text[])`,
+              [ownerIds],
+            )
+          : [];
+      const prefsByOwner = new Map(prefRows.map(r => [r.profileId, r]));
       for (const panel of panels) {
+        const prefs = prefsByOwner.get(panel.ownerHash) ?? ALL_ENABLED;
+        if (!prefs.priceTargets && !prefs.newsFlash && !prefs.tokenMoves) continue;
         for (const chart of panel.spec.charts ?? []) {
           if (this.stopped) return;
           try {
-            await this.inspectChart(panel, chart, prices, headlines);
+            await this.inspectChart(panel, chart, prices, headlines, prefs);
           } catch (error) {
             this.logger.debug(`Widget alert skipped for panel ${panel.id}`, error);
           }
@@ -93,9 +113,11 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
     chart: Chart,
     prices: Map<string, ReturnType<TokenPulse['forPoolOrToken']>>,
     headlines: Map<string, ReturnType<NewsFlashService['getFlash']>>,
+    prefs: AlertFlags = ALL_ENABLED,
   ) {
     const id = chart.visualization ?? '';
     if (id === 'shopping-cart-v1') {
+      if (!prefs.priceTargets) return;
       const goals = (chart.customTokens ?? []).slice(0, 6).filter(t =>
         ADDRESS.test(t.mint) && Number(t.targetUsd) > 0 && Number(t.budgetUsdc) > 0);
       if (!goals.length) return;
@@ -111,6 +133,7 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
     }
     const mint = chart.customTokens?.[0]?.mint || chart.tokenMint;
     if (id === 'news-flash-v1') {
+      if (!prefs.newsFlash) return;
       const params = mint && ADDRESS.test(mint) ? { mint }
         : chart.portfolioWallet && ADDRESS.test(chart.portfolioWallet) ? { wallet: chart.portfolioWallet }
         : { coinId: 'solana' };
@@ -124,6 +147,7 @@ export class WidgetAlertsService implements OnApplicationBootstrap, OnModuleDest
     }
     const isTarget = PRICE_TARGETS.has(id);
     if (!isTarget && !SINGLE_TOKEN.has(id)) return;
+    if (isTarget ? !prefs.priceTargets : !prefs.tokenMoves) return;
     const address = mint || chart.pool;
     if (!address || !ADDRESS.test(address)) return;
     const { entryPriceUsd, targetPct, targetDays, createdAtMs } = chart;

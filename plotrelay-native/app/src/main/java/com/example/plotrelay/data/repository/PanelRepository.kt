@@ -61,6 +61,12 @@ class PanelRepository(private val context: Context) {
             }.apply()
         }
 
+    var onboardingSeen: Boolean
+        get() = prefs.getBoolean("onboarding_seen", false)
+        set(value) {
+            prefs.edit().putBoolean("onboarding_seen", value).apply()
+        }
+
     fun getOrCreateDeviceSecret(): String =
         deviceSecret?.takeIf { it.length >= 32 } ?: run {
             val bytes = ByteArray(32)

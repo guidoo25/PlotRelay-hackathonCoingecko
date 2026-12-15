@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -37,7 +38,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
+fun AgentChatSheet(
+    bloc: PanelBloc,
+    tutorialActive: Boolean = false,
+    onCompleteTutorial: () -> Unit = {},
+    dismiss: () -> Unit,
+) {
     val chat: AgentChatBloc = viewModel()
     val state by chat.state.collectAsState()
     val panelState by bloc.state.collectAsState()
@@ -57,8 +63,12 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
         val last = if (state.busy) state.messages.size else state.messages.lastIndex
         if (last >= 0) list.animateScrollToItem(last)
     }
+    val closeSheet = {
+        if (tutorialActive) onCompleteTutorial()
+        dismiss()
+    }
     ModalBottomSheet(
-        onDismissRequest = dismiss,
+        onDismissRequest = closeSheet,
         containerColor = Color(0xFFF6F7F9),
         dragHandle = null,
     ) {
@@ -77,7 +87,7 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 LanguagePicker(compact = true, contentColor = Violet)
-                IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, tr(R.string.close)) }
+                IconButton(onClick = closeSheet) { Icon(Icons.Outlined.Close, tr(R.string.close)) }
             }
             if (state.messages.isEmpty() && !state.busy)
                 Column(
@@ -179,9 +189,68 @@ fun AgentChatSheet(bloc: PanelBloc, dismiss: () -> Unit) {
                 )
             }
             val autoLabel = tr(if (activeWallet != null) R.string.ai_generate_wallet else R.string.ai_generate_market)
+            val triggerAutoGenerate = {
+                if (tutorialActive) onCompleteTutorial()
+                chat.generate(MosaicPreset.AUTO, activeWallet, language.tag, autoLabel)
+            }
+            AnimatedVisibility(visible = tutorialActive && state.messages.isEmpty() && !state.busy) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF171923),
+                    border = BorderStroke(1.5.dp, Lime),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = tr(R.string.tutorial_step_2_badge),
+                            color = Lime,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = tr(R.string.tutorial_step_2_title),
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = tr(R.string.tutorial_step_2_body),
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = onCompleteTutorial) {
+                                Text(tr(R.string.tutorial_skip), color = Color.White.copy(alpha = 0.7f))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Button(
+                                onClick = triggerAutoGenerate,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Lime,
+                                    contentColor = Color(0xFF141824),
+                                ),
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Text(tr(R.string.tutorial_generate_now), fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
             Button(
-                onClick = { chat.generate(MosaicPreset.AUTO, activeWallet, language.tag, autoLabel) },
+                onClick = triggerAutoGenerate,
                 enabled = !state.busy,
+                border = if (tutorialActive && state.messages.isEmpty()) BorderStroke(2.5.dp, Lime) else null,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Violet),
                 shape = CircleShape,

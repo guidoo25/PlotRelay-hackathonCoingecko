@@ -30,9 +30,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +52,7 @@ internal fun FeedScreen(
         bloc: PanelBloc,
         listState: LazyListState = rememberLazyListState(),
         onAgent: () -> Unit = {},
+        onAgentBoundsChanged: (Rect) -> Unit = {},
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, bloc) {
@@ -164,6 +168,7 @@ internal fun FeedScreen(
                 carouselMode = feedCarouselMode,
                 onToggleLayout = { feedCarouselMode = !feedCarouselMode },
                 onAgent = onAgent,
+                onAgentBoundsChanged = onAgentBoundsChanged,
                 modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -177,6 +182,7 @@ private fun FeedTopOverlay(
         carouselMode: Boolean,
         onToggleLayout: () -> Unit,
         onAgent: () -> Unit,
+        onAgentBoundsChanged: (Rect) -> Unit = {},
         modifier: Modifier = Modifier,
 ) {
     Column(
@@ -222,7 +228,12 @@ private fun FeedTopOverlay(
                 )
             }
             Spacer(Modifier.width(6.dp))
-            IconButton(onClick = onAgent, modifier = Modifier.size(34.dp)) {
+            IconButton(
+                    onClick = onAgent,
+                    modifier = Modifier.size(34.dp).onGloballyPositioned {
+                        onAgentBoundsChanged(it.boundsInRoot())
+                    },
+            ) {
                 Icon(
                         Icons.Outlined.AutoAwesome,
                         tr(R.string.agent),

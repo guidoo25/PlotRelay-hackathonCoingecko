@@ -6,12 +6,31 @@ import {
   Get,
   Headers,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
-import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Request } from 'express';
 import { WalletAuth } from '../auth/wallet';
 import { NotificationsService } from './notifications.service';
+
+class NotificationPreferencesDto {
+  @IsOptional()
+  @IsBoolean()
+  general?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  priceTargets?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  newsFlash?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  tokenMoves?: boolean;
+}
 
 class RegisterFcmTokenDto {
   @IsString()
@@ -65,6 +84,21 @@ export class NotificationsController {
   ) {
     const profileId = await this.auth.owner(header);
     return this.notifications.unregisterToken(profileId, input.token.trim());
+  }
+
+  @Get('preferences')
+  async preferences(@Headers('authorization') header?: string) {
+    const profileId = await this.auth.owner(header);
+    return this.notifications.getPreferences(profileId);
+  }
+
+  @Put('preferences')
+  async updatePreferences(
+    @Body() input: NotificationPreferencesDto,
+    @Headers('authorization') header?: string,
+  ) {
+    const profileId = await this.auth.owner(header);
+    return this.notifications.updatePreferences(profileId, input);
   }
 
   @Get('tokens/count')
