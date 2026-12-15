@@ -136,3 +136,45 @@ test('the stock picker lists supported Solana xStocks dynamically from CoinGecko
     assert.equal(row.relationships.base_token.data.id, 'solana_' + row.attributes.address);
   }
 });
+
+test('AI mosaic normalizer never binds non-xStock holdings like USDC to market/rwa-vault widgets', () => {
+  const { AiMosaicService } = require('../dist/ai/ai-mosaic.service');
+  const { VISUALIZATIONS_SEED } = require('../dist/visualizations/visualizations.seed');
+  const service = new AiMosaicService({}, {}, {});
+  const catalog = new Map(VISUALIZATIONS_SEED.map(v => [v.id, v]));
+  const usdcMint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const nvdaMint = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh';
+  const rwaMints = new Set([nvdaMint]);
+
+  const stableOnlyWallet = {
+    address: 'E9LBfA9FkqXnNF86WqN4fQJmDNUEevJruvGUJ1tPDA8E',
+    walletType: 'stocks_and_stables',
+    tokens: [{ symbol: 'USDC', mint: usdcMint, valueUsd: 1000, weightPct: 100, h24: 0, pnl24hUsd: 0, pool: 'P', group: 'STABLE', gtScore: 80, top10Pct: 10, liquidityUsd: 1000000, liquidityHealth: 90, isBroken: false }],
+    analysis: { signals: ['stable_reserve_active'], focusToken: null },
+  };
+  const noXstock = service.normalizeBlocks(
+    [{ id: 'b1', mode: 'grid', cells: [{ id: 'c1', span: 1, placement: { x: 0, y: 0, width: 2, height: 1 }, visualization: 'rwa-vu-console-v1', tokenSymbol: 'USDC', tokenMint: usdcMint }] }],
+    stableOnlyWallet,
+    catalog,
+    [],
+    rwaMints,
+  );
+  const vuChart = noXstock.charts.find(c => c.visualization === 'rwa-vu-console-v1');
+  assert.ok(vuChart);
+  assert.equal(vuChart.tokenMint, undefined);
+  assert.equal(vuChart.tokenSymbol, undefined);
+
+  const mixedWallet = {
+    ...stableOnlyWallet,
+    tokens: [...stableOnlyWallet.tokens, { symbol: 'NVDAx', mint: nvdaMint, valueUsd: 500, weightPct: 33, h24: 1, pnl24hUsd: 5, pool: 'P2', group: 'XSTOCK', gtScore: 90, top10Pct: 10, liquidityUsd: 1000000, liquidityHealth: 90, isBroken: false }],
+  };
+  const withXstock = service.normalizeBlocks(
+    [{ id: 'b1', mode: 'grid', cells: [{ id: 'c1', span: 1, placement: { x: 0, y: 0, width: 2, height: 1 }, visualization: 'rwa-vu-console-v1', tokenSymbol: 'USDC', tokenMint: usdcMint }] }],
+    mixedWallet,
+    catalog,
+    [],
+    rwaMints,
+  );
+  assert.equal(withXstock.charts[0].tokenMint, nvdaMint);
+  assert.equal(withXstock.charts[0].tokenSymbol, 'NVDAx');
+});

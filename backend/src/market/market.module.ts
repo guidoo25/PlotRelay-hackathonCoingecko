@@ -454,5 +454,5 @@ class MarketController {
     });
   }
 }
-@Module({ imports: [AuthModule, PassModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService, JupiterService], exports: [CoinGeckoClient, WalletSources, TokenPulse, NewsFlashService] })
+@Module({ imports: [AuthModule, PassModule], controllers: [MarketController], providers: [CoinGeckoClient, SolanaRpcClient, WalletSources, WalletOrderFlow, WhaleLake, TokenPulse, HotPoolsService, NewsFlashService, ShedGeckoService, RwaVaultService, SectorRaceService, JupiterService], exports: [CoinGeckoClient, WalletSources, TokenPulse, NewsFlashService, RwaVaultService] })
 export class MarketModule { }

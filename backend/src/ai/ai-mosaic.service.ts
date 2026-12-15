@@ -1,6 +1,7 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { canonicalWallet } from '../auth/signatures';
 import { CoinGeckoClient } from '../market/coingecko.client';
+import { RwaVaultService } from '../market/rwa-vault.service';
 import { WalletSources } from '../market/wallet-sources.service';
 import { MOSAIC_MODES } from '../panel.dto';
 import { dynamicAiCatalog } from '../visualizations/dynamic-rives';
@@ -86,6 +87,7 @@ export class AiMosaicService {
     private readonly client: CoinGeckoClient,
     private readonly sources: WalletSources,
     private readonly visualizationsService: VisualizationsService,
+    @Optional() private readonly rwaVault?: RwaVaultService,
   ) {}
 
   private buildAnalysis(tokens: WalletTokenSummary[], totalUsd: number): WalletAnalysis {
@@ -420,16 +422,39 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
     wallet: Awaited<ReturnType<AiMosaicService['loadWalletContext']>>,
     catalogMap: Map<string, VisualizationSeed>,
     avoidRepeatingIds: string[] = [],
+    rwaMints: Set<string> = new Set(),
   ) {
     const validModes = new Set<string>(MOSAIC_MODES);
     const usedCategories = new Set<string>();
     const scanning = wallet.walletType === 'empty_wallet';
     const holdings = scanning ? [] : wallet.tokens;
     const defaultToken = scanning ? { symbol: 'SOL', mint: WSOL_MINT, pool: DEFAULT_SOL_POOL } : wallet.tokens[0];
+    const isSupportedRwa = (t: WalletTokenSummary) =>
+      rwaMints.size > 0 ? rwaMints.has(t.mint) : t.group === 'XSTOCK';
     const blocks: any[] = [];
     const charts: any[] = [];
 
     const buildChart = (spec: VisualizationSeed, rawChart: any) => {
+      const isRwaVault = spec.dataSource === 'market/rwa-vault';
+      if (isRwaVault) {
+        const rwaToken =
+          holdings.find((t) => t.mint === rawChart?.tokenMint && isSupportedRwa(t)) ??
+          holdings.find((t) =>
+            rawChart?.tokenSymbol && t.symbol.toUpperCase() === String(rawChart.tokenSymbol).toUpperCase() && isSupportedRwa(t),
+          ) ??
+          holdings.find(isSupportedRwa);
+        const chart: Record<string, any> = {
+          visualization: spec.id,
+          pool: rwaToken?.pool ?? DEFAULT_SOL_POOL,
+          metric: 'base_token_price_usd',
+          preset: 'lava-v1',
+        };
+        if (!scanning && rwaToken) {
+          chart.tokenMint = rwaToken.mint;
+          chart.tokenSymbol = rwaToken.symbol;
+        }
+        return chart;
+      }
       const matchedToken = spec.id === WHAT_IF && rawChart?.tokenMint === WSOL_MINT
         ? { symbol: 'SOL', mint: WSOL_MINT, pool: DEFAULT_SOL_POOL }
         : holdings.find(t => t.mint === rawChart?.tokenMint) ?? holdings.find(
@@ -572,7 +597,9 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
       const signalPriority: string[] = [];
       if (wallet.analysis.signals.includes('whale_concentration')) signalPriority.push('whale-bridge-v1', 'contract-passport-board-v1');
       if (wallet.analysis.signals.includes('thin_exit_liquidity')) signalPriority.push('depth-cockpit-panel-v1', 'liquidity-garden-v1');
-      if (wallet.analysis.signals.includes('xstocks_dominant')) signalPriority.push('rwa-ticker-relay-v1', 'rwa-vu-console-v1');
+      if (wallet.analysis.signals.includes('xstocks_dominant') && holdings.some(isSupportedRwa)) {
+        signalPriority.push('rwa-ticker-relay-v1', 'rwa-vu-console-v1');
+      }
       if (wallet.analysis.signals.includes('stable_reserve_active')) signalPriority.push('peg-parity-v1');
       if (wallet.analysis.signals.includes('heavy_24h_drawdown') || wallet.analysis.signals.includes('strong_24h_rally')) {
         signalPriority.push('pnl-neighborhood-days-v1', 'pnl-marina-days-v1', 'pnl-banquet-v1');
@@ -754,10 +781,19 @@ Feature "${suggestedHero}" as a 4x2 or 2x2 centerpiece when relevant.`,
         ? aiResponse
         : this.buildFallbackRaw(wallet, language);
 
-    let normalized = this.normalizeBlocks(raw.blocks, wallet, eligibleById, avoidRepeatingIds);
+    const rwaMints = new Set<string>();
+    if (this.rwaVault && wallet.walletType !== 'empty_wallet') {
+      const rwaRes = await this.rwaVault.supportedAssets().catch(() => null);
+      for (const row of rwaRes?.data ?? []) {
+        const mint = row?.attributes?.address;
+        if (typeof mint === 'string' && mint) rwaMints.add(mint);
+      }
+    }
+
+    let normalized = this.normalizeBlocks(raw.blocks, wallet, eligibleById, avoidRepeatingIds, rwaMints);
     if (normalized.blocks.length === 0 && wallet.walletType !== 'empty_wallet') {
       const fb = this.buildFallbackRaw(wallet, language);
-      normalized = this.normalizeBlocks(fb.blocks, wallet, eligibleById, avoidRepeatingIds);
+      normalized = this.normalizeBlocks(fb.blocks, wallet, eligibleById, avoidRepeatingIds, rwaMints);
     }
 
     const generatedIds = normalized.charts.map((c: any) => String(c.visualization)).filter(Boolean);
