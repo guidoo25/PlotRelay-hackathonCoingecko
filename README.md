@@ -103,6 +103,20 @@ PlotRelay runs on CoinGecko Pro (`pro-api.coingecko.com`) through [CoinGeckoClie
 | **On-Chain OHLCV** | `onchain/networks/solana/tokens/{address}/ohlcv/hour`, `.../ohlcv/day`, `onchain/networks/solana/pools/{address}/ohlcv/{timeframe}` | Hourly volume-growth calculations, Buy-the-Dip / What-If 7d–30d historical simulations, and chart previews. |
 | **Pro Market, RWA & News** | `simple/price`, `simple/token_price/solana`, `coins/list` (`include_platform=true`), `coins/markets` (`7d`), `rwas/markets`, `coins/categories`, `search/trending`, `news` | USDC reference pricing, 7d price change & ATH delta, CoinGecko-to-Solana mint resolution, xStocks reference spreads, sector performance, and live token headlines. |
 
+### How News, Seeker & Alerts combine those endpoints
+
+- **News Flash & Seeker Conch** ([news-flash.service.ts](backend/src/market/news-flash.service.ts)) resolve wallet/mint holdings via `onchain/wallets/{address}/balances`, `onchain/networks/solana/tokens/{mint}`, and `coins/list`, fetch 24h metrics from `coins/markets`, and pull token headlines from CoinGecko `news` (`per_page=20`, `type=news`, `coin_id`).
+- **Seeker Reactor** ([SeekerScenes.kt](plotrelay-native/app/src/main/java/com/example/plotrelay/presentation/rive/SeekerScenes.kt)) combines live `SKR` and `SOL` wallet valuations from `onchain/wallets/{address}/balances`.
+- **Seeker Lighthouse & Observatory** ([hot-pools.service.ts](backend/src/market/hot-pools.service.ts)) reuse `onchain/networks/solana/trending_pools`, `onchain/networks/solana/tokens/{mint}/info`, and `onchain/pools/megafilter` for Buy Radar targets and 6h pool volume leaders.
+- **Mobile Widget Alerts** ([widget-alerts.service.ts](backend/src/notifications/widget-alerts.service.ts)) evaluate saved price targets, <6h CoinGecko headlines, and ±10% 24h single-token moves hourly, respecting each user's **My alerts** preferences.
+
+### Complementary integrations
+
+- **ShedGecko** ([shedgecko.service.ts](backend/src/market/shedgecko.service.ts)) · `shedgecko.app/data/snapshot.json` powers the Launchyard and Departure Board launchpad survival widgets (`Pump.fun`, `Bonk.fun`, `Meteora DBC`, `LaunchLab`, `StonkFun`).
+- **Jupiter Swap** ([jupiter.service.ts](backend/src/market/jupiter.service.ts)) · `api.jup.ag/swap/v1` (or `lite-api.jup.ag/swap/v1`) builds indicative quotes and Solana swap transactions for Smart Swap.
+- **Solana RPC** ([solana-rpc.client.ts](backend/src/market/solana-rpc.client.ts)) · `getTokenSupply` and on-chain checks for SPL decimals, verified holdings, and transaction verification.
+- **DeepSeek & Firebase Cloud Messaging** · DeepSeek assists AI mosaic drafting and concise News Flash summaries; FCM delivers configurable mobile alerts (`notification_preferences` & `notification_log`).
+
 ## How Solana Mobile is used
 
 [Android widgets](plotrelay-native/app/src/main/java/com/example/plotrelay/widget/PlotRelayWidgetProvider.kt) let users check and refresh a saved mosaic directly on the home screen. Solana Seeker owners can also use [four exclusive designs](#seeker-exclusives).
