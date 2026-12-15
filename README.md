@@ -7,9 +7,10 @@
 **Superteam × CoinGecko Long Tail Hackathon** · **Solana Mobile dApp Store** · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
 <p align="center">
-  <img src="docs/screenshots/community.png" width="30%" alt="Community feed with price targets and portfolio mosaics">
-  <img src="docs/screenshots/agent.png" width="30%" alt="AI agent with a wallet and time period selected">
-  <img src="docs/screenshots/editor.png" width="30%" alt="Mosaic editor with resize controls around the selected tile">
+  <img src="docs/screenshots/community.png" width="23%" alt="Community feed with price targets and portfolio mosaics">
+  <img src="docs/screenshots/agent.png" width="23%" alt="AI agent with a wallet and time period selected">
+  <img src="docs/screenshots/editor.png" width="23%" alt="Mosaic editor with resize controls around the selected tile">
+  <img src="docs/screenshots/homescreen-widget.jpg" width="23%" alt="Pinned PlotRelay mosaic widget running on the Android home screen">
 </p>
 
 ## What was built from 1 Dec onwards
