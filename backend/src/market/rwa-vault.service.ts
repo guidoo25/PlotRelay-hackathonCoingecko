@@ -8,96 +8,18 @@ type VaultIssuerSpec = {
   network: 'solana' | 'eth' | 'base';
   poolAddress: string;
   mintAddress: string;
+  fallbackImage: string | null;
 };
 
-type VaultConfig = {
+type DynamicStockEntry = {
   underlying: string;
-  fallbackLogo: string;
-  issuers: VaultIssuerSpec[];
+  symbol: string;
+  mintAddress: string;
+  imageUrl: string | null;
 };
 
-const VAULT_CATALOG: Record<string, VaultConfig> = {
-  NVDA: {
-    underlying: 'NVDA',
-    fallbackLogo: 'https://assets.coingecko.com/coins/images/69939/large/nvdax.png',
-    issuers: [
-      {
-        symbol: 'NVDAx',
-        issuer: 'xStocks',
-        chain: 'Solana',
-        network: 'solana',
-        poolAddress: '49iMatQtoyabsYAQc8GafVq6aeBFVDxSRH44oiatyyw6',
-        mintAddress: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh',
-      },
-      {
-        symbol: 'NVDAon',
-        issuer: 'Ondo',
-        chain: 'Ethereum',
-        network: 'eth',
-        poolAddress: '0x6ee97dea63c77d1aee3f403bff4ad1def3fb6683',
-        mintAddress: '0x2d1f7226bd1f780af6b9a49dcc0ae00e8df4bdee',
-      },
-      {
-        symbol: 'NVDA',
-        issuer: 'Backpack',
-        chain: 'Solana',
-        network: 'solana',
-        poolAddress: '8HLazC9JupCbmQViNXmZCaQAHZ5opSk2YHH1Yim5SLaQ',
-        mintAddress: 'G7A3h5fA1k2s9mQ9xJ9K7E8B5F2dC4Z8M3qL9R2P1V4T',
-      },
-      {
-        symbol: 'NVDAc',
-        issuer: 'Coinbase',
-        chain: 'Base',
-        network: 'base',
-        poolAddress: '0xf668e21993f0acd7ab00bb1cfbaed0df28a3c8ec',
-        mintAddress: '0x000000000000000000000000000000000000nvda',
-      },
-    ],
-  },
-  TSLA: {
-    underlying: 'TSLA',
-    fallbackLogo: 'https://assets.coingecko.com/coins/images/55562/large/tslax.png',
-    issuers: [
-      {
-        symbol: 'TSLAx',
-        issuer: 'xStocks',
-        chain: 'Solana',
-        network: 'solana',
-        poolAddress: 'B6y5w4k1V3yHq8P4t5g9X9V1y3p9Z7X1F3K5Q8H9S3v',
-        mintAddress: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB',
-      },
-    ],
-  },
-  GOOGL: {
-    underlying: 'GOOGL',
-    fallbackLogo: 'https://assets.coingecko.com/coins/images/69935/large/googlx.png',
-    issuers: [
-      {
-        symbol: 'GOOGLx',
-        issuer: 'xStocks',
-        chain: 'Solana',
-        network: 'solana',
-        poolAddress: 'A5t9xR2G1d9kQ3V8F9W2Y5X8H7Z2p6K4n9M1S5J3T8q',
-        mintAddress: 'XsCPL9dNWBMvFtTmwcCA5v3xWBPBCszH1Xs1v222k1R',
-      },
-    ],
-  },
-  MSTR: {
-    underlying: 'MSTR',
-    fallbackLogo: 'https://assets.coingecko.com/coins/images/69941/large/mstrx.png',
-    issuers: [
-      {
-        symbol: 'MSTRx',
-        issuer: 'xStocks',
-        chain: 'Solana',
-        network: 'solana',
-        poolAddress: '6kP4B7X9Z5h1N3v7M8Y2c5Q1w9F4j6K3n8T5S2R7p4',
-        mintAddress: 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ',
-      },
-    ],
-  },
-};
+const SOLANA_MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const PREFERRED_STOCKS = ['NVDAX', 'TSLAX', 'GOOGLX', 'MSTRX', 'AAPLX', 'AMZNX', 'METAX', 'COINX'];
 
 const COMPACT_USD = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -130,73 +52,208 @@ function median(values: number[]): number | null {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+function cleanUnderlyingSymbol(symbol?: string): string {
+  return (symbol ?? '').trim().toUpperCase().replace(/(X|ON|C)$/i, '');
+}
+
+function inferIssuerLabel(symbol: string, network: 'solana' | 'eth' | 'base'): string {
+  if (/x$/i.test(symbol)) return 'xStocks';
+  if (/on$/i.test(symbol)) return 'Ondo';
+  return network === 'solana' ? 'Solana' : network === 'eth' ? 'Ethereum' : 'Base';
+}
+
+function matchesUnderlyingSymbol(poolBaseSymbol: string, underlying: string): boolean {
+  const clean = cleanUnderlyingSymbol(poolBaseSymbol);
+  return clean === underlying || poolBaseSymbol.toUpperCase() === underlying;
+}
+
 @Injectable()
 export class RwaVaultService {
   private readonly cache = new Map<string, { expiresAt: number; payload: any }>();
+  private catalogCache: { expiresAt: number; items: DynamicStockEntry[] } | null = null;
 
   constructor(private readonly client: CoinGeckoClient) {}
 
-  private resolveUnderlying(symbol?: string, mint?: string): string {
-    const cleanSym = (symbol ?? '').trim().toUpperCase().replace(/(X|ON|C)$/i, '');
-    if (mint) {
-      for (const [key, cfg] of Object.entries(VAULT_CATALOG)) {
-        if (cfg.issuers.some((iss) => iss.mintAddress === mint)) return key;
+  private async loadDynamicCatalog(): Promise<DynamicStockEntry[]> {
+    if (this.catalogCache && this.catalogCache.expiresAt > Date.now()) {
+      return this.catalogCache.items;
+    }
+    if (typeof this.client?.getV3 !== 'function') return [];
+
+    const [markets, list] = await Promise.all([
+      this.client
+        .getV3('coins/markets', {
+          vs_currency: 'usd',
+          category: 'xstocks-ecosystem',
+          order: 'market_cap_desc',
+          per_page: '40',
+        })
+        .catch(() => []),
+      this.client.getV3('coins/list', { include_platform: 'true' }).catch(() => []),
+    ]);
+
+    const mintsById = new Map<string, string>();
+    if (Array.isArray(list)) {
+      for (const coin of list) {
+        const sol = coin?.platforms?.solana;
+        if (typeof coin?.id === 'string' && typeof sol === 'string' && SOLANA_MINT_RE.test(sol)) {
+          mintsById.set(coin.id, sol);
+        }
       }
     }
-    if (!mint && cleanSym && Object.hasOwn(VAULT_CATALOG, cleanSym)) return cleanSym;
-    return mint || cleanSym ? '' : 'NVDA';
+
+    const candidates: DynamicStockEntry[] = [];
+    if (Array.isArray(markets)) {
+      for (const coin of markets) {
+        const mint = mintsById.get(coin?.id);
+        if (!mint) continue;
+        const rawSym = String(coin.symbol || coin.id || '').trim();
+        const symbol = /x$/i.test(rawSym)
+          ? rawSym.slice(0, -1).toUpperCase() + 'x'
+          : rawSym.toUpperCase();
+        const underlying = cleanUnderlyingSymbol(symbol);
+        if (!underlying) continue;
+        candidates.push({
+          underlying,
+          symbol,
+          mintAddress: mint,
+          imageUrl: typeof coin.image === 'string' ? coin.image : null,
+        });
+      }
+    }
+
+    const byUpper = new Map(candidates.map((c) => [c.symbol.toUpperCase(), c]));
+    const ordered: DynamicStockEntry[] = [];
+    for (const sym of PREFERRED_STOCKS) {
+      const hit = byUpper.get(sym);
+      if (hit) ordered.push(hit);
+    }
+    for (const item of candidates) {
+      if (!ordered.some((entry) => entry.mintAddress === item.mintAddress)) {
+        ordered.push(item);
+      }
+    }
+
+    if (ordered.length > 0) {
+      this.catalogCache = { expiresAt: Date.now() + 30 * 60_000, items: ordered };
+    }
+    return ordered;
   }
 
-  supportedAssets() {
-    return { data: Object.values(VAULT_CATALOG).flatMap(cfg => cfg.issuers
-      .filter(spec => spec.network === 'solana' && spec.issuer === 'xStocks')
-      .map(spec => ({
-        type: 'token', id: 'solana_' + spec.mintAddress,
+  private async resolveTarget(
+    symbol?: string,
+    mint?: string,
+  ): Promise<{ underlying: string; primary: DynamicStockEntry | null } | null> {
+    const catalog = await this.loadDynamicCatalog();
+    if (mint) {
+      const match = catalog.find((entry) => entry.mintAddress === mint);
+      if (match) return { underlying: match.underlying, primary: match };
+      return null;
+    }
+
+    const cleanSym = cleanUnderlyingSymbol(symbol);
+    if (!cleanSym) {
+      const first = catalog[0] ?? null;
+      return first ? { underlying: first.underlying, primary: first } : { underlying: 'NVDA', primary: null };
+    }
+
+    const match = catalog.find((entry) => entry.underlying === cleanSym) ?? null;
+    return match ? { underlying: match.underlying, primary: match } : null;
+  }
+
+  async supportedAssets() {
+    const catalog = await this.loadDynamicCatalog();
+    return {
+      data: catalog.map((spec) => ({
+        type: 'token',
+        id: 'solana_' + spec.mintAddress,
         attributes: { name: spec.symbol, address: spec.mintAddress },
         relationships: { base_token: { data: { id: 'solana_' + spec.mintAddress } } },
-      }))) };
+      })),
+    };
   }
 
   async inspect(query: { symbol?: string; mint?: string }) {
-    const underlying = this.resolveUnderlying(query.symbol, query.mint);
-    if (!underlying) return { noData: true, mint: query.mint };
+    const target = await this.resolveTarget(query.symbol, query.mint);
+    if (!target) return { noData: true, mint: query.mint };
+    const { underlying, primary } = target;
     const cacheKey = `${underlying}:${query.mint ?? ''}`;
     const existing = this.cache.get(cacheKey);
     if (existing && existing.expiresAt > Date.now()) {
       return existing.payload;
     }
 
-    const cfg = VAULT_CATALOG[underlying] ?? VAULT_CATALOG.NVDA;
-    let issuers: VaultIssuerSpec[] = [...cfg.issuers];
+    const issuers: VaultIssuerSpec[] = [];
+    const seenPools = new Set<string>();
 
-    // Enrich missing issuers dynamically via CoinGecko search/pools when needed
-    if (issuers.length < 4) {
-      const search = await this.client
-        .get('search/pools', { query: `${underlying}x`, include: 'base_token' })
-        .catch(() => null);
-      const tokenImages = new Map<string, string>();
-      for (const inc of search?.included ?? []) {
-        if (inc?.id && inc?.attributes?.image_url) {
-          tokenImages.set(inc.id, inc.attributes.image_url);
-        }
-      }
-      for (const pool of search?.data ?? []) {
-        if (issuers.length >= 4) break;
-        const net = pool?.relationships?.network?.data?.id ?? pool?.id?.split('_')[0];
-        if (net !== 'solana' && net !== 'eth' && net !== 'base') continue;
-        const addr = pool?.attributes?.address;
-        if (!addr || issuers.some((x) => x.poolAddress === addr)) continue;
-        const baseId = pool?.relationships?.base_token?.data?.id ?? '';
-        const baseSym = pool?.attributes?.name?.split(' / ')[0]?.trim() || `${underlying}`;
-        issuers.push({
-          symbol: baseSym.slice(0, 10),
-          issuer: net === 'solana' ? 'Solana' : net === 'eth' ? 'Ethereum' : 'Base',
-          chain: net,
-          network: net,
-          poolAddress: addr,
-          mintAddress: baseId.includes('_') ? baseId.split('_')[1] : addr,
+    const addIssuer = (spec: VaultIssuerSpec) => {
+      const key = `${spec.network}:${spec.poolAddress}`;
+      if (seenPools.has(key) || issuers.length >= 4) return;
+      seenPools.add(key);
+      issuers.push(spec);
+    };
+
+    const [primaryTokenRes, searchRes] = await Promise.all([
+      primary
+        ? this.client.get(`networks/solana/tokens/${primary.mintAddress}`, { include: 'top_pools' }).catch(() => null)
+        : Promise.resolve(null),
+      this.client.get('search/pools', { query: underlying, include: 'base_token' }).catch(() => null),
+    ]);
+
+    const primaryAttrs = primaryTokenRes?.data?.attributes;
+    const primaryLogo =
+      (typeof primaryAttrs?.image_url === 'string' ? primaryAttrs.image_url : null) ??
+      primary?.imageUrl ??
+      null;
+
+    if (primary && Array.isArray(primaryTokenRes?.included)) {
+      const topPool = primaryTokenRes.included
+        .filter((item: any) => item?.type === 'pool' && item?.attributes?.address)
+        .sort(
+          (a: any, b: any) =>
+            Number(b?.attributes?.reserve_in_usd ?? 0) - Number(a?.attributes?.reserve_in_usd ?? 0),
+        )[0];
+      if (topPool?.attributes?.address) {
+        addIssuer({
+          symbol: primary.symbol,
+          issuer: 'xStocks',
+          chain: 'Solana',
+          network: 'solana',
+          poolAddress: topPool.attributes.address,
+          mintAddress: primary.mintAddress,
+          fallbackImage: primaryLogo,
         });
       }
+    }
+
+    const searchTokenImages = new Map<string, string>();
+    for (const inc of searchRes?.included ?? []) {
+      if (inc?.id && inc?.attributes?.image_url) {
+        searchTokenImages.set(inc.id, inc.attributes.image_url);
+      }
+    }
+    for (const pool of searchRes?.data ?? []) {
+      if (issuers.length >= 4) break;
+      const net = pool?.relationships?.network?.data?.id ?? pool?.id?.split('_')[0];
+      if (net !== 'solana' && net !== 'eth' && net !== 'base') continue;
+      const addr = pool?.attributes?.address;
+      if (!addr) continue;
+      const baseId = pool?.relationships?.base_token?.data?.id ?? '';
+      const baseSym = pool?.attributes?.name?.split(' / ')[0]?.trim() || '';
+      if (!baseSym || !matchesUnderlyingSymbol(baseSym, underlying)) continue;
+      addIssuer({
+        symbol: baseSym.slice(0, 10),
+        issuer: inferIssuerLabel(baseSym, net),
+        chain: net === 'solana' ? 'Solana' : net === 'eth' ? 'Ethereum' : 'Base',
+        network: net,
+        poolAddress: addr,
+        mintAddress: baseId.includes('_') ? baseId.split('_')[1] : addr,
+        fallbackImage: searchTokenImages.get(baseId) ?? primaryLogo,
+      });
+    }
+
+    if (issuers.length === 0) {
+      return { noData: true, mint: query.mint ?? primary?.mintAddress };
     }
 
     const results = await Promise.all(
@@ -231,7 +288,7 @@ export class RwaVaultService {
           ageText: ageInfo.text,
           staleMinutes: ageInfo.staleMinutes,
           isStale: ageInfo.isStale,
-          imageUrl: includedToken?.attributes?.image_url ?? cfg.fallbackLogo,
+          imageUrl: includedToken?.attributes?.image_url ?? spec.fallbackImage,
         };
       }),
     );
@@ -247,7 +304,7 @@ export class RwaVaultService {
       .map((r) => r.priceUsd as number);
     const peerMedian = median(freshPeerPrices.length > 0 ? freshPeerPrices : anyPeerPrices);
 
-    const held = query.mint ? results.find(row => row.mint === query.mint) : results[0];
+    const held = query.mint ? results.find((row) => row.mint === query.mint) : results[0];
     const deltaUsd = held?.priceUsd != null && peerMedian != null ? held.priceUsd - peerMedian : null;
     const diffPct =
       held?.priceUsd != null && peerMedian != null && peerMedian > 0

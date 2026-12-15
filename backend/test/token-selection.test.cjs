@@ -105,11 +105,34 @@ test('order flow uses only requested mints, without looking up a wallet',async()
   assert.equal(calls.length,2);
   assert.ok(calls.every(path=>!path.includes('wallets/')));
 });
-test('the stock picker lists supported Solana xStocks and no arbitrary token',()=>{
-  const stocks=new RwaVaultService({}).supportedAssets().data;
-  assert.deepEqual(stocks.map(row=>row.attributes.name),['NVDAx','TSLAx','GOOGLx','MSTRx']);
-  for(const row of stocks) {
-    assert.match(row.attributes.address,/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
-    assert.equal(row.relationships.base_token.data.id,'solana_'+row.attributes.address);
+test('the stock picker lists supported Solana xStocks dynamically from CoinGecko and skips non-Solana tokens', async () => {
+  const client = {
+    getV3: async (path) => {
+      if (path === 'coins/markets') {
+        return [
+          { id: 'nvidia-xstock', symbol: 'nvdax', image: 'https://img/nvda.png' },
+          { id: 'tesla-xstock', symbol: 'tslax', image: 'https://img/tsla.png' },
+          { id: 'alphabet-xstock', symbol: 'googlx', image: 'https://img/googl.png' },
+          { id: 'microstrategy-xstock', symbol: 'mstrx', image: 'https://img/mstr.png' },
+          { id: 'eth-only-xstock', symbol: 'ethx', image: 'https://img/eth.png' },
+        ];
+      }
+      if (path === 'coins/list') {
+        return [
+          { id: 'nvidia-xstock', platforms: { solana: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh' } },
+          { id: 'tesla-xstock', platforms: { solana: 'XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB' } },
+          { id: 'alphabet-xstock', platforms: { solana: 'XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN' } },
+          { id: 'microstrategy-xstock', platforms: { solana: 'XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ' } },
+          { id: 'eth-only-xstock', platforms: { ethereum: '0x1234' } },
+        ];
+      }
+      return [];
+    },
+  };
+  const stocks = (await new RwaVaultService(client).supportedAssets()).data;
+  assert.deepEqual(stocks.map(row => row.attributes.name), ['NVDAx', 'TSLAx', 'GOOGLx', 'MSTRx']);
+  for (const row of stocks) {
+    assert.match(row.attributes.address, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+    assert.equal(row.relationships.base_token.data.id, 'solana_' + row.attributes.address);
   }
 });
