@@ -417,13 +417,13 @@
     <string name="alert_widgets_count">%1$d widgets</string>
     <string name="alerts_os_disabled">Mobile notifications are disabled in system settings.</string>
     <string name="alerts_open_settings">Enable in settings</string>
-    <string name="tutorial_step_1_badge">Step 1 of 2 · Quick start</string>
+    <string name="tutorial_step_1_badge">1 / 2</string>
     <string name="tutorial_step_1_title">Create your first mosaic with AI</string>
-    <string name="tutorial_step_1_body">Tap the highlighted ✨ icon to open the AI Agent and build a live Solana widget panel.</string>
+    <string name="tutorial_step_1_body">Tap the highlighted icon to open the AI Agent and build a live Solana widget panel.</string>
     <string name="tutorial_open_agent">Open AI Agent</string>
-    <string name="tutorial_step_2_badge">Step 2 of 2 · AI Generator</string>
-    <string name="tutorial_step_2_title">Press here to generate with AI</string>
-    <string name="tutorial_step_2_body">Tap this button and PlotRelay AI will design your mosaic automatically.</string>
+    <string name="tutorial_step_2_badge">2 / 2</string>
+    <string name="tutorial_step_2_title">Generate your mosaic</string>
+    <string name="tutorial_step_2_body">Press the highlighted button and PlotRelay AI will assemble your mosaic automatically.</string>
     <string name="tutorial_generate_now">Generate now</string>
     <string name="tutorial_skip">Skip</string>
 </resources>

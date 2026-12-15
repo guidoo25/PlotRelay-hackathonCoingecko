@@ -37,8 +37,8 @@ android {
         applicationId = "com.plotrelay.guido"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.1.5"
+        versionCode = 8
+        versionName = "0.1.6"
         buildConfigField("String", "RIVE_ASSETS_BASE_URL", "\"$riveAssetsBaseUrl\"")
         buildConfigField("String", "RIVE_ASSETS_CLIENT_TOKEN", "\"$riveAssetsClientToken\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

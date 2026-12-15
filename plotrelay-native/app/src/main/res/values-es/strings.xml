@@ -417,13 +417,13 @@
     <string name="alert_widgets_count">%1$d widgets</string>
     <string name="alerts_os_disabled">Las notificaciones están desactivadas en ajustes del móvil.</string>
     <string name="alerts_open_settings">Activar en ajustes</string>
-    <string name="tutorial_step_1_badge">Paso 1 de 2 · Inicio rápido</string>
+    <string name="tutorial_step_1_badge">1 / 2</string>
     <string name="tutorial_step_1_title">Crea tu primer mosaico con IA</string>
-    <string name="tutorial_step_1_body">Toca el icono ✨ resaltado para abrir el Agente IA y generar tu panel de widgets de Solana.</string>
+    <string name="tutorial_step_1_body">Toca el icono resaltado para abrir el Agente IA y generar tu panel de widgets de Solana.</string>
     <string name="tutorial_open_agent">Ir al Agente IA</string>
-    <string name="tutorial_step_2_badge">Paso 2 de 2 · Generador IA</string>
-    <string name="tutorial_step_2_title">Presiona aquí para generar con IA</string>
-    <string name="tutorial_step_2_body">Toca este botón y la IA armará tu mosaico en vivo automáticamente.</string>
+    <string name="tutorial_step_2_badge">2 / 2</string>
+    <string name="tutorial_step_2_title">Genera tu mosaico</string>
+    <string name="tutorial_step_2_body">Presiona el botón resaltado y la IA armará tu mosaico en vivo automáticamente.</string>
     <string name="tutorial_generate_now">Generar ahora</string>
     <string name="tutorial_skip">Omitir</string>
 </resources>

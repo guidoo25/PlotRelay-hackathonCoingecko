@@ -2,7 +2,7 @@
 
 **Which token moved your wallet today? And when did it last trade?** PlotRelay turns Solana wallet balances, pool activity and market prices into a panel you can pin to your Android home screen.
 
-[**Watch the demo on YouTube**](https://www.youtube.com/watch?v=c0qIGwCXL3A) · **Available on the Solana Mobile dApp Store** · [**Download the signed APK · v0.1.5**](releases/PlotRelay-0.1.5-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
+[**Watch the demo on YouTube**](https://www.youtube.com/watch?v=c0qIGwCXL3A) · **Available on the Solana Mobile dApp Store** · [**Download the signed APK · v0.1.6**](releases/PlotRelay-0.1.6-release.apk?raw=true) · [Live site](https://plotrelay.593ec.net/) · [Judge walkthrough](#judge-walkthrough) · [Seeker gallery](#seeker-exclusives) · [Build and verify](#build-and-verify)
 
 **Superteam × CoinGecko Long Tail Hackathon** · **Solana Mobile dApp Store** · Android 8+ · Kotlin & Jetpack Compose · NestJS
 
@@ -133,15 +133,15 @@ PlotRelay runs on CoinGecko Pro (`pro-api.coingecko.com`) through [CoinGeckoClie
 | --- | --- |
 | Distribution | **Available on Solana Mobile dApp Store** + direct signed APK |
 | Package | `com.plotrelay.guido` |
-| Release | **0.1.5** · version code **7** |
+| Release | **0.1.6** · version code **8** |
 | Minimum version | Android 8.0 · API 26 |
-| APK SHA-256 | `db47f8f9df40c081c1448cc9d10632c9ac136d07709b6ffa2b2c2750271fd659` |
+| APK SHA-256 | `9788ccff442ca9216b4cb99479efce23ac87db4b6072e084b2e4f398abc4b0dc` |
 
-Install directly from the **Solana Mobile dApp Store** or download the [APK](releases/PlotRelay-0.1.5-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
+Install directly from the **Solana Mobile dApp Store** or download the [APK](releases/PlotRelay-0.1.6-release.apk?raw=true) and open it on Android. If prompted, allow installation from the app you used to download it. For USB installation from a checkout, run the following commands.
 
 ```sh
-shasum -a 256 releases/PlotRelay-0.1.5-release.apk
-adb install -r releases/PlotRelay-0.1.5-release.apk
+shasum -a 256 releases/PlotRelay-0.1.6-release.apk
+adb install -r releases/PlotRelay-0.1.6-release.apk
 ```
 
 ## Build and verify

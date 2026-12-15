@@ -8,11 +8,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,7 +18,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +35,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -127,6 +125,9 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                 }
         }
         MaterialTheme(colorScheme = colors, typography = typography) {
+                BackHandler(state.route == "home" && tutorialStep == 1 && !agent) {
+                        finishTutorial()
+                }
                 BackHandler(state.route !in listOf("home", "login")) {
                         if (state.route == "alert-settings") {
                                 bloc.dispatch(PanelEvent.Navigate("alerts"))
@@ -342,9 +343,15 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
                                 Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp)
                         )
                         if (state.route == "home" && tutorialStep == 1 && !agent && agentButtonBounds != null) {
-                                FirstRunTutorialOverlay(
+                                BlackGlassSpotlightOverlay(
                                         targetBounds = agentButtonBounds!!,
-                                        onOpenAgent = {
+                                        badge = tr(R.string.tutorial_step_1_badge),
+                                        title = tr(R.string.tutorial_step_1_title),
+                                        body = tr(R.string.tutorial_step_1_body),
+                                        actionLabel = tr(R.string.tutorial_open_agent),
+                                        skipLabel = tr(R.string.tutorial_skip),
+                                        placeCardAbove = false,
+                                        onAction = {
                                                 tutorialStep = 2
                                                 agent = true
                                         },
@@ -390,20 +397,23 @@ fun PlotRelayApp(bloc: PanelBloc, connect: () -> Unit) {
 }
 
 @Composable
-private fun FirstRunTutorialOverlay(
+internal fun BlackGlassSpotlightOverlay(
         targetBounds: Rect,
-        onOpenAgent: () -> Unit,
+        badge: String,
+        title: String,
+        body: String,
+        actionLabel: String,
+        skipLabel: String,
+        placeCardAbove: Boolean = false,
+        cutoutCornerRadiusDp: Dp? = null,
+        modifier: Modifier = Modifier.fillMaxSize(),
+        onAction: () -> Unit,
         onSkip: () -> Unit,
 ) {
         val density = LocalDensity.current
-        val pad = with(density) { 8.dp.toPx() }
-        val cardMargin = with(density) { 16.dp.toPx() }
-        val pulse by rememberInfiniteTransition(label = "tutorial pulse").animateFloat(
-                initialValue = 0.45f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
-                label = "pulse alpha",
-        )
+        val pad = with(density) { 6.dp.toPx() }
+        val cardGap = with(density) { 14.dp.toPx() }
+        var containerHeight by remember { mutableFloatStateOf(0f) }
         val cutout = remember(targetBounds, pad) {
                 Rect(
                         left = (targetBounds.left - pad).coerceAtLeast(0f),
@@ -412,11 +422,13 @@ private fun FirstRunTutorialOverlay(
                         bottom = targetBounds.bottom + pad,
                 )
         }
+        val cornerPx = cutoutCornerRadiusDp?.let { with(density) { it.toPx() } } ?: (cutout.height / 2f)
         Box(
-                Modifier.fillMaxSize()
+                modifier.onGloballyPositioned { containerHeight = it.size.height.toFloat() }
                         .pointerInput(cutout) {
                                 detectTapGestures { offset ->
-                                        if (cutout.contains(offset)) onOpenAgent()
+                                        if (cutout.contains(offset)) onAction()
+                                        else onSkip()
                                 }
                         }
         ) {
@@ -429,48 +441,57 @@ private fun FirstRunTutorialOverlay(
                                 color = Color.Transparent,
                                 topLeft = Offset(cutout.left, cutout.top),
                                 size = Size(cutout.width, cutout.height),
-                                cornerRadius = CornerRadius(cutout.height / 2f, cutout.height / 2f),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
                                 blendMode = BlendMode.Clear,
                         )
                         drawRoundRect(
-                                color = Lime.copy(alpha = pulse),
+                                color = Color.White.copy(alpha = 0.65f),
                                 topLeft = Offset(cutout.left, cutout.top),
                                 size = Size(cutout.width, cutout.height),
-                                cornerRadius = CornerRadius(cutout.height / 2f, cutout.height / 2f),
-                                style = Stroke(width = 3.dp.toPx()),
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                style = Stroke(width = 1.5.dp.toPx()),
                         )
                 }
-                val topOffsetDp = with(density) { (cutout.bottom + cardMargin).toDp() }
+                val cardModifier =
+                        if (placeCardAbove && containerHeight > 0f) {
+                                val bottomDp = with(density) {
+                                        (containerHeight - cutout.top + cardGap).coerceAtLeast(16f).toDp()
+                                }
+                                Modifier.align(Alignment.BottomCenter)
+                                        .padding(bottom = bottomDp, start = 16.dp, end = 16.dp)
+                        } else {
+                                val topDp = with(density) { (cutout.bottom + cardGap).toDp() }
+                                Modifier.align(Alignment.TopCenter)
+                                        .padding(top = topDp, start = 16.dp, end = 16.dp)
+                        }
                 Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF171923),
-                        border = BorderStroke(1.5.dp, Lime.copy(alpha = 0.7f)),
-                        shadowElevation = 12.dp,
-                        modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = topOffsetDp, start = 16.dp, end = 16.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF0A0B0F).copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        shadowElevation = 14.dp,
+                        modifier = cardModifier.fillMaxWidth(),
                 ) {
                         Column(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                                 Text(
-                                        text = tr(R.string.tutorial_step_1_badge),
-                                        color = Lime,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        text = badge,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                        text = tr(R.string.tutorial_step_1_title),
+                                        text = title,
                                         color = Color.White,
-                                        fontSize = 17.sp,
+                                        fontSize = 16.5.sp,
                                         fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                        text = tr(R.string.tutorial_step_1_body),
-                                        color = Color.White.copy(alpha = 0.8f),
-                                        fontSize = 14.sp,
-                                        lineHeight = 20.sp,
+                                        text = body,
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 19.sp,
                                 )
                                 Row(
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -478,18 +499,18 @@ private fun FirstRunTutorialOverlay(
                                         verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                         TextButton(onClick = onSkip) {
-                                                Text(tr(R.string.tutorial_skip), color = Color.White.copy(alpha = 0.7f))
+                                                Text(skipLabel, color = Color.White.copy(alpha = 0.65f))
                                         }
                                         Spacer(Modifier.width(8.dp))
                                         Button(
-                                                onClick = onOpenAgent,
+                                                onClick = onAction,
                                                 colors = ButtonDefaults.buttonColors(
-                                                        containerColor = Lime,
-                                                        contentColor = Color(0xFF141824),
+                                                        containerColor = Color.White,
+                                                        contentColor = Color(0xFF0A0B0F),
                                                 ),
                                                 shape = CircleShape,
                                         ) {
-                                                Text(tr(R.string.tutorial_open_agent), fontWeight = FontWeight.Bold)
+                                                Text(actionLabel, fontWeight = FontWeight.Bold)
                                         }
                                 }
                         }
