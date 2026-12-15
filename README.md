@@ -170,7 +170,3 @@ Use JDK 17 and Android SDK 36. The project targets the hosted API by default. Fo
 cd plotrelay-native
 ./gradlew :app:assembleDebug
 ```
-
-### Further reading
-
-[Dynamic catalog](docs/dynamic-rives.md) · [Quote refresh and caching](backend/SWAP-REFRESH.md) · [Swap details](docs/smart-swap.md) · [Seeker tests](plotrelay-native/app/src/androidTest/java/com/example/plotrelay/SeekerScenesTest.kt)

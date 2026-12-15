@@ -38,7 +38,3 @@ La IA genera IDs públicos para cualquier cartera. En modo automático Android a
 Lighthouse comparte `market/pools/buy-radar` con Buy Radar, usa el primer resultado y apaga la luz si la lista está vacía. Observatory usa el volumen de seis horas de `market/pools/hot-marquee`. Reactor toma el valor USD de SKR y SOL de `market/wallets/:address`.
 
 En modo automático y en Noticias, Seeker Conch puede sustituir a News Flash en Seeker. Ambos consultan `market/news-flash` con el mismo selector de token o cartera. En otros teléfonos, el catálogo y los paneles compartidos muestran las cuatro miniaturas locales con candado sin cargar los binarios exclusivos.
-
-## Dynamic Rive publishing
-
-See [the server registry, publishing steps and compatibility limits](../docs/dynamic-rives.md).

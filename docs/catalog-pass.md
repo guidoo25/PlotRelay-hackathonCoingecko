@@ -14,7 +14,7 @@ El backend incluye las dos variantes de R2 de la revisión actual y de la anteri
 
 Una compra permanente en SOL da acceso a todos los identificadores de `premiumIds`, presentes y futuros. Una wallet autenticada que ya compró conserva su acceso ante cambios de precio, reinstalaciones y cambios de teléfono. La cuenta invitada, una dirección de cartera escrita en un gráfico y el saldo de tokens no conceden el pase.
 
-Los diseños clásicos y dinámicos usan la misma lista. Para añadir un diseño de pago basta con agregar su ID, además de registrarlo como indica la [guía de Rive dinámicos](dynamic-rives.md). Si varios IDs apuntan al mismo archivo deben compartir el nivel de acceso. Por ejemplo, la demo dinámica y News Flash usan el mismo binario. La API rechaza configuraciones ambiguas.
+Los diseños clásicos y dinámicos usan la misma lista. Para añadir un diseño de pago basta con agregar su ID, además de registrarlo en `backend/src/visualizations/dynamic-rives.json`. Si varios IDs apuntan al mismo archivo deben compartir el nivel de acceso. Por ejemplo, la demo dinámica y News Flash usan el mismo binario. La API rechaza configuraciones ambiguas.
 
 ## Preparación para producción
 
